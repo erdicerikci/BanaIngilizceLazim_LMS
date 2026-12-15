@@ -3,553 +3,533 @@
    ========================================================================== */
 
 const StudentModule = (() => {
-  let activeTestQuestions = [];
-  let activeTestAssignmentId = null;
-  let activeTestTimerInterval = null;
-  let vocabIndex = 0;
+  let activeTest = null;
+  let timerInterval = null;
+  let remainingSeconds = 0;
+
+  // Soru bazlı ses kayıt/MP3 verisi: { [questionId]: { dataUrl, label } }
+  const speakingAnswers = {};
+  // Ödev bazlı ses kayıt/MP3 verisi: { [odevId]: { dataUrl, label } }
+  const assignmentAudioAnswers = {};
+
+  let mediaRecorder = null;
+  let recordedChunks = [];
 
   function renderAll() {
     renderWorkspace();
-    renderTestsAndPlacement();
-    renderVocabStudio();
-    renderStudentAssignments();
-    renderStudentNotes();
+    renderTestsList();
+    renderVocabFlashcards();
+    renderAssignments();
+    renderNotes();
   }
 
-  // ==================== 1. ÇALIŞMA MASAM ====================
   function renderWorkspace() {
-    const user = App.getEffectiveUser();
-    const pendingAssignments = App.state.assignments.filter(a => a.durum !== 'tamamlandi');
-    const approvedFeedbackCount = App.state.assignments.filter(a => a.onay_durumu === 'onaylandi').length;
-    const notesCount = App.state.notes.length;
+    const effUser = App.getEffectiveUser();
+    const myAssignments = getMyAssignments();
+    const myNotes = getMyNotes();
 
-    const kpiBox = document.getElementById('stuWorkspaceKpis');
-    if (kpiBox) {
-      kpiBox.innerHTML = `
+    const completedCount = myAssignments.filter(a => a.durum === 'tamamlandi').length;
+    const pendingCount = myAssignments.length - completedCount;
+
+    const kpis = document.getElementById('stuWorkspaceKpis');
+    if (kpis) {
+      kpis.innerHTML = `
         <div class="card">
-          <div class="stat-val">${escapeHtml(user.hedef_sinav || 'Genel')}</div>
-          <div class="stat-lbl">Hedef Sınav / Alan</div>
+          <div class="stat-val" style="font-size:1.35rem;">@${escapeHtml(effUser?.kullanici_adi || '')}</div>
+          <div class="stat-lbl">Kullanıcı Adım</div>
         </div>
         <div class="card">
-          <div class="stat-val">${pendingAssignments.length}</div>
-          <div class="stat-lbl">Bekleyen Görevim</div>
+          <div class="stat-val" style="font-size:1.45rem;">${escapeHtml(effUser?.hedef_sinav || '-')}</div>
+          <div class="stat-lbl">Hedef Sınavım</div>
         </div>
         <div class="card">
-          <div class="stat-val">${approvedFeedbackCount}</div>
-          <div class="stat-lbl">Onaylı Geri Bildirim</div>
+          <div class="stat-val">${pendingCount}</div>
+          <div class="stat-lbl">Bekleyen Görev</div>
         </div>
         <div class="card">
-          <div class="stat-val">${notesCount}</div>
-          <div class="stat-lbl">Paylaşılan Ders Notu</div>
+          <div class="stat-val">${completedCount}</div>
+          <div class="stat-lbl">Tamamlanan Görev</div>
         </div>
       `;
     }
 
-    const nextBox = document.getElementById('stuNextTasks');
-    if (nextBox) {
-      if (!pendingAssignments.length) {
-        nextBox.innerHTML = `<p style="color:var(--muted); margin:0;">Şu an bekleyen ödevin veya sınavın görünmüyor.</p>`;
-      } else {
-        nextBox.innerHTML = pendingAssignments.slice(0, 4).map(a => {
-          const isTest = isTestModule(a.modul);
-          return `
-            <div style="padding:10px 0; border-bottom:1px solid var(--border); display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
-              <div>
-                <strong>${escapeHtml(a.baslik)}</strong>
-                <span class="badge">${escapeHtml(a.modul)}</span>
-                <span class="badge">${escapeHtml(a.sinav_turu)}</span>
-              </div>
-              <button class="btn-primary btn-sm" onclick="App.openPanel('${isTest ? 'panel-stu-tests' : 'panel-stu-assignments'}')">
-                ${isTest ? 'Sınava Git' : 'Görevi Aç'}
-              </button>
-            </div>
-          `;
-        }).join('');
-      }
-    }
-
-    const latestNoteBox = document.getElementById('stuLatestNotes');
-    if (latestNoteBox) {
-      if (!App.state.notes.length) {
-        latestNoteBox.innerHTML = `<p style="color:var(--muted); margin:0;">Henüz seninle paylaşılmış bir ders notu yok.</p>`;
-      } else {
-        latestNoteBox.innerHTML = App.state.notes.slice(-3).reverse().map(n => `
-          <div style="padding:10px 0; border-bottom:1px solid var(--border);">
-            <strong>${escapeHtml(n.konu_basligi)}</strong>
-            <span class="badge">${escapeHtml(n.ders_tarihi)}</span>
-            <div style="font-size:0.86rem; color:var(--muted); margin-top:4px;">${escapeHtml(n.not_icerigi)}</div>
-          </div>
-        `).join('');
-      }
-    }
-  }
-
-  function isTestModule(modul) {
-    const m = String(modul || '').toLowerCase();
-    return m.includes('test') || m.includes('seviye') || m.includes('placement') || m.includes('deneme');
-  }
-
-  // ==================== 2. SEVİYE TESPİT & SÜRELİ TEST ÇÖZME ====================
-  function renderTestsAndPlacement() {
-    const container = document.getElementById('stuTestList');
-    if (!container) return;
-
-    const testAssignments = App.state.assignments.filter(a => isTestModule(a.modul));
-    const sets = App.state.placementSets || [];
-
-    let html = '';
-    if (testAssignments.length) {
-      html += `<h3>Sana Atanan Seviye Tespit & Deneme Sınavları</h3>`;
-      html += testAssignments.map(a => {
-        let parsed = {};
-        try { parsed = JSON.parse(a.soru_veya_icerik_json || '{}'); } catch { parsed = {}; }
-        const dur = Number(parsed.duration_min) || 40;
-        const isDone = a.durum === 'tamamlandi' || a.durum === 'teslim_edildi';
-
-        return `
-          <div class="card" style="margin-bottom:12px;">
-            <div class="row-flex">
+    const tasksBox = document.getElementById('stuNextTasks');
+    if (tasksBox) {
+      tasksBox.innerHTML = myAssignments.length
+        ? myAssignments.slice(-4).reverse().map(a => `
+            <div style="padding:9px 0; border-bottom:1px solid var(--border);">
               <strong>${escapeHtml(a.baslik)}</strong>
-              <span class="badge">${escapeHtml(a.sinav_turu)}</span>
-              <span class="badge">⏱ ${dur} dk</span>
-              <span class="badge">Durum: ${escapeHtml(a.durum)}</span>
-              ${a.puan ? `<span class="badge">Sonuç: ${escapeHtml(String(a.puan))}</span>` : ''}
+              <span class="badge">${escapeHtml(a.modul)}</span>
+              <span class="badge">${escapeHtml(a.durum)}</span>
             </div>
-            ${parsed.prompt ? `<p style="margin:8px 0 0; color:var(--muted); font-size:0.9rem;">${escapeHtml(parsed.prompt)}</p>` : ''}
-            <div style="margin-top:12px;">
-              <button class="btn-accent btn-sm" onclick="StudentModule.startAssignmentTest('${escapeAttr(a.odev_id)}')">
-                ${isDone ? 'Sınavı Tekrar Çöz' : 'Süreli Sınava Başla'}
-              </button>
+          `).join('')
+        : `<p style="color:var(--muted); margin:0;">Henüz atanmış göreviniz bulunmuyor.</p>`;
+    }
+
+    const notesBox = document.getElementById('stuLatestNotes');
+    if (notesBox) {
+      notesBox.innerHTML = myNotes.length
+        ? myNotes.slice(-3).reverse().map(n => `
+            <div style="padding:9px 0; border-bottom:1px solid var(--border);">
+              <strong>${escapeHtml(n.konu_basligi)}</strong>
+              <small style="color:var(--muted); display:block;">${escapeHtml(n.ders_tarihi || '')}</small>
             </div>
-          </div>
-        `;
-      }).join('');
+          `).join('')
+        : `<p style="color:var(--muted); margin:0;">Henüz paylaşılan ders notu yok.</p>`;
     }
-
-    if (sets.length) {
-      html += `<h3>Genel Seviye Tespit Setleri</h3>`;
-      html += sets.map(s => `
-        <div class="card" style="margin-bottom:12px;">
-          <div class="row-flex">
-            <strong>${escapeHtml(s.set_adi)}</strong>
-            <span class="badge">${escapeHtml(s.hedef_sinav)}</span>
-            <span class="badge">⏱ ${escapeHtml(String(s.sure_dakika || 40))} dk</span>
-          </div>
-          <div style="margin-top:12px;">
-            <button class="btn-primary btn-sm" onclick="StudentModule.startPlacementSet('${escapeAttr(s.set_id)}')">
-              Seti Başlat
-            </button>
-          </div>
-        </div>
-      `).join('');
-    }
-
-    if (!html) {
-      html = `<div class="card"><p style="color:var(--muted); margin:0;">Şu an atanmış bir seviye tespit veya test seti bulunmuyor.</p></div>`;
-    }
-
-    container.innerHTML = html;
   }
 
-  function startAssignmentTest(odevId) {
-    const asn = App.state.assignments.find(a => a.odev_id === odevId);
-    if (!asn) return;
+  function getMyAssignments() {
+    const eff = App.getEffectiveUser();
+    if (!eff) return [];
+    const uname = String(eff.kullanici_adi || '').toLowerCase();
+    const grp = String(eff.grup_sinif || '').toLowerCase();
 
-    let parsed = {};
-    try { parsed = JSON.parse(asn.soru_veya_icerik_json || '{}'); } catch { parsed = {}; }
-
-    const ids = Array.isArray(parsed.question_ids) ? parsed.question_ids : [];
-    let pool = ids.length ? App.state.questions.filter(q => ids.includes(q.soru_id)) : [];
-    if (!pool.length) {
-      pool = App.state.questions.filter(q => String(q.sinav_turu) === String(asn.sinav_turu));
-    }
-    if (!pool.length) pool = App.state.questions.slice();
-
-    activeTestAssignmentId = odevId;
-    launchQuestionRunner(asn.baslik, pool, Number(parsed.duration_min) || 40);
+    return App.state.assignments.filter(a => {
+      const target = String(a.hedef_kullanici_veya_grup || '').toLowerCase();
+      return target === 'tumu' || target === uname || (grp && target === grp);
+    });
   }
 
-  function startPlacementSet(setId) {
-    const pSet = (App.state.placementSets || []).find(s => s.set_id === setId);
-    if (!pSet) return;
+  function getMyNotes() {
+    const eff = App.getEffectiveUser();
+    if (!eff) return [];
+    const uname = String(eff.kullanici_adi || '').toLowerCase();
+    const grp = String(eff.grup_sinif || '').toLowerCase();
 
-    let ids = [];
-    try { ids = JSON.parse(pSet.soru_id_listesi_json || '[]'); } catch { ids = []; }
-
-    let pool = ids.length ? App.state.questions.filter(q => ids.includes(q.soru_id)) : [];
-    if (!pool.length) {
-      pool = App.state.questions.filter(q => String(q.sinav_turu) === String(pSet.hedef_sinav));
-    }
-    if (!pool.length) pool = App.state.questions.slice();
-
-    activeTestAssignmentId = null;
-    launchQuestionRunner(pSet.set_adi, pool, Number(pSet.sure_dakika) || 40);
+    return App.state.notes.filter(n => {
+      const targetStu = String(n.ogrenci_kullanici_adi || '').toLowerCase();
+      const targetGrp = String(n.grup_sinif || '').toLowerCase();
+      return targetGrp === 'tumu' || targetStu === uname || (grp && targetGrp === grp);
+    });
   }
 
-  function launchQuestionRunner(title, questions, durationMin) {
-    if (!questions.length) {
-      return App.showToast('Bu sınav için soru havuzunda henüz soru bulunmuyor.');
-    }
-    activeTestQuestions = questions;
-    clearInterval(activeTestTimerInterval);
+  function renderTestsList() {
+    const box = document.getElementById('stuTestList');
+    if (!box) return;
 
-    const runnerCard = document.getElementById('stuActiveRunner');
-    runnerCard.style.display = 'block';
-    document.getElementById('runnerTitle').textContent = title;
-    document.getElementById('runnerResultBox').innerHTML = '';
-
-    let secondsLeft = durationMin > 0 ? durationMin * 60 : 0;
-    const timerEl = document.getElementById('runnerTimer');
-
-    if (secondsLeft > 0) {
-      const updateTimer = () => {
-        const m = Math.floor(secondsLeft / 60);
-        const s = secondsLeft % 60;
-        timerEl.textContent = `⏱ Kalan Süre: ${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
-        if (secondsLeft <= 0) {
-          clearInterval(activeTestTimerInterval);
-          App.showToast('Süre doldu! Sınavınız otomatik gönderiliyor...');
-          submitActiveTest();
-        }
-        secondsLeft--;
-      };
-      updateTimer();
-      activeTestTimerInterval = setInterval(updateTimer, 1000);
-    } else {
-      timerEl.textContent = 'Serbest Süre';
-    }
-
-    const bodyEl = document.getElementById('runnerQuestionsBody');
-    bodyEl.innerHTML = questions.map((q, idx) => {
-      let opts = [];
-      try { opts = JSON.parse(q.secenekler_json || '[]'); } catch { opts = []; }
-      const qTypeStr = String(q.soru_tipi || '').toLowerCase();
-      const skillStr = String(q.beceri || '').toLowerCase();
-      const isMulti = qTypeStr.includes('çoklu') || qTypeStr.includes('multi');
-      const isOpenEnded = skillStr.includes('writing') || skillStr.includes('speaking') || qTypeStr.includes('yazılı') || qTypeStr.includes('konuşma');
-      const inputType = isMulti ? 'checkbox' : 'radio';
-
-      const mediaHtml = renderMediaBlock(q.ust_metin_veya_ses);
-
-      let answerAreaHtml = '';
-      if (opts.length) {
-        answerAreaHtml = opts.map(opt => `
-          <label class="option-item" style="cursor:pointer; display:flex; align-items:center; gap:8px; margin:6px 0;">
-            <input type="${inputType}" name="runner-q-${idx}" value="${escapeAttr(opt)}" style="width:auto;" />
-            <span>${escapeHtml(opt)}</span>
-          </label>
-        `).join('');
-      } else if (isOpenEnded) {
-        answerAreaHtml = `<textarea id="runner-text-${idx}" rows="4" placeholder="Yanıtınızı İngilizce olarak buraya yazın..."></textarea>`;
-      } else {
-        answerAreaHtml = `<input type="text" id="runner-text-${idx}" placeholder="Yanıtınızı yazın..." />`;
+    const assignedTests = getMyAssignments().filter(a => {
+      try {
+        const parsed = JSON.parse(a.soru_veya_icerik_json || '{}');
+        return Array.isArray(parsed.question_ids) && parsed.question_ids.length > 0;
+      } catch {
+        return false;
       }
+    });
+
+    if (!assignedTests.length) {
+      box.innerHTML = `
+        <div class="card">
+          <h3>Seviye Tespit & Testler</h3>
+          <p style="color:var(--muted); margin:0;">Size atanmış aktif bir çevrimiçi test veya seviye tespit sınavı bulunmuyor.</p>
+        </div>
+      `;
+      return;
+    }
+
+    box.innerHTML = assignedTests.map(t => {
+      let meta = {};
+      try { meta = JSON.parse(t.soru_veya_icerik_json || '{}'); } catch { meta = {}; }
+      const duration = Number(meta.duration_min) || 30;
+      const qCount = (meta.question_ids || []).length;
 
       return `
-        <div class="card" style="margin-bottom:14px;">
-          <div class="row-flex">
-            <span class="badge">Soru ${idx + 1} / ${questions.length}</span>
-            <span class="badge">${escapeHtml(q.beceri || 'Genel')}</span>
-            <span class="badge">${escapeHtml(q.seviye_konu || '')}</span>
+        <div class="card">
+          <div class="row-flex" style="justify-content:space-between;">
+            <div>
+              <strong>${escapeHtml(t.baslik)}</strong>
+              <span class="badge">${escapeHtml(t.sinav_turu)}</span>
+              <span class="badge">${qCount} Soru</span>
+              <span class="badge">${duration} Dakika</span>
+            </div>
+            <button type="button" class="btn-primary btn-sm" onclick="StudentModule.startAssignedTest('${escapeAttr(t.odev_id)}')">
+              Sınava Başla
+            </button>
           </div>
-          ${mediaHtml}
-          <p style="font-weight:700; margin:10px 0;">${escapeHtml(q.soru_kok || '')}</p>
-          <div>${answerAreaHtml}</div>
+          ${meta.prompt ? `<p style="margin:8px 0 0; color:var(--muted);">${escapeHtml(meta.prompt)}</p>` : ''}
+          ${t.puan ? `<div style="margin-top:8px;"><strong>Son Puan:</strong> ${escapeHtml(String(t.puan))}</div>` : ''}
         </div>
       `;
     }).join('');
-
-    runnerCard.scrollIntoView({ behavior: 'smooth' });
   }
 
-  function estimateCefrAndBand(correct, scorableTotal) {
-    if (!scorableTotal) return 'Değerlendirme Bekliyor';
-    const ratio = correct / scorableTotal;
-    if (ratio >= 0.83) return 'C1–C2 (iTEP ~5.0–6.0)';
-    if (ratio >= 0.61) return 'B2 (iTEP ~4.0–4.5)';
-    if (ratio >= 0.33) return 'B1 (iTEP ~3.0–3.5)';
-    return 'A1–A2 (iTEP ~0.0–2.5)';
+  function startAssignedTest(odevId) {
+    const assignment = App.state.assignments.find(a => a.odev_id === odevId);
+    if (!assignment) return;
+
+    let meta = {};
+    try { meta = JSON.parse(assignment.soru_veya_icerik_json || '{}'); } catch { meta = {}; }
+
+    const qIds = meta.question_ids || [];
+    const questions = qIds.map(id => App.state.questions.find(q => q.soru_id === id)).filter(Boolean);
+
+    if (!questions.length) {
+      return App.showToast('Bu teste ait soru bulunamadı.');
+    }
+
+    activeTest = { assignment, questions };
+    remainingSeconds = (Number(meta.duration_min) || 30) * 60;
+
+    document.getElementById('stuActiveRunner').style.display = 'block';
+    document.getElementById('runnerTitle').textContent = assignment.baslik;
+    document.getElementById('runnerResultBox').innerHTML = '';
+
+    renderRunnerQuestions();
+    startTimer();
+  }
+
+  function startTimer() {
+    if (timerInterval) clearInterval(timerInterval);
+    updateTimerLabel();
+    timerInterval = setInterval(() => {
+      remainingSeconds--;
+      updateTimerLabel();
+      if (remainingSeconds <= 0) {
+        clearInterval(timerInterval);
+        App.showToast('Süre doldu, sınavınız otomatik gönderiliyor.');
+        submitActiveTest();
+      }
+    }, 1000);
+  }
+
+  function updateTimerLabel() {
+    const el = document.getElementById('runnerTimer');
+    if (!el) return;
+    const mins = Math.floor(Math.max(0, remainingSeconds) / 60);
+    const secs = Math.max(0, remainingSeconds) % 60;
+    el.textContent = `Kalan Süre: ${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+  }
+
+  function renderRunnerQuestions() {
+    const body = document.getElementById('runnerQuestionsBody');
+    if (!body || !activeTest) return;
+
+    // Öğrenci ekranında seviye/konu bilgisi gösterilmez
+    body.innerHTML = activeTest.questions.map((q, idx) => {
+      let opts = [];
+      try { opts = JSON.parse(q.secenekler_json || '[]'); } catch { opts = []; }
+
+      const isSpeaking = String(q.beceri || '').toLowerCase().includes('speaking') ||
+        String(q.soru_tipi || '').toLowerCase().includes('speaking') ||
+        String(q.soru_tipi || '').toLowerCase().includes('konuşma');
+
+      const savedAudio = speakingAnswers[q.soru_id];
+
+      return `
+        <div style="margin-bottom:20px; padding-bottom:14px; border-bottom:1px solid var(--border);">
+          <div class="row-flex" style="margin-bottom:6px;">
+            <strong>Soru ${idx + 1}.</strong>
+            <span class="badge">${escapeHtml(q.beceri)}</span>
+          </div>
+
+          ${App.renderMediaPlayerHtml(q.ust_metin_veya_ses, false)}
+          <p style="margin:8px 0 10px; font-weight:500;">${escapeHtml(q.soru_kok || '')}</p>
+
+          ${opts.length ? `
+            <div>
+              ${opts.map((o, oIdx) => `
+                <label class="option-item" style="cursor:pointer;">
+                  <input type="radio" name="q_${escapeAttr(q.soru_id)}" value="${escapeAttr(o)}" id="opt_${idx}_${oIdx}" />
+                  <span>${escapeHtml(o)}</span>
+                </label>
+              `).join('')}
+            </div>
+          ` : ''}
+
+          ${isSpeaking ? `
+            <div style="margin-top:10px; padding:12px; border-radius:10px; background:var(--surface-sunk); border:1px solid var(--border);">
+              <div class="row-flex">
+                <button type="button" class="btn-accent btn-sm" onclick="StudentModule.toggleRecordAudio('question', '${escapeAttr(q.soru_id)}', this)">
+                  🎙️ Sesimi Kaydet
+                </button>
+                <label class="btn-secondary btn-sm" style="cursor:pointer; margin:0;">
+                  📁 MP3 / Ses Dosyası Ekle
+                  <input type="file" accept="audio/*" style="display:none;" onchange="StudentModule.handleAudioFileUpload(event, 'question', '${escapeAttr(q.soru_id)}')" />
+                </label>
+              </div>
+              <div id="q-audio-preview-${escapeAttr(q.soru_id)}" style="margin-top:8px;">
+                ${savedAudio ? `${App.renderMediaPlayerHtml(savedAudio.dataUrl, true)}<small style="color:var(--muted);">Eklenen: ${escapeHtml(savedAudio.label)}</small>` : `<small style="color:var(--muted);">Henüz ses kaydı veya MP3 eklenmedi.</small>`}
+              </div>
+              <textarea id="q-txt-${escapeAttr(q.soru_id)}" rows="2" placeholder="İsterseniz kısa konuşma notu / transkript ekleyebilirsiniz..." style="margin-top:8px;"></textarea>
+            </div>
+          ` : `
+            ${!opts.length ? `<textarea id="q-txt-${escapeAttr(q.soru_id)}" rows="3" placeholder="Yanıtınızı buraya yazın..."></textarea>` : ''}
+          `}
+        </div>
+      `;
+    }).join('');
+  }
+
+  async function toggleRecordAudio(scope, targetId, btnEl) {
+    if (mediaRecorder && mediaRecorder.state === 'recording') {
+      mediaRecorder.stop();
+      if (btnEl) btnEl.textContent = '🎙️ Sesimi Kaydet';
+      return;
+    }
+
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      return App.showToast('Tarayıcı ses kaydını desteklemiyor; telefonunuzdan MP3 ekleyebilirsiniz.');
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      recordedChunks = [];
+      mediaRecorder = new MediaRecorder(stream);
+
+      mediaRecorder.ondataavailable = e => {
+        if (e.data.size > 0) recordedChunks.push(e.data);
+      };
+
+      mediaRecorder.onstop = () => {
+        stream.getTracks().forEach(t => t.stop());
+        const blob = new Blob(recordedChunks, { type: mediaRecorder.mimeType || 'audio/webm' });
+        const reader = new FileReader();
+        reader.onload = () => {
+          const dataUrl = reader.result;
+          const label = `Mikrofon Kaydı (${Math.round(blob.size / 1024)} KB)`;
+          storeAudioSelection(scope, targetId, dataUrl, label);
+          App.showToast('Ses kaydı alındı.');
+        };
+        reader.readAsDataURL(blob);
+      };
+
+      mediaRecorder.start();
+      if (btnEl) btnEl.textContent = '⏹ Kaydı Durdur';
+      App.showToast('Ses kaydı başladı...');
+    } catch {
+      App.showToast('Mikrofon izni verilmedi. İsterseniz MP3 dosyası ekleyebilirsiniz.');
+    }
+  }
+
+  function handleAudioFileUpload(event, scope, targetId) {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    if (file.size > 6 * 1024 * 1024) {
+      return App.showToast('Ses dosyası 6 MB altında olmalıdır.');
+    }
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      storeAudioSelection(scope, targetId, reader.result, file.name);
+      App.showToast(`"${file.name}" ses dosyası eklendi.`);
+    };
+    reader.readAsDataURL(file);
+  }
+
+  function storeAudioSelection(scope, targetId, dataUrl, label) {
+    if (scope === 'question') {
+      speakingAnswers[targetId] = { dataUrl, label };
+      const box = document.getElementById(`q-audio-preview-${targetId}`);
+      if (box) {
+        box.innerHTML = `${App.renderMediaPlayerHtml(dataUrl, true)}<small style="color:var(--muted);">Eklenen: ${escapeHtml(label)}</small>`;
+      }
+    } else if (scope === 'assignment') {
+      assignmentAudioAnswers[targetId] = { dataUrl, label };
+      const box = document.getElementById(`asn-audio-preview-${targetId}`);
+      if (box) {
+        box.innerHTML = `${App.renderMediaPlayerHtml(dataUrl, true)}<small style="color:var(--muted);">Eklenen: ${escapeHtml(label)}</small>`;
+      }
+    }
   }
 
   async function submitActiveTest() {
-    clearInterval(activeTestTimerInterval);
+    if (!activeTest) return;
+    if (timerInterval) clearInterval(timerInterval);
+
     let correctCount = 0;
-    let scorableCount = 0;
+    let gradableCount = 0;
     const answers = [];
-    const openResponses = [];
 
-    activeTestQuestions.forEach((q, idx) => {
-      let expected = [];
-      try { expected = JSON.parse(q.dogru_cevap_json || '[]'); } catch { expected = []; }
+    activeTest.questions.forEach(q => {
+      let correctList = [];
+      try { correctList = JSON.parse(q.dogru_cevap_json || '[]'); } catch { correctList = []; }
 
-      const checked = Array.from(document.querySelectorAll(`input[name="runner-q-${idx}"]:checked`))
-        .map(el => el.value);
-      const textInput = document.getElementById(`runner-text-${idx}`);
-      const textVal = textInput ? textInput.value.trim() : '';
-      const given = checked.length ? checked : (textVal ? [textVal] : []);
+      const checkedRadio = document.querySelector(`input[name="q_${CSS.escape(q.soru_id)}"]:checked`);
+      const textInput = document.getElementById(`q-txt-${q.soru_id}`);
+      const audioObj = speakingAnswers[q.soru_id];
 
-      answers.push({ soru_id: q.soru_id, beceri: q.beceri, given });
+      const chosenVal = checkedRadio
+        ? checkedRadio.value
+        : (textInput ? textInput.value.trim() : '');
 
-      if (expected.length > 0) {
-        scorableCount++;
-        if (given.length > 0) {
-          const expSet = new Set(expected.map(x => String(x).trim().toLowerCase()));
-          const givSet = new Set(given.map(x => String(x).trim().toLowerCase()));
-          const isExactMatch = expSet.size === givSet.size && [...expSet].every(x => givSet.has(x));
-          if (isExactMatch) correctCount++;
+      if (correctList.length > 0) {
+        gradableCount++;
+        if (chosenVal && correctList.some(c => String(c).trim().toLowerCase() === chosenVal.toLowerCase())) {
+          correctCount++;
         }
-      } else if (textVal) {
-        openResponses.push(`[${q.beceri} - Q${idx + 1}] ${textVal}`);
+      }
+
+      answers.push({
+        soru_id: q.soru_id,
+        cevap: chosenVal,
+        has_audio: Boolean(audioObj?.dataUrl),
+        audio_data_url: audioObj?.dataUrl || ''
+      });
+    });
+
+    const pct = gradableCount ? Math.round((correctCount / gradableCount) * 100) : 0;
+    const scoreText = gradableCount ? `%${pct} (${correctCount}/${gradableCount})` : 'Teslim Edildi';
+
+    const resBox = document.getElementById('runnerResultBox');
+    if (resBox) {
+      resBox.innerHTML = `
+        <div style="padding:12px; border-radius:10px; background:var(--success-bg); border:1px solid var(--success-border);">
+          <strong>Test Tamamlandı!</strong> Sonuç: <strong>${escapeHtml(scoreText)}</strong>
+        </div>
+      `;
+    }
+
+    const effUser = App.getEffectiveUser();
+    await App.apiCall({
+      action: 'submitAssignment',
+      odev_id: activeTest.assignment.odev_id,
+      ogrenci_kullanici_adi: effUser.kullanici_adi,
+      puan: scoreText,
+      ogrenci_cevabi_json: {
+        response_text: scoreText,
+        answers
       }
     });
 
-    const total = scorableCount || 1;
-    const scorePercent = Math.round((correctCount / total) * 100);
-    const levelEst = estimateCefrAndBand(correctCount, scorableCount);
-    const summaryText = `${correctCount}/${scorableCount} Doğru (%${scorePercent}) • Tahmini Düzey: ${levelEst}`;
-
-    document.getElementById('runnerResultBox').innerHTML = `
-      <div style="padding:14px; border-radius:12px; background:var(--success-bg); border:1px solid var(--success-border);">
-        <strong>Sınav Tamamlandı: ${escapeHtml(summaryText)}</strong>
-        ${openResponses.length ? `<div style="margin-top:6px; font-size:0.86rem;">Writing/Speaking yanıtların öğretmen incelemesine iletildi.</div>` : ''}
-      </div>
-    `;
-
-    if (activeTestAssignmentId) {
-      const user = App.getEffectiveUser();
-      const readableSubmit = openResponses.length
-        ? `${summaryText}\n\n--- Açık Uçlu Yanıtlar ---\n${openResponses.join('\n\n')}`
-        : summaryText;
-
-      await App.apiCall({
-        action: 'submitAssignment',
-        odev_id: activeTestAssignmentId,
-        ogrenci_kullanici_adi: user.kullanici_adi,
-        ogrenci_cevabi_json: { response_text: readableSubmit, score_percent: scorePercent, answers }
-      });
-
-      if (!openResponses.length) {
-        await App.apiCall({
-          action: 'reviewAssignment',
-          odev_id: activeTestAssignmentId,
-          ogrenci_kullanici_adi: user.kullanici_adi,
-          ogretmen_geri_bildirim: `Otomatik değerlendirme sonucu: ${summaryText}`,
-          puan: `%${scorePercent} (${levelEst})`,
-          onay_durumu: 'onaylandi'
-        });
-      }
-      await App.refreshAll();
-    }
+    App.showToast('Sınav yanıtlarınız kaydedildi.');
+    await App.refreshAll();
   }
 
-  // ==================== 3. KELİME ÇALIŞMASI ====================
-  function collectStudentWords() {
+  function renderVocabFlashcards() {
+    const box = document.getElementById('stuVocabCard');
+    if (!box) return;
+
     const words = [];
-    App.state.notes.forEach(n => {
+    getMyNotes().forEach(n => {
       try {
         const arr = JSON.parse(n.ek_kelimeler_json || '[]');
-        if (Array.isArray(arr)) {
-          arr.forEach(w => {
-            if (w) words.push({ word: String(w).trim(), source: n.konu_basligi || 'Ders Notu' });
-          });
-        }
+        arr.forEach(w => { if (w && !words.includes(String(w))) words.push(String(w)); });
       } catch {
-        String(n.ek_kelimeler_json || '').split(',').forEach(w => {
-          if (w.trim()) words.push({ word: w.trim(), source: n.konu_basligi || 'Ders Notu' });
+        String(n.ek_kelimeler_json || '').split(',').map(s => s.trim()).filter(Boolean).forEach(w => {
+          if (!words.includes(w)) words.push(w);
         });
       }
     });
-    return words;
+
+    box.innerHTML = words.length
+      ? `<div class="row-flex">${words.map(w => `<span class="badge" style="padding:8px 14px; font-size:0.9rem;">🃏 ${escapeHtml(w)}</span>`).join('')}</div>`
+      : `<p style="color:var(--muted); margin:0;">Henüz ders notlarından eklenmiş kelime kartı bulunmuyor.</p>`;
   }
 
-  function renderVocabStudio() {
-    const list = collectStudentWords();
-    const cardEl = document.getElementById('stuVocabCard');
-    if (!cardEl) return;
+  function renderAssignments() {
+    const box = document.getElementById('stuAssignmentsList');
+    if (!box) return;
 
+    const list = getMyAssignments();
     if (!list.length) {
-      cardEl.innerHTML = `<p style="color:var(--muted); margin:0;">Ders notlarında henüz kelime listesi bulunmuyor.</p>`;
+      box.innerHTML = `<div class="card"><p style="color:var(--muted); margin:0;">Henüz ödeviniz bulunmuyor.</p></div>`;
       return;
     }
 
-    if (vocabIndex >= list.length) vocabIndex = 0;
-    const item = list[vocabIndex];
-
-    cardEl.innerHTML = `
-      <div class="badge">Kart ${vocabIndex + 1} / ${list.length} • Kaynak: ${escapeHtml(item.source)}</div>
-      <div style="font-size:2rem; font-weight:900; color:var(--primary-dark); margin:16px 0;">${escapeHtml(item.word)}</div>
-      <div class="row-flex">
-        <button class="btn-accent btn-sm" onclick="StudentModule.speakWord('${escapeAttr(item.word)}')">🔊 Sesli Dinle</button>
-        <button class="btn-secondary btn-sm" onclick="StudentModule.prevWord()">← Önceki</button>
-        <button class="btn-primary btn-sm" onclick="StudentModule.nextWord()">Sonraki →</button>
-      </div>
-    `;
-  }
-
-  function nextWord() {
-    const list = collectStudentWords();
-    if (!list.length) return;
-    vocabIndex = (vocabIndex + 1) % list.length;
-    renderVocabStudio();
-  }
-
-  function prevWord() {
-    const list = collectStudentWords();
-    if (!list.length) return;
-    vocabIndex = (vocabIndex - 1 + list.length) % list.length;
-    renderVocabStudio();
-  }
-
-  function speakWord(text) {
-    if (!('speechSynthesis' in window)) {
-      return App.showToast('Tarayıcı sesli okuma desteği bulunamadı.');
-    }
-    window.speechSynthesis.cancel();
-    const utter = new SpeechSynthesisUtterance(text);
-    utter.lang = 'en-US';
-    window.speechSynthesis.speak(utter);
-  }
-
-  // ==================== 4. ÖDEVLERİM & HOCAYA SORU SOR ====================
-  function renderStudentAssignments() {
-    const div = document.getElementById('stuAssignmentsList');
-    if (!div) return;
-
-    const nonTest = App.state.assignments.filter(a => !isTestModule(a.modul));
-    if (!nonTest.length) {
-      div.innerHTML = `<div class="card"><p style="color:var(--muted); margin:0;">Henüz atanmış ödevin yok.</p></div>`;
-      return;
-    }
-
-    div.innerHTML = nonTest.slice().reverse().map(a => {
+    box.innerHTML = list.slice().reverse().map(a => {
       let promptText = '';
       try { promptText = JSON.parse(a.soru_veya_icerik_json).prompt || a.soru_veya_icerik_json; }
       catch { promptText = a.soru_veya_icerik_json || ''; }
 
-      let prevAns = '';
-      try { prevAns = JSON.parse(a.ogrenci_cevabi_json).response_text || a.ogrenci_cevabi_json; }
-      catch { prevAns = a.ogrenci_cevabi_json || ''; }
+      let prevText = '';
+      let prevAudio = '';
+      try {
+        const parsed = JSON.parse(a.ogrenci_cevabi_json || '{}');
+        prevText = parsed.response_text || '';
+        prevAudio = parsed.audio_data_url || '';
+      } catch {
+        prevText = a.ogrenci_cevabi_json || '';
+      }
 
-      const isApproved = a.onay_durumu === 'onaylandi';
+      const isSpeakingTask = String(a.modul || '').toLowerCase().includes('speaking');
 
       return `
         <div class="card">
           <div class="row-flex">
             <strong>${escapeHtml(a.baslik)}</strong>
             <span class="badge">${escapeHtml(a.modul)}</span>
-            <span class="badge">${escapeHtml(a.sinav_turu)}</span>
-            <span class="badge">Durum: ${escapeHtml(a.durum)}</span>
+            <span class="badge">${escapeHtml(a.durum)}</span>
           </div>
-          <p style="margin:10px 0;"><strong>Yönerge:</strong> ${escapeHtml(promptText)}</p>
+          <p style="margin:8px 0;">${escapeHtml(promptText)}</p>
 
-          <label>Yanıtın (Yazılı metin veya speaking notun/transkriptin)</label>
-          <textarea id="stu-ans-${escapeAttr(a.odev_id)}" placeholder="Yanıtını buraya yaz...">${escapeHtml(prevAns)}</textarea>
-          <div class="row-flex" style="margin-top:10px;">
-            <button class="btn-primary btn-sm" onclick="StudentModule.submitHomework('${escapeAttr(a.odev_id)}')">Ödevi Teslim Et</button>
-          </div>
-
-          ${isApproved ? `
-            <div style="margin-top:14px; padding:12px; border-radius:10px; background:var(--success-bg); border:1px solid var(--success-border);">
-              <strong>Öğretmen Geri Bildirimi ${a.puan ? `• Puan: ${escapeHtml(String(a.puan))}` : ''}</strong>
-              <div style="margin-top:4px; white-space:pre-wrap;">${escapeHtml(a.ogretmen_geri_bildirim || '')}</div>
+          ${isSpeakingTask ? `
+            <div class="row-flex" style="margin:10px 0;">
+              <button type="button" class="btn-accent btn-sm" onclick="StudentModule.toggleRecordAudio('assignment', '${escapeAttr(a.odev_id)}', this)">
+                🎙️ Sesimi Kaydet
+              </button>
+              <label class="btn-secondary btn-sm" style="cursor:pointer; margin:0;">
+                📁 MP3 / Ses Dosyası Ekle
+                <input type="file" accept="audio/*" style="display:none;" onchange="StudentModule.handleAudioFileUpload(event, 'assignment', '${escapeAttr(a.odev_id)}')" />
+              </label>
             </div>
-          ` : `
-            <div style="margin-top:10px; font-size:0.82rem; color:var(--muted);">Geri bildirim öğretmen incelemesi ve onayından sonra burada görünür.</div>
-          `}
-
-          <div style="margin-top:14px; padding-top:12px; border-top:1px solid var(--border);">
-            <label style="margin-top:0;">Bu Görevle İlgili Hocaya Soru Sor</label>
-            <div class="row-flex">
-              <input type="text" id="stu-ask-${escapeAttr(a.odev_id)}" placeholder="Hocam şu kısımda takıldım..." style="flex:1; min-width:220px;" />
-              <button class="btn-secondary btn-sm" onclick="StudentModule.askAboutItem('${escapeAttr(a.odev_id)}', 'stu-ask-${escapeAttr(a.odev_id)}')">Hocaya Sor</button>
+            <div id="asn-audio-preview-${escapeAttr(a.odev_id)}">
+              ${prevAudio ? App.renderMediaPlayerHtml(prevAudio, true) : ''}
             </div>
+          ` : ''}
+
+          <label>Yanıtınız</label>
+          <textarea id="stu-ans-${escapeAttr(a.odev_id)}" rows="3" placeholder="Yanıtınızı yazın...">${escapeHtml(prevText)}</textarea>
+          <div style="margin-top:10px;">
+            <button type="button" class="btn-primary btn-sm" onclick="StudentModule.submitAssignment('${escapeAttr(a.odev_id)}')">
+              Teslim Et
+            </button>
           </div>
+
+          ${a.onay_durumu === 'onaylandi' && (a.ogretmen_geri_bildirim || a.puan) ? `
+            <div style="margin-top:12px; padding:10px 12px; border-radius:10px; background:var(--success-bg); border:1px solid var(--success-border);">
+              <div><strong>Öğretmen Geri Bildirimi:</strong> ${escapeHtml(a.ogretmen_geri_bildirim || '')}</div>
+              ${a.puan ? `<div style="margin-top:4px;"><strong>Puan:</strong> ${escapeHtml(String(a.puan))}</div>` : ''}
+            </div>
+          ` : ''}
         </div>
       `;
     }).join('');
   }
 
-  async function submitHomework(odevId) {
-    const el = document.getElementById(`stu-ans-${odevId}`);
-    const val = el ? el.value.trim() : '';
-    if (!val) return App.showToast('Lütfen önce yanıtını yaz.');
+  async function submitAssignment(odevId) {
+    const effUser = App.getEffectiveUser();
+    const text = document.getElementById(`stu-ans-${odevId}`)?.value.trim() || '';
+    const audioObj = assignmentAudioAnswers[odevId];
 
-    const user = App.getEffectiveUser();
+    if (!text && !audioObj?.dataUrl) {
+      return App.showToast('Lütfen bir yanıt yazın veya ses kaydı/MP3 ekleyin.');
+    }
+
     const res = await App.apiCall({
       action: 'submitAssignment',
       odev_id: odevId,
-      ogrenci_kullanici_adi: user.kullanici_adi,
-      ogrenci_cevabi_json: { response_text: val }
+      ogrenci_kullanici_adi: effUser.kullanici_adi,
+      ogrenci_cevabi_json: {
+        response_text: text,
+        audio_data_url: audioObj?.dataUrl || ''
+      }
     });
 
-    if (!res.ok) return App.showToast(res.error || 'Teslim sırasında hata oluştu.');
-    App.showToast('Ödevin teslim edildi!');
+    if (!res.ok) return App.showToast(res.error || 'Teslim gönderilemedi.');
+    App.showToast('Ödeviniz öğretmen incelemesine gönderildi.');
     await App.refreshAll();
   }
 
-  async function askAboutItem(refId, inputId) {
-    const inputEl = document.getElementById(inputId);
-    const text = inputEl ? inputEl.value.trim() : '';
-    if (!text) return App.showToast('Lütfen soruyu yaz.');
+  function renderNotes() {
+    const box = document.getElementById('stuNotesList');
+    if (!box) return;
 
-    const user = App.getEffectiveUser();
-    const res = await App.apiCall({
-      action: 'askTeacher',
-      ogrenci_kullanici_adi: user.kullanici_adi,
-      ilgili_id: refId,
-      soru_metni: text
-    });
-
-    if (!res.ok) return App.showToast(res.error || 'Soru gönderilemedi.');
-    inputEl.value = '';
-    App.showToast('Sorun öğretmenine iletildi.');
-  }
-
-  // ==================== 5. DERS NOTLARIM ====================
-  function renderStudentNotes() {
-    const div = document.getElementById('stuNotesList');
-    if (!div) return;
-
-    if (!App.state.notes.length) {
-      div.innerHTML = `<div class="card"><p style="color:var(--muted); margin:0;">Henüz paylaşılan ders notu yok.</p></div>`;
+    const notes = getMyNotes();
+    if (!notes.length) {
+      box.innerHTML = `<div class="card"><p style="color:var(--muted); margin:0;">Henüz ders notu bulunmuyor.</p></div>`;
       return;
     }
 
-    div.innerHTML = App.state.notes.slice().reverse().map(n => `
+    box.innerHTML = notes.slice().reverse().map(n => `
       <div class="card">
         <div class="row-flex">
           <strong>${escapeHtml(n.konu_basligi)}</strong>
-          <span class="badge">${escapeHtml(n.ders_tarihi)}</span>
+          <span class="badge">${escapeHtml(n.ders_tarihi || '')}</span>
         </div>
-        <p style="margin:10px 0; white-space:pre-wrap;">${escapeHtml(n.not_icerigi)}</p>
-        ${n.ek_kelimeler_json ? `<div style="font-size:0.86rem; color:var(--primary); font-weight:700;">Ders Kelimeleri: ${escapeHtml(String(n.ek_kelimeler_json))}</div>` : ''}
-        <div style="margin-top:12px; padding-top:10px; border-top:1px solid var(--border);">
-          <div class="row-flex">
-            <input type="text" id="stu-note-ask-${escapeAttr(n.not_id)}" placeholder="Bu ders notu hakkında hocaya soru sor..." style="flex:1; min-width:220px;" />
-            <button class="btn-secondary btn-sm" onclick="StudentModule.askAboutItem('${escapeAttr(n.not_id)}', 'stu-note-ask-${escapeAttr(n.not_id)}')">Hocaya Sor</button>
-          </div>
-        </div>
+        <p style="margin:8px 0 0; white-space:pre-wrap;">${escapeHtml(n.not_icerigi)}</p>
       </div>
     `).join('');
-  }
-
-  function renderMediaBlock(raw) {
-    const val = String(raw || '').trim();
-    if (!val) return '';
-    const match = val.match(/^\[([^\]]+)\]\s*(.*)$/);
-    const kind = match ? match[1] : '';
-    const content = match ? match[2] : val;
-
-    if (/^https?:\/\//i.test(content)) {
-      if (kind.toLowerCase().includes('görsel') || /\.(png|jpe?g|webp|gif)(\?|$)/i.test(content)) {
-        return `<div class="stage-passage"><img src="${escapeAttr(content)}" alt="Soru Görseli" style="max-width:100%; max-height:300px; border-radius:10px;" /></div>`;
-      }
-      if (kind.toLowerCase().includes('ses') || /\.(mp3|wav|ogg|m4a)(\?|$)/i.test(content)) {
-        return `<div class="stage-passage"><audio controls src="${escapeAttr(content)}" style="width:100%;"></audio></div>`;
-      }
-      return `<div class="stage-passage"><strong>${escapeHtml(kind || 'Kaynak Bağlantısı')}:</strong> <a href="${escapeAttr(content)}" target="_blank" rel="noopener">Bağlantıyı Aç</a></div>`;
-    }
-    return `<div class="stage-passage">${kind ? `<div class="badge" style="margin-bottom:6px;">${escapeHtml(kind)}</div>` : ''}<div style="white-space:pre-wrap;">${escapeHtml(content)}</div></div>`;
   }
 
   function escapeHtml(s) {
@@ -564,13 +544,10 @@ const StudentModule = (() => {
 
   return {
     renderAll,
-    startAssignmentTest,
-    startPlacementSet,
+    startAssignedTest,
     submitActiveTest,
-    nextWord,
-    prevWord,
-    speakWord,
-    submitHomework,
-    askAboutItem
+    toggleRecordAudio,
+    handleAudioFileUpload,
+    submitAssignment
   };
 })();
