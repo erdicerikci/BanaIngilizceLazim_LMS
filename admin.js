@@ -296,6 +296,77 @@ const AdminModule = (() => {
     App.showToast(`${username} kullanıcısının şifresi güncellendi.`);
   }
 
+  function estimateCefrFromPct(pct) {
+    if (pct >= 88) return 'C1 (İleri Düzey)';
+    if (pct >= 72) return 'B2 (Üst Orta)';
+    if (pct >= 52) return 'B1 (Orta Düzey)';
+    if (pct >= 30) return 'A2 (Temel Üstü)';
+    return 'A1 (Başlangıç)';
+  }
+
+  function buildPlacementReportHtml(assignment, parsedAns) {
+    const answers = Array.isArray(parsedAns?.answers) ? parsedAns.answers : [];
+    const isPlacement = String(assignment?.modul || '').toLowerCase().includes('seviye tespit') ||
+      String(assignment?.modul || '').toLowerCase().includes('placement');
+
+    if (!answers.length) return '';
+
+    const gradable = answers.filter(x => x.is_correct === true || x.is_correct === false);
+    const correct = answers.filter(x => x.is_correct === true).length;
+    const pct = gradable.length ? Math.round((correct / gradable.length) * 100) : 0;
+    const estLevel = estimateCefrFromPct(pct);
+
+    const skillMap = {};
+    answers.forEach(item => {
+      const sk = item.beceri || 'Genel';
+      if (!skillMap[sk]) skillMap[sk] = { total: 0, ok: 0, graded: 0 };
+      skillMap[sk].total++;
+      if (item.is_correct === true || item.is_correct === false) {
+        skillMap[sk].graded++;
+        if (item.is_correct === true) skillMap[sk].ok++;
+      }
+    });
+
+    const skillBadges = Object.keys(skillMap).map(sk => {
+      const s = skillMap[sk];
+      const label = s.graded ? `${sk}: ${s.ok}/${s.graded}` : `${sk}: ${s.total} soru`;
+      return `<span class="badge">${escapeHtml(label)}</span>`;
+    }).join('');
+
+    return `
+      <div style="margin-top:12px; padding:14px; border-radius:12px; background:var(--surface-sunk); border:1px solid var(--border);">
+        <div class="row-flex" style="justify-content:space-between; margin-bottom:8px;">
+          <strong>${isPlacement ? '📊 Seviye Tespit Raporu' : '📋 Sınav / Soru Raporu'}</strong>
+          <div>
+            ${gradable.length ? `<span class="badge">Doğruluk: %${pct} (${correct}/${gradable.length})</span>` : ''}
+            ${isPlacement && gradable.length ? `<span class="badge">Tahmini Seviye: ${escapeHtml(estLevel)}</span>` : ''}
+          </div>
+        </div>
+        <div class="row-flex" style="margin-bottom:10px;">${skillBadges}</div>
+        <div style="max-height:340px; overflow-y:auto; background:var(--surface); padding:8px 12px; border-radius:8px; border:1px solid var(--border);">
+          ${answers.map((item, idx) => {
+            const qNum = item.soru_no || (idx + 1);
+            const statusBadge = item.is_correct === true
+              ? '<span class="badge">✅ Doğru</span>'
+              : (item.is_correct === false ? '<span class="badge">❌ Yanlış</span>' : '<span class="badge">📝 İnceleme</span>');
+            return `
+              <div style="padding:8px 0; border-bottom:1px solid var(--border); font-size:0.86rem;">
+                <div class="row-flex" style="justify-content:space-between;">
+                  <div><strong>Soru ${qNum}</strong> <span class="badge">${escapeHtml(item.beceri || '')}</span></div>
+                  ${statusBadge}
+                </div>
+                ${item.soru_kok ? `<div style="margin-top:4px; color:var(--muted);">${escapeHtml(item.soru_kok)}</div>` : ''}
+                <div style="margin-top:4px;"><strong>Öğrenci Seçimi:</strong> ${escapeHtml(item.cevap || '-')}</div>
+                ${item.dogru_cevap ? `<div style="font-size:0.8rem; color:var(--muted);">Doğru Yanıt: ${escapeHtml(item.dogru_cevap)}</div>` : ''}
+                ${item.audio_data_url ? App.renderMediaPlayerHtml(item.audio_data_url, true) : ''}
+              </div>
+            `;
+          }).join('')}
+        </div>
+      </div>
+    `;
+  }
+
   function renderStudentDetailBreakdown() {
     const box = document.getElementById('studentDetailBreakdown');
     const username = document.getElementById('detailStudentSelect')?.value || '';
@@ -332,16 +403,10 @@ const AdminModule = (() => {
               ${a.puan ? `<span class="badge">Puan: ${escapeHtml(String(a.puan))}</span>` : ''}
             </div>
           </div>
-          ${answers.length ? `
-            <div style="margin-top:8px; font-size:0.84rem;">
-              ${answers.map((ans, i) => `
-                <div style="padding:4px 0; border-top:1px dashed var(--border);">
-                  <strong>Soru ${ans.soru_no || (i + 1)}:</strong> ${escapeHtml(ans.cevap || '-')}
-                  ${ans.is_correct === true ? ' <span class="badge">✅</span>' : (ans.is_correct === false ? ' <span class="badge">❌</span>' : '')}
-                </div>
-              `).join('')}
-            </div>
-          ` : `<div style="margin-top:6px; font-size:0.86rem; color:var(--muted);">Yanıt: ${escapeHtml(parsed.response_text || a.ogrenci_cevabi_json || 'Henüz yok')}</div>`}
+          ${answers.length
+            ? buildPlacementReportHtml(a, parsed)
+            : `<div style="margin-top:6px; font-size:0.86rem; color:var(--muted);">Yanıt: ${escapeHtml(parsed.response_text || a.ogrenci_cevabi_json || 'Henüz yok')}</div>`
+          }
         </div>
       `;
     }).join('');
@@ -583,7 +648,7 @@ const AdminModule = (() => {
     }
 
     box.innerHTML = App.state.questions.map((q, i) => `
-      <label class="option-item" style="cursor:pointer;">
+      <label class="option-item">
         <input type="checkbox" class="exam-q-check" value="${escapeAttr(q.soru_id)}" />
         <span><strong>${i + 1}.</strong> [${escapeHtml(q.sinav_turu)} · ${escapeHtml(q.beceri)}] ${escapeHtml(q.soru_kok || q.ust_metin_veya_ses || '')}</span>
       </label>
@@ -775,35 +840,16 @@ const AdminModule = (() => {
       let parsedAns = null;
       let studentAns = '';
       let audioData = '';
-      let detailedAnswers = [];
 
       try {
         parsedAns = JSON.parse(a.ogrenci_cevabi_json);
         studentAns = parsedAns.response_text || parsedAns.note || '';
         audioData = parsedAns.audio_data_url || '';
-        if (Array.isArray(parsedAns.answers)) detailedAnswers = parsedAns.answers;
       } catch {
         studentAns = a.ogrenci_cevabi_json || '';
       }
 
-      const detailsHtml = detailedAnswers.length ? `
-        <div style="margin-top:10px; padding:10px 12px; border-radius:10px; background:#fff; border:1px solid var(--border); max-height:320px; overflow-y:auto;">
-          <strong>Öğrenci Cevap Dökümü (${detailedAnswers.length} Soru):</strong>
-          ${detailedAnswers.map((item, idx) => {
-            const qNum = item.soru_no || (idx + 1);
-            const mark = item.is_correct === true ? '✅ Doğru' : (item.is_correct === false ? '❌ Yanlış' : '📝 İnceleme');
-            return `
-              <div style="padding:8px 0; border-bottom:1px solid var(--border); font-size:0.86rem;">
-                <div><strong>Soru ${qNum}</strong> <span class="badge">${escapeHtml(item.beceri || '')}</span> <span class="badge">${mark}</span></div>
-                ${item.soru_kok ? `<div style="margin-top:4px; color:var(--muted);">${escapeHtml(item.soru_kok)}</div>` : ''}
-                <div style="margin-top:4px;"><strong>Öğrenci Cevabı:</strong> ${escapeHtml(item.cevap || '-')}</div>
-                ${item.dogru_cevap ? `<div style="color:var(--muted); font-size:0.8rem;">Doğru Yanıt: ${escapeHtml(item.dogru_cevap)}</div>` : ''}
-                ${item.audio_data_url ? App.renderMediaPlayerHtml(item.audio_data_url, true) : ''}
-              </div>
-            `;
-          }).join('')}
-        </div>
-      ` : '';
+      const reportHtml = parsedAns ? buildPlacementReportHtml(a, parsedAns) : '';
 
       return `
         <div class="card">
@@ -823,7 +869,7 @@ const AdminModule = (() => {
           <div style="padding:10px 12px; border-radius:10px; background:var(--surface-sunk); border:1px solid var(--border);">
             <strong>Öğrenci Yanıtı:</strong> ${escapeHtml(studentAns || 'Henüz teslim yapılmadı')}
             ${audioData ? App.renderMediaPlayerHtml(audioData, true) : ''}
-            ${detailsHtml}
+            ${reportHtml}
           </div>
 
           ${a.ai_taslak_geri_bildirim ? `
