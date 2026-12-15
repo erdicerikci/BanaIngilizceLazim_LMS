@@ -7,9 +7,7 @@ const StudentModule = (() => {
   let timerInterval = null;
   let remainingSeconds = 0;
 
-  // Soru bazlı ses kayıt/MP3 verisi: { [questionId]: { dataUrl, label } }
   const speakingAnswers = {};
-  // Ödev bazlı ses kayıt/MP3 verisi: { [odevId]: { dataUrl, label } }
   const assignmentAudioAnswers = {};
 
   let mediaRecorder = null;
@@ -132,6 +130,7 @@ const StudentModule = (() => {
       try { meta = JSON.parse(t.soru_veya_icerik_json || '{}'); } catch { meta = {}; }
       const duration = Number(meta.duration_min) || 30;
       const qCount = (meta.question_ids || []).length;
+      const isDone = String(t.durum || '').toLowerCase() === 'tamamlandi';
 
       return `
         <div class="card">
@@ -141,13 +140,14 @@ const StudentModule = (() => {
               <span class="badge">${escapeHtml(t.sinav_turu)}</span>
               <span class="badge">${qCount} Soru</span>
               <span class="badge">${duration} Dakika</span>
+              <span class="badge">${isDone ? 'Tamamlandı' : 'Bekliyor'}</span>
             </div>
-            <button type="button" class="btn-primary btn-sm" onclick="StudentModule.startAssignedTest('${escapeAttr(t.odev_id)}')">
-              Sınava Başla
-            </button>
+            ${isDone
+              ? `<button type="button" class="btn-secondary btn-sm" disabled>Tamamlandı</button>`
+              : `<button type="button" class="btn-primary btn-sm" onclick="StudentModule.startAssignedTest('${escapeAttr(t.odev_id)}')">Sınava Başla</button>`
+            }
           </div>
           ${meta.prompt ? `<p style="margin:8px 0 0; color:var(--muted);">${escapeHtml(meta.prompt)}</p>` : ''}
-          ${t.puan ? `<div style="margin-top:8px;"><strong>Son Puan:</strong> ${escapeHtml(String(t.puan))}</div>` : ''}
         </div>
       `;
     }).join('');
@@ -156,6 +156,9 @@ const StudentModule = (() => {
   function startAssignedTest(odevId) {
     const assignment = App.state.assignments.find(a => a.odev_id === odevId);
     if (!assignment) return;
+    if (String(assignment.durum || '').toLowerCase() === 'tamamlandi') {
+      return App.showToast('Bu sınav zaten tamamlanmış.');
+    }
 
     let meta = {};
     try { meta = JSON.parse(assignment.soru_veya_icerik_json || '{}'); } catch { meta = {}; }
@@ -167,8 +170,14 @@ const StudentModule = (() => {
       return App.showToast('Bu teste ait soru bulunamadı.');
     }
 
-    activeTest = { assignment, questions };
+    activeTest = { assignment, questions, submitting: false };
     remainingSeconds = (Number(meta.duration_min) || 30) * 60;
+
+    const submitBtn = document.querySelector('#stuActiveRunner button[onclick*="submitActiveTest"]');
+    if (submitBtn) {
+      submitBtn.disabled = false;
+      submitBtn.textContent = 'Testi Bitir ve Gönder';
+    }
 
     document.getElementById('stuActiveRunner').style.display = 'block';
     document.getElementById('runnerTitle').textContent = assignment.baslik;
@@ -186,7 +195,7 @@ const StudentModule = (() => {
       updateTimerLabel();
       if (remainingSeconds <= 0) {
         clearInterval(timerInterval);
-        App.showToast('Süre doldu, sınavınız otomatik gönderiliyor.');
+        App.showToast('Süre doldu, sınavınız gönderiliyor.');
         submitActiveTest();
       }
     }, 1000);
@@ -204,7 +213,6 @@ const StudentModule = (() => {
     const body = document.getElementById('runnerQuestionsBody');
     if (!body || !activeTest) return;
 
-    // Öğrenci ekranında seviye/konu bilgisi gösterilmez
     body.innerHTML = activeTest.questions.map((q, idx) => {
       let opts = [];
       try { opts = JSON.parse(q.secenekler_json || '[]'); } catch { opts = []; }
@@ -334,14 +342,21 @@ const StudentModule = (() => {
   }
 
   async function submitActiveTest() {
-    if (!activeTest) return;
+    if (!activeTest || activeTest.submitting) return;
+    activeTest.submitting = true;
     if (timerInterval) clearInterval(timerInterval);
+
+    const submitBtn = document.querySelector('#stuActiveRunner button[onclick*="submitActiveTest"]');
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Gönderiliyor...';
+    }
 
     let correctCount = 0;
     let gradableCount = 0;
     const answers = [];
 
-    activeTest.questions.forEach(q => {
+    activeTest.questions.forEach((q, qIdx) => {
       let correctList = [];
       try { correctList = JSON.parse(q.dogru_cevap_json || '[]'); } catch { correctList = []; }
 
@@ -353,47 +368,59 @@ const StudentModule = (() => {
         ? checkedRadio.value
         : (textInput ? textInput.value.trim() : '');
 
+      let isCorrect = null;
       if (correctList.length > 0) {
         gradableCount++;
-        if (chosenVal && correctList.some(c => String(c).trim().toLowerCase() === chosenVal.toLowerCase())) {
-          correctCount++;
-        }
+        isCorrect = Boolean(chosenVal && correctList.some(c => String(c).trim().toLowerCase() === chosenVal.toLowerCase()));
+        if (isCorrect) correctCount++;
       }
 
       answers.push({
+        soru_no: qIdx + 1,
         soru_id: q.soru_id,
-        cevap: chosenVal,
+        beceri: q.beceri,
+        soru_kok: q.soru_kok || '',
+        cevap: chosenVal || '(Boş bırakıldı)',
+        dogru_cevap: correctList.join(' | '),
+        is_correct: isCorrect,
         has_audio: Boolean(audioObj?.dataUrl),
         audio_data_url: audioObj?.dataUrl || ''
       });
     });
 
     const pct = gradableCount ? Math.round((correctCount / gradableCount) * 100) : 0;
-    const scoreText = gradableCount ? `%${pct} (${correctCount}/${gradableCount})` : 'Teslim Edildi';
-
-    const resBox = document.getElementById('runnerResultBox');
-    if (resBox) {
-      resBox.innerHTML = `
-        <div style="padding:12px; border-radius:10px; background:var(--success-bg); border:1px solid var(--success-border);">
-          <strong>Test Tamamlandı!</strong> Sonuç: <strong>${escapeHtml(scoreText)}</strong>
-        </div>
-      `;
-    }
+    const internalScoreSummary = gradableCount ? `%${pct} (${correctCount}/${gradableCount})` : 'Teslim Edildi';
 
     const effUser = App.getEffectiveUser();
-    await App.apiCall({
+    const res = await App.apiCall({
       action: 'submitAssignment',
       odev_id: activeTest.assignment.odev_id,
       ogrenci_kullanici_adi: effUser.kullanici_adi,
-      puan: scoreText,
+      puan: internalScoreSummary,
       ogrenci_cevabi_json: {
-        response_text: scoreText,
+        response_text: `${answers.length} soru yanıtlandı.`,
         answers
       }
     });
 
-    App.showToast('Sınav yanıtlarınız kaydedildi.');
+    if (!res.ok) {
+      activeTest.submitting = false;
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Testi Bitir ve Gönder';
+      }
+      return App.showToast(res.error || 'Sınav gönderilemedi.');
+    }
+
+    if (submitBtn) {
+      submitBtn.textContent = 'Gönderildi';
+    }
+    document.getElementById('stuActiveRunner').style.display = 'none';
+    activeTest = null;
+
+    App.showToast('Seviye tespit sınavınız öğretmen incelemesine gönderildi.');
     await App.refreshAll();
+    App.openPanel('panel-stu-workspace');
   }
 
   function renderVocabFlashcards() {
