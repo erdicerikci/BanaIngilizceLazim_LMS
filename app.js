@@ -3,17 +3,16 @@
    ========================================================================== */
 
 const App = (() => {
-  const SESSION_KEY = 'bil_lms_session_v2';
-  const API_URL_KEY = 'bil_lms_api_url_v2';
+  const SESSION_KEY = 'bil_lms_session_v3';
 
-  // GitHub repo ayarından önce yerel veya varsayılan Apps Script Web App URL'i
-  const DEFAULT_API_URL = '';
+  // Kendi Apps Script Web App (/exec) bağlantını buraya yaz:
+  const DEFAULT_API_URL = 'https://script.google.com/macros/s/AKfycbyuuLaUscnHLXbR4Sja85JDpBq6dgAcOdV6CwX3ZKJaOQRKMsvFOn9fTaq04Obglh1dmg/exec';
 
   const state = {
-    apiUrl: localStorage.getItem(API_URL_KEY) || DEFAULT_API_URL,
+    apiUrl: DEFAULT_API_URL,
     currentUser: null,
     impersonatedStudent: null,
-    authMode: 'student_login', // 'student_login' | 'admin_login' | 'code_register'
+    authMode: 'student_login',
     users: [],
     inviteCodes: [],
     questions: [],
@@ -26,11 +25,11 @@ const App = (() => {
 
   const PANEL_TITLES = {
     'panel-adm-dashboard': 'Genel Kontrol Paneli',
-    'panel-adm-add-student': 'Öğrenci Ekle & 6–7 Haneli Kod Üret',
-    'panel-adm-students': 'Öğrenci Yönetimi & Gelişim Grafikleri',
-    'panel-adm-pool': 'Soru Havuzu & Sınav / PDF Oluşturucu',
-    'panel-adm-notes': 'Canlı Ders & Not Defteri',
-    'panel-adm-assignments': 'Ödev, AI Taslak & Öğretmen Onayı',
+    'panel-adm-add-student': 'Öğrenci Ekle',
+    'panel-adm-students': 'Öğrenciler & Grafikler',
+    'panel-adm-pool': 'Soru Havuzu & Sınav PDF',
+    'panel-adm-notes': 'Canlı Ders & Notlar',
+    'panel-adm-assignments': 'Ödevler & AI Onay',
     'panel-adm-settings': 'Sistem Ayarları',
     'panel-stu-workspace': 'Çalışma Masam',
     'panel-stu-tests': 'Seviye Tespit & Test Çözme',
@@ -40,11 +39,6 @@ const App = (() => {
   };
 
   function init() {
-    const savedApiInput = document.getElementById('authApiUrl');
-    if (savedApiInput && state.apiUrl) {
-      savedApiInput.value = state.apiUrl;
-    }
-
     const rawSession = localStorage.getItem(SESSION_KEY);
     if (rawSession) {
       try {
@@ -62,7 +56,6 @@ const App = (() => {
     switchAuthMode('student_login');
   }
 
-  // ==================== GİRİŞ & KAYIT EKRANI ====================
   function switchAuthMode(mode) {
     state.authMode = mode;
 
@@ -91,8 +84,8 @@ const App = (() => {
       subEl.textContent = 'Eğitmen kontrol paneline erişmek için yönetici hesabınızla giriş yapın.';
       loginBtn.textContent = 'Yönetici Paneline Gir';
     } else if (mode === 'code_register') {
-      titleEl.textContent = '6–7 Haneli Kod ile Öğrenci Kaydı';
-      subEl.textContent = 'Öğretmeninizin verdiği 6–7 haneli kodu girin, kullanıcı adınızı ve şifrenizi oluşturun.';
+      titleEl.textContent = 'Kod ile Öğrenci Kaydı';
+      subEl.textContent = 'Davet kodunuzu ve şifrenizi girin; kullanıcı adınız sistemde otomatik tanımlanır.';
     } else {
       titleEl.textContent = 'Öğrenci Girişi';
       subEl.textContent = 'Çalışma masanıza, ders notlarınıza ve ödevlerinize erişmek için giriş yapın.';
@@ -100,19 +93,7 @@ const App = (() => {
     }
   }
 
-  function resolveApiUrl() {
-    const inputVal = document.getElementById('authApiUrl')?.value.trim();
-    if (inputVal) {
-      state.apiUrl = inputVal;
-      localStorage.setItem(API_URL_KEY, inputVal);
-    }
-    return state.apiUrl;
-  }
-
   async function submitLogin() {
-    const url = resolveApiUrl();
-    if (!url) return showToast('Lütfen Apps Script Web App URL bilgisini girin.');
-
     const username = document.getElementById('loginUsername').value.trim();
     const pass = document.getElementById('loginPassword').value;
     if (!username || !pass) return showToast('Kullanıcı adı ve şifre gerekli.');
@@ -136,22 +117,17 @@ const App = (() => {
   }
 
   async function submitCodeRegister() {
-    const url = resolveApiUrl();
-    if (!url) return showToast('Lütfen Apps Script Web App URL bilgisini girin.');
-
     const kod = document.getElementById('regInviteCode').value.trim();
-    const kullanici_adi = document.getElementById('regCustomUsername').value.trim();
     const pass = document.getElementById('regPassword').value;
 
     if (!kod || !pass || pass.length < 6) {
-      return showToast('6–7 haneli kod ve en az 6 karakterli şifre gerekli.');
+      return showToast('Davet kodu ve en az 6 karakterli şifre gerekli.');
     }
 
     const hash = await sha256(pass);
     const res = await apiCall({
       action: 'registerWithCode',
       kod,
-      kullanici_adi,
       sifre_hash: hash
     });
 
@@ -160,7 +136,7 @@ const App = (() => {
     state.currentUser = res.user;
     state.impersonatedStudent = null;
     localStorage.setItem(SESSION_KEY, JSON.stringify(res.user));
-    showToast(res.message || 'Kaydınız tamamlandı.');
+    showToast(`Hoş geldin! Kullanıcı adın: ${res.user.kullanici_adi}`);
     enterShell();
   }
 
@@ -173,7 +149,6 @@ const App = (() => {
     document.getElementById('authWrap').style.display = 'grid';
   }
 
-  // ==================== KABUK, ROL & ÖĞRENCİ ÖN İZLEME ====================
   function getEffectiveUser() {
     return state.impersonatedStudent || state.currentUser;
   }
@@ -199,7 +174,6 @@ const App = (() => {
     document.getElementById('adminSidebarMenu').style.display = adminMode ? 'block' : 'none';
     document.getElementById('studentSidebarMenu').style.display = adminMode ? 'none' : 'block';
 
-    // Üst bardaki öğrenci önizleme çubuğu sadece gerçek admin hesabında görünür
     const impBar = document.getElementById('impersonateBar');
     if (impBar) {
       impBar.style.display = state.currentUser?.rol === 'admin' ? 'flex' : 'none';
@@ -208,8 +182,8 @@ const App = (() => {
     const roleBadge = document.getElementById('sidebarUserBadge');
     if (roleBadge && effUser) {
       roleBadge.textContent = state.impersonatedStudent
-        ? `Ön İzleme: ${effUser.ad_soyad} (${effUser.hedef_sinav})`
-        : `${effUser.ad_soyad} • ${adminMode ? 'Yönetici' : (effUser.hedef_sinav || 'Öğrenci')}`;
+        ? `Ön İzleme: ${effUser.ad_soyad} (@${effUser.kullanici_adi})`
+        : `${effUser.ad_soyad} (@${effUser.kullanici_adi})`;
     }
 
     if (adminMode) {
@@ -261,7 +235,6 @@ const App = (() => {
     if (el) el.classList.toggle('open');
   }
 
-  // ==================== BİLDİRİM ÇANI ====================
   function toggleBellDropdown() {
     const dd = document.getElementById('bellDropdown');
     if (dd) dd.classList.toggle('open');
@@ -287,8 +260,6 @@ const App = (() => {
     listBox.innerHTML = state.notifications.slice().reverse().map(n => {
       const isUnread = String(n.okundu_mu).toLowerCase() !== 'evet';
       const isStudentQuestion = isAdmin && n.tip === 'hocaya_soru';
-
-      // "Hocaya Soru (ogrenci_adi)" başlığından kullanıcı adını çek
       const studentMatch = String(n.baslik || '').match(/\(([^)]+)\)/);
       const askStudent = studentMatch ? studentMatch[1] : '';
 
@@ -301,7 +272,7 @@ const App = (() => {
           <div style="font-size:0.82rem; color:var(--text); margin-top:4px;">${escapeHtml(n.mesaj || '')}</div>
           ${isStudentQuestion && askStudent ? `
             <div style="margin-top:8px;" onclick="event.stopPropagation()">
-              <button class="btn-accent btn-sm" onclick="App.replyStudentQuestionPrompt('${escapeAttr(askStudent)}', '${escapeAttr(n.ilgili_id || '')}', '${escapeAttr(n.bildirim_id)}')">
+              <button type="button" class="btn-accent btn-sm" onclick="App.replyStudentQuestionPrompt('${escapeAttr(askStudent)}', '${escapeAttr(n.ilgili_id || '')}', '${escapeAttr(n.bildirim_id)}')">
                 Öğrenciye Yanıt Yaz
               </button>
             </div>
@@ -355,7 +326,6 @@ const App = (() => {
     await refreshAll();
   }
 
-  // ==================== VERİ SENKRONİZASYONU ====================
   async function refreshAll() {
     if (!state.apiUrl || !state.currentUser) return;
 
@@ -404,7 +374,6 @@ const App = (() => {
     }
   }
 
-  // ==================== API & GENEL YARDIMCILAR ====================
   async function apiCall(payload) {
     try {
       const res = await fetch(state.apiUrl, {
