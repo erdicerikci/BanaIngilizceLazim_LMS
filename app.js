@@ -3,9 +3,8 @@
    ========================================================================== */
 
 const App = (() => {
-  const SESSION_KEY = 'bil_lms_session_v3';
+  const SESSION_KEY = 'bil_lms_session_v4';
 
-  // Kendi Apps Script Web App (/exec) bağlantını buraya yaz:
   const DEFAULT_API_URL = 'https://script.google.com/macros/s/AKfycbyuuLaUscnHLXbR4Sja85JDpBq6dgAcOdV6CwX3ZKJaOQRKMsvFOn9fTaq04Obglh1dmg/exec';
 
   const state = {
@@ -326,6 +325,70 @@ const App = (() => {
     await refreshAll();
   }
 
+  // Google Drive veya doğrudan ses linkini oynatılabilir formata çevirir
+  function normalizeAudioUrl(url) {
+    const clean = String(url || '').trim();
+    if (!clean) return '';
+    const driveMatch = clean.match(/drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]+)/) ||
+      clean.match(/drive\.google\.com\/open\?id=([a-zA-Z0-9_-]+)/) ||
+      clean.match(/[?&]id=([a-zA-Z0-9_-]+)/);
+    if (driveMatch && driveMatch[1]) {
+      return `https://docs.google.com/uc?export=download&id=${driveMatch[1]}`;
+    }
+    return clean;
+  }
+
+  function renderMediaPlayerHtml(rawValue, compact = false) {
+    const str = String(rawValue || '').trim();
+    if (!str) return '';
+
+    if (str.startsWith('data:audio/')) {
+      return `
+        <div style="margin:8px 0; padding:10px; border-radius:10px; background:var(--surface-sunk); border:1px solid var(--border);">
+          <audio controls preload="metadata" src="${escapeAttr(str)}" style="width:100%;"></audio>
+        </div>
+      `;
+    }
+
+    const match = str.match(/^\[([^\]]+)\]\s*(.*)$/);
+    const kind = match ? match[1] : '';
+    const content = match ? match[2].trim() : str;
+
+    if (/^https?:\/\//i.test(content)) {
+      const lowerKind = kind.toLowerCase();
+      if (lowerKind.includes('görsel') || /\.(png|jpe?g|webp|gif)(\?|$)/i.test(content)) {
+        return `
+          <div style="margin:8px 0;">
+            <img src="${escapeAttr(content)}" alt="Görsel" style="max-width:100%; max-height:${compact ? '180px' : '320px'}; border-radius:10px; display:block;" />
+          </div>
+        `;
+      }
+      if (lowerKind.includes('ses') || lowerKind.includes('dinleme') || /\.(mp3|wav|ogg|m4a|aac|webm)(\?|$)/i.test(content) || content.includes('drive.google.com')) {
+        const playableUrl = normalizeAudioUrl(content);
+        return `
+          <div style="margin:8px 0; padding:10px; border-radius:10px; background:var(--surface-sunk); border:1px solid var(--border);">
+            <audio controls preload="metadata" src="${escapeAttr(playableUrl)}" style="width:100%;"></audio>
+            <div style="margin-top:6px; font-size:0.78rem; color:var(--muted);">
+              Ses açılmazsa: <a href="${escapeAttr(content)}" target="_blank" rel="noopener">Bağlantıyı Yeni Sekmede Aç</a>
+            </div>
+          </div>
+        `;
+      }
+      return `
+        <div style="margin:8px 0; padding:10px; border-radius:10px; background:var(--surface-sunk); border:1px solid var(--border);">
+          <strong>${escapeHtml(kind || 'Bağlantı')}:</strong> <a href="${escapeAttr(content)}" target="_blank" rel="noopener">${escapeHtml(content)}</a>
+        </div>
+      `;
+    }
+
+    return `
+      <div style="margin:8px 0; padding:10px 12px; border-radius:10px; background:var(--surface-sunk); border:1px solid var(--border);">
+        ${kind ? `<span class="badge" style="margin-bottom:6px;">${escapeHtml(kind)}</span>` : ''}
+        <div style="white-space:pre-wrap; margin-top:4px;">${escapeHtml(content)}</div>
+      </div>
+    `;
+  }
+
   async function refreshAll() {
     if (!state.apiUrl || !state.currentUser) return;
 
@@ -427,6 +490,8 @@ const App = (() => {
     onNotificationClick,
     markAllNotificationsRead,
     replyStudentQuestionPrompt,
+    normalizeAudioUrl,
+    renderMediaPlayerHtml,
     refreshAll,
     apiCall,
     sha256,
