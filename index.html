@@ -3,216 +3,486 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Bana İngilizce Lazım LMS</title>
+  <title>Bana İngilizce Lazım LMS — 3D Kontrol Paneli</title>
   <style>
     :root {
-      --bg: #f4f6fb;
+      --bg-top: #e8eef9;
+      --bg-bottom: #dce5f4;
       --surface: #ffffff;
-      --surface-2: #eef2fa;
-      --primary: #394989;
-      --primary-dark: #253263;
-      --accent: #0ea5e9;
-      --text: #1e293b;
-      --muted: #64748b;
-      --border: #dbe2f0;
-      --success: #15803d;
-      --warning: #b45309;
-      --danger: #b91c1c;
-      --radius: 12px;
+      --surface-raised: #f8faff;
+      --surface-sunk: #eef3fc;
+      --primary: #3b4f9e;
+      --primary-light: #5268bf;
+      --primary-dark: #25336b;
+      --primary-lip: #18224a;
+      --accent: #0284c7;
+      --accent-light: #0ea5e9;
+      --accent-lip: #035682;
+      --success: #16a34a;
+      --success-lip: #126932;
+      --warning-bg: #fff7ed;
+      --warning-border: #fdba74;
+      --warning-text: #9a3412;
+      --text: #1b2540;
+      --muted: #5c6b8a;
+      --border: #cbd6eb;
+      --radius-lg: 18px;
+      --radius-md: 12px;
+      --radius-sm: 9px;
+      --shadow-card-3d:
+        0 1px 0 rgba(255, 255, 255, 0.9) inset,
+        0 6px 0 #c6d2e8,
+        0 14px 26px rgba(27, 37, 64, 0.12);
+      --shadow-stat-3d:
+        0 1px 0 rgba(255, 255, 255, 0.95) inset,
+        0 5px 0 #c0cde4,
+        0 10px 18px rgba(27, 37, 64, 0.10);
     }
 
     * { box-sizing: border-box; }
+
     body {
       margin: 0;
-      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
-      background: var(--bg);
+      font-family: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      background: linear-gradient(165deg, var(--bg-top) 0%, var(--bg-bottom) 100%);
       color: var(--text);
       line-height: 1.5;
+      min-height: 100vh;
     }
 
-    /* Giriş Ekranı */
+    /* ==================== GİRİŞ / KAYIT 3D KARTI ==================== */
     .auth-wrap {
       min-height: 100vh;
       display: grid;
       place-items: center;
-      padding: 20px;
+      padding: 24px;
+      perspective: 1200px;
     }
+
     .auth-card {
       width: 100%;
-      max-width: 430px;
-      background: var(--surface);
+      max-width: 450px;
+      background: linear-gradient(180deg, #ffffff 0%, var(--surface-raised) 100%);
       border: 1px solid var(--border);
-      border-radius: var(--radius);
-      padding: 28px;
-      box-shadow: 0 12px 30px rgba(37, 50, 99, 0.08);
+      border-radius: var(--radius-lg);
+      padding: 30px;
+      box-shadow:
+        0 2px 0 rgba(255, 255, 255, 0.95) inset,
+        0 8px 0 #bac8e2,
+        0 22px 40px rgba(24, 34, 74, 0.18);
+      transform: translateY(-2px);
+      transition: transform 0.2s ease, box-shadow 0.2s ease;
     }
-    .auth-card h1 { margin: 0 0 6px; font-size: 1.35rem; color: var(--primary-dark); }
-    .auth-card p { margin: 0 0 20px; color: var(--muted); font-size: 0.92rem; }
 
-    /* Ana Uygulama Kabuğu */
+    .auth-card h1 {
+      margin: 0 0 6px;
+      font-size: 1.45rem;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      color: var(--primary-dark);
+      text-shadow: 0 1px 0 #ffffff;
+    }
+
+    .auth-card p {
+      margin: 0 0 20px;
+      color: var(--muted);
+      font-size: 0.92rem;
+    }
+
+    /* ==================== ANA 3D UYGULAMA KABUĞU ==================== */
     .app-shell { display: none; min-height: 100vh; }
     .app-shell.active { display: flex; }
 
     .sidebar {
-      width: 270px;
+      width: 282px;
       flex-shrink: 0;
-      background: var(--primary-dark);
+      background: linear-gradient(180deg, #2d3e82 0%, var(--primary-dark) 55%, #192452 100%);
       color: #fff;
       display: flex;
       flex-direction: column;
       padding: 18px 14px;
+      border-right: 1px solid rgba(255, 255, 255, 0.12);
+      box-shadow: 6px 0 24px rgba(20, 29, 66, 0.22);
+      z-index: 10;
     }
-    .brand {
-      font-weight: 700;
-      font-size: 1.05rem;
-      padding: 8px 10px 16px;
-      border-bottom: 1px solid rgba(255,255,255,0.14);
-      margin-bottom: 12px;
-    }
-    .brand small { display: block; font-weight: 400; opacity: 0.75; font-size: 0.78rem; margin-top: 2px; }
 
-    .menu-group { margin-bottom: 8px; }
+    .brand {
+      font-weight: 800;
+      font-size: 1.08rem;
+      padding: 10px 12px 16px;
+      margin-bottom: 14px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+      box-shadow: 0 1px 0 rgba(255, 255, 255, 0.05);
+      text-shadow: 0 2px 4px rgba(0, 0, 0, 0.35);
+    }
+
+    .brand small {
+      display: block;
+      font-weight: 500;
+      color: #c7d4f5;
+      font-size: 0.78rem;
+      margin-top: 3px;
+      text-shadow: none;
+    }
+
+    .menu-group {
+      margin-bottom: 10px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 12px;
+      padding: 4px;
+      box-shadow: 0 3px 0 rgba(10, 15, 36, 0.35);
+    }
+
     .menu-parent {
       width: 100%;
-      background: transparent;
-      color: #e2e8f0;
-      border: 0;
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.09) 0%, rgba(255, 255, 255, 0.02) 100%);
+      color: #f1f5ff;
+      border: 1px solid rgba(255, 255, 255, 0.08);
       padding: 10px 12px;
-      border-radius: 8px;
+      border-radius: 9px;
       display: flex;
       justify-content: space-between;
       align-items: center;
       cursor: pointer;
-      font-size: 0.92rem;
-      font-weight: 600;
+      font-size: 0.9rem;
+      font-weight: 700;
       text-align: left;
+      box-shadow: 0 2px 0 rgba(12, 18, 42, 0.45);
+      transition: transform 0.12s ease, background 0.15s ease;
     }
-    .menu-parent:hover, .menu-parent.active { background: rgba(255,255,255,0.12); color: #fff; }
+
+    .menu-parent:hover {
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0.05) 100%);
+    }
+
+    .menu-parent:active {
+      transform: translateY(2px);
+      box-shadow: 0 0 0 rgba(12, 18, 42, 0.45);
+    }
+
     .menu-children {
       display: none;
-      padding-left: 10px;
-      margin-top: 4px;
+      padding: 6px 4px 4px 8px;
       flex-direction: column;
-      gap: 2px;
+      gap: 4px;
     }
-    .menu-children.open { display: flex; }
-    .menu-sub {
-      background: transparent;
-      color: #cbd5e1;
-      border: 0;
-      padding: 8px 12px;
-      border-radius: 7px;
-      cursor: pointer;
-      font-size: 0.86rem;
-      text-align: left;
-    }
-    .menu-sub:hover { background: rgba(255,255,255,0.08); color: #fff; }
-    .menu-sub.active { background: var(--accent); color: #fff; font-weight: 600; }
 
-    .main-area { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+    .menu-children.open { display: flex; }
+
+    .menu-sub {
+      background: rgba(15, 23, 56, 0.35);
+      color: #d6e0fa;
+      border: 1px solid rgba(255, 255, 255, 0.05);
+      padding: 8px 12px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 0.85rem;
+      font-weight: 600;
+      text-align: left;
+      box-shadow: 0 2px 0 rgba(10, 15, 36, 0.35);
+      transition: transform 0.12s ease, all 0.15s ease;
+    }
+
+    .menu-sub:hover {
+      background: rgba(255, 255, 255, 0.12);
+      color: #ffffff;
+      transform: translateX(2px);
+    }
+
+    .menu-sub:active {
+      transform: translateY(2px);
+    }
+
+    .menu-sub.active {
+      background: linear-gradient(180deg, var(--accent-light) 0%, var(--accent) 100%);
+      color: #ffffff;
+      border-color: rgba(255, 255, 255, 0.35);
+      box-shadow:
+        0 1px 0 rgba(255, 255, 255, 0.35) inset,
+        0 3px 0 var(--accent-lip),
+        0 6px 12px rgba(2, 132, 199, 0.4);
+    }
+
+    .main-area {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+
+    /* ==================== ÜST 3D BAR ==================== */
     .topbar {
-      background: var(--surface);
+      background: linear-gradient(180deg, #ffffff 0%, #f4f7fd 100%);
       border-bottom: 1px solid var(--border);
-      padding: 12px 22px;
+      padding: 13px 24px;
       display: flex;
       flex-wrap: wrap;
       gap: 12px;
       align-items: center;
       justify-content: space-between;
+      box-shadow: 0 4px 14px rgba(27, 37, 64, 0.07);
     }
+
+    #activeViewTitle {
+      font-size: 1.05rem;
+      font-weight: 800;
+      color: var(--primary-dark);
+    }
+
     .impersonate-bar {
       display: flex;
       align-items: center;
       gap: 8px;
-      background: var(--surface-2);
-      padding: 6px 10px;
-      border-radius: 8px;
-      font-size: 0.85rem;
+      background: linear-gradient(180deg, #f8faff 0%, var(--surface-sunk) 100%);
+      border: 1px solid var(--border);
+      padding: 6px 12px;
+      border-radius: 10px;
+      font-size: 0.84rem;
+      font-weight: 600;
+      box-shadow:
+        0 1px 0 #ffffff inset,
+        0 3px 0 #c8d4ea;
     }
 
-    .content { padding: 22px; max-width: 1180px; width: 100%; margin: 0 auto; }
-    .panel { display: none; }
+    .content {
+      padding: 24px;
+      max-width: 1200px;
+      width: 100%;
+      margin: 0 auto;
+    }
+
+    .panel { display: none; animation: panelPop 0.2s ease-out; }
     .panel.active { display: block; }
 
-    .grid-4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; margin-bottom: 18px; }
-    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; }
-
-    .card {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      padding: 18px;
-      margin-bottom: 16px;
+    @keyframes panelPop {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
     }
-    .card h2, .card h3 { margin-top: 0; color: var(--primary-dark); }
-    .stat-val { font-size: 1.65rem; font-weight: 700; color: var(--primary); }
-    .stat-lbl { font-size: 0.84rem; color: var(--muted); }
 
-    label { display: block; font-size: 0.85rem; font-weight: 600; margin: 10px 0 4px; color: var(--text); }
+    .grid-4 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 18px;
+      margin-bottom: 22px;
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+      gap: 18px;
+    }
+
+    /* ==================== 3D KABARTMALI KARTLAR ==================== */
+    .card {
+      background: linear-gradient(180deg, #ffffff 0%, var(--surface-raised) 100%);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 20px 22px;
+      margin-bottom: 20px;
+      box-shadow: var(--shadow-card-3d);
+      transition: transform 0.16s ease, box-shadow 0.16s ease;
+    }
+
+    .grid-4 .card {
+      margin-bottom: 0;
+      text-align: left;
+      position: relative;
+      overflow: hidden;
+      box-shadow: var(--shadow-stat-3d);
+    }
+
+    .grid-4 .card::before {
+      content: "";
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      height: 4px;
+      background: linear-gradient(90deg, var(--primary-light), var(--accent-light));
+    }
+
+    .grid-4 .card:hover {
+      transform: translateY(-2px);
+      box-shadow:
+        0 1px 0 rgba(255, 255, 255, 0.95) inset,
+        0 7px 0 #b7c5e0,
+        0 14px 24px rgba(27, 37, 64, 0.14);
+    }
+
+    .card h2, .card h3 {
+      margin-top: 0;
+      color: var(--primary-dark);
+      font-weight: 800;
+      letter-spacing: -0.015em;
+    }
+
+    .stat-val {
+      font-size: 1.8rem;
+      font-weight: 900;
+      color: var(--primary);
+      line-height: 1.15;
+      text-shadow: 0 2px 0 rgba(255, 255, 255, 0.9);
+    }
+
+    .stat-lbl {
+      font-size: 0.84rem;
+      font-weight: 600;
+      color: var(--muted);
+      margin-top: 4px;
+    }
+
+    /* ==================== 3D FORM ELEMANLARI ==================== */
+    label {
+      display: block;
+      font-size: 0.84rem;
+      font-weight: 700;
+      margin: 12px 0 5px;
+      color: var(--primary-dark);
+    }
+
     input, select, textarea {
       width: 100%;
-      padding: 9px 11px;
-      border: 1px solid var(--border);
-      border-radius: 8px;
+      padding: 10px 12px;
+      border: 1px solid #bdcae3;
+      border-radius: var(--radius-sm);
       font-size: 0.92rem;
       font-family: inherit;
-      background: #fff;
+      background: var(--surface-sunk);
+      color: var(--text);
+      box-shadow:
+        0 2px 4px rgba(27, 37, 64, 0.06) inset,
+        0 1px 0 rgba(255, 255, 255, 0.85);
+      transition: border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
     }
-    textarea { min-height: 90px; resize: vertical; }
 
-    button {
-      padding: 9px 14px;
-      border-radius: 8px;
-      border: 1px solid transparent;
-      font-size: 0.88rem;
-      font-weight: 600;
-      cursor: pointer;
+    input:focus, select:focus, textarea:focus {
+      outline: none;
+      background: #ffffff;
+      border-color: var(--accent);
+      box-shadow:
+        0 2px 4px rgba(2, 132, 199, 0.08) inset,
+        0 0 0 3px rgba(14, 165, 233, 0.2);
     }
-    .btn-primary { background: var(--primary); color: #fff; }
-    .btn-primary:hover { background: var(--primary-dark); }
-    .btn-secondary { background: var(--surface-2); color: var(--primary-dark); border-color: var(--border); }
-    .btn-accent { background: var(--accent); color: #fff; }
-    .btn-sm { padding: 5px 10px; font-size: 0.8rem; }
+
+    textarea { min-height: 92px; resize: vertical; }
+
+    /* ==================== 3D BASILABILIR BUTONLAR ==================== */
+    button {
+      padding: 10px 16px;
+      border-radius: var(--radius-sm);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      font-size: 0.88rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: transform 0.09s ease, box-shadow 0.09s ease, filter 0.15s ease;
+    }
+
+    button:hover { filter: brightness(1.04); }
+
+    button:active {
+      transform: translateY(3px) !important;
+    }
+
+    .btn-primary {
+      background: linear-gradient(180deg, var(--primary-light) 0%, var(--primary) 100%);
+      color: #ffffff;
+      box-shadow:
+        0 1px 0 rgba(255, 255, 255, 0.35) inset,
+        0 4px 0 var(--primary-lip),
+        0 8px 16px rgba(37, 51, 107, 0.25);
+    }
+
+    .btn-primary:active {
+      box-shadow:
+        0 1px 0 rgba(255, 255, 255, 0.2) inset,
+        0 1px 0 var(--primary-lip),
+        0 2px 4px rgba(37, 51, 107, 0.2);
+    }
+
+    .btn-accent {
+      background: linear-gradient(180deg, var(--accent-light) 0%, var(--accent) 100%);
+      color: #ffffff;
+      box-shadow:
+        0 1px 0 rgba(255, 255, 255, 0.35) inset,
+        0 4px 0 var(--accent-lip),
+        0 8px 16px rgba(2, 132, 199, 0.25);
+    }
+
+    .btn-accent:active {
+      box-shadow:
+        0 1px 0 rgba(255, 255, 255, 0.2) inset,
+        0 1px 0 var(--accent-lip);
+    }
+
+    .btn-secondary {
+      background: linear-gradient(180deg, #ffffff 0%, #e7eefb 100%);
+      color: var(--primary-dark);
+      border: 1px solid #c3d0e8;
+      box-shadow:
+        0 1px 0 #ffffff inset,
+        0 3px 0 #b3c2de,
+        0 6px 12px rgba(27, 37, 64, 0.08);
+    }
+
+    .btn-secondary:active {
+      box-shadow:
+        0 1px 0 #ffffff inset,
+        0 1px 0 #b3c2de;
+    }
+
+    .btn-sm { padding: 6px 12px; font-size: 0.8rem; border-radius: 8px; }
 
     .row-flex { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+
     .option-item {
       display: flex;
-      gap: 8px;
+      gap: 10px;
       align-items: center;
-      margin-bottom: 8px;
-      background: var(--bg);
-      padding: 8px;
-      border-radius: 8px;
+      margin-bottom: 10px;
+      background: linear-gradient(180deg, #ffffff 0%, var(--surface-sunk) 100%);
+      border: 1px solid var(--border);
+      padding: 9px 11px;
+      border-radius: 10px;
+      box-shadow: 0 3px 0 #cbd6eb;
     }
+
     .option-item input[type="text"] { flex: 1; margin: 0; }
-    .option-item label { margin: 0; font-weight: 500; white-space: nowrap; }
+    .option-item label { margin: 0; font-weight: 700; white-space: nowrap; }
 
     table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
-    th, td { border-bottom: 1px solid var(--border); padding: 9px 8px; text-align: left; }
-    th { color: var(--muted); font-size: 0.8rem; text-transform: uppercase; }
+    th, td { border-bottom: 1px solid var(--border); padding: 10px 8px; text-align: left; }
+    th { color: var(--muted); font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.04em; }
 
     .badge {
       display: inline-block;
-      padding: 2px 8px;
+      padding: 3px 10px;
       border-radius: 999px;
-      font-size: 0.76rem;
-      font-weight: 600;
-      background: var(--surface-2);
+      font-size: 0.75rem;
+      font-weight: 700;
+      background: linear-gradient(180deg, #f4f7fd 0%, #dfe8f7 100%);
       color: var(--primary-dark);
+      border: 1px solid #c6d4ec;
+      box-shadow: 0 2px 0 #c6d4ec;
     }
+
     .toast {
       position: fixed;
-      bottom: 18px;
-      right: 18px;
-      background: var(--primary-dark);
+      bottom: 20px;
+      right: 20px;
+      background: linear-gradient(180deg, var(--primary) 0%, var(--primary-dark) 100%);
       color: #fff;
-      padding: 11px 16px;
-      border-radius: 10px;
+      padding: 12px 18px;
+      border-radius: 12px;
+      border: 1px solid rgba(255, 255, 255, 0.25);
       font-size: 0.88rem;
+      font-weight: 600;
       display: none;
       z-index: 999;
-      box-shadow: 0 8px 20px rgba(0,0,0,0.2);
+      box-shadow:
+        0 1px 0 rgba(255, 255, 255, 0.25) inset,
+        0 5px 0 var(--primary-lip),
+        0 14px 24px rgba(15, 23, 42, 0.28);
     }
+
     .toast.show { display: block; }
   </style>
 </head>
@@ -234,10 +504,10 @@
         <input id="loginUser" type="text" placeholder="ör: erdi_admin veya öğrenci adı" />
         <label>Şifre</label>
         <input id="loginPass" type="password" placeholder="Şifreniz" />
-        <div style="margin-top:16px;">
+        <div style="margin-top:18px;">
           <button class="btn-primary" style="width:100%;" onclick="handleLogin()">Sisteme Gir</button>
         </div>
-        <p style="margin-top:10px; font-size:0.78rem; color:var(--muted);">
+        <p style="margin-top:12px; font-size:0.78rem; color:var(--muted);">
           İlk admin girişinde (<code>erdi_admin</code>) şifreniz otomatik hash'lenip kaydedilir.
         </p>
       </div>
@@ -263,7 +533,7 @@
         </select>
         <label>Davet / Sınıf Kodu</label>
         <input id="regCode" type="text" placeholder="Öğretmeninizin verdiği kod (ör: BIL2026)" />
-        <div style="margin-top:16px;">
+        <div style="margin-top:18px;">
           <button class="btn-accent" style="width:100%;" onclick="handleRegister()">Kayıt Ol</button>
         </div>
       </div>
@@ -289,12 +559,12 @@
       <header class="topbar">
         <div class="row-flex">
           <strong id="activeViewTitle">Genel Kontrol Paneli</strong>
-          <span id="viewAsBadge" class="badge" style="display:none; background:#fef3c7; color:#92400e;"></span>
+          <span id="viewAsBadge" class="badge" style="display:none; background:var(--warning-bg); color:var(--warning-text); border-color:var(--warning-border);"></span>
         </div>
 
         <div id="adminImpersonateBox" class="impersonate-bar" style="display:none;">
           <span>Öğrenci Gözüyle Gör:</span>
-          <select id="impersonateSelect" style="width:auto; padding:4px 8px; margin:0;" onchange="applyImpersonation(this.value)">
+          <select id="impersonateSelect" style="width:auto; padding:5px 9px; margin:0;" onchange="applyImpersonation(this.value)">
             <option value="">-- Kendi Eğitmen Görünümüm --</option>
           </select>
         </div>
@@ -336,7 +606,7 @@
 
             <label>AI / Hazır JSON ile Formu Doldur (Opsiyonel)</label>
             <textarea id="jsonPasteBox" placeholder='{"sinav_turu":"IELTS","beceri":"Reading","soru_tipi":"mcq_multi","seviye_konu":"Academic Passage","kazanim":"Detail & Inference","ust_metin_veya_ses":"Paragraf metni veya Drive linki...","soru_kok":"Which THREE statements are true?","secenekler":["A) ...","B) ...","C) ...","D) ...","E) ...","F) ..."],"dogru_cevap":["A) ...","C) ...","E) ..."],"aciklama":"Açıklama..."}'></textarea>
-            <div class="row-flex" style="margin-top:8px;">
+            <div class="row-flex" style="margin-top:10px;">
               <button class="btn-accent btn-sm" onclick="fillFormFromJson()">JSON'u Forma Doldur</button>
               <button class="btn-secondary btn-sm" onclick="sampleJsonIntoBox()">Örnek IELTS Çoklu Seçim JSON Koy</button>
             </div>
@@ -394,11 +664,11 @@
             <label>Soru Kökü / Yönerge</label>
             <input id="qStem" type="text" placeholder="Soru cümlesini veya yönergeyi yazın..." />
 
-            <div class="row-flex" style="margin-top:12px;">
+            <div class="row-flex" style="margin-top:14px;">
               <strong>Şıklar (İstediğin Sayıda Ekleyebilir veya Silebilirsin)</strong>
               <button class="btn-secondary btn-sm" onclick="addOptionRow()">+ Şık Ekle</button>
             </div>
-            <div id="optionsContainer" style="margin-top:8px;"></div>
+            <div id="optionsContainer" style="margin-top:10px;"></div>
 
             <label>Boşluk Doldurma / Açık Uçlu Cevap Anahtarı veya Kriter (Çoktan seçmeli değilse)</label>
             <input id="qTextAnswer" type="text" placeholder="Kabul edilen cevaplar veya rubrik notu..." />
@@ -406,7 +676,7 @@
             <label>Çözüm / Öğretmen Açıklaması</label>
             <textarea id="qExplanation" placeholder="Doğru cevabın gerekçesi..."></textarea>
 
-            <div style="margin-top:16px;">
+            <div style="margin-top:18px;">
               <button class="btn-primary" onclick="saveQuestionToSheet()">Soru Havuzuna Kaydet</button>
             </div>
           </div>
@@ -440,7 +710,7 @@
             <textarea id="noteBody" style="min-height:140px;" placeholder="Ders sırasında alınan gramer, kelime, strateji ve hata notları..."></textarea>
             <label>Derse Özel Kelimeler (Virgülle ayırabilirsin)</label>
             <input id="noteVocab" type="text" placeholder="mitigate, plausible, reluctant, scrutinize" />
-            <div style="margin-top:14px;">
+            <div style="margin-top:16px;">
               <button class="btn-primary" onclick="saveLessonNote()">Notu Kaydet ve Öğrenciyle Paylaş</button>
             </div>
           </div>
@@ -478,7 +748,7 @@
                 <input id="asnPrompt" type="text" placeholder="Görev yönergesini veya soru ID'lerini girin..." />
               </div>
             </div>
-            <div style="margin-top:14px;">
+            <div style="margin-top:16px;">
               <button class="btn-primary" onclick="createAssignment()">Görevi Ata</button>
             </div>
           </div>
@@ -508,7 +778,7 @@
             <input id="setInviteCode" type="text" placeholder="BIL2026" />
             <label>Gemini API Anahtarı (Yalnızca öğretmen tetiklediğinde çalışır)</label>
             <input id="setGeminiKey" type="password" placeholder="AIza..." />
-            <div style="margin-top:14px;">
+            <div style="margin-top:16px;">
               <button class="btn-primary" onclick="saveSystemSettings()">Ayarları Kaydet</button>
             </div>
           </div>
@@ -789,9 +1059,9 @@
         return;
       }
       recentDiv.innerHTML = state.notes.slice(-3).reverse().map(n =>
-        `<div style="padding:8px 0; border-bottom:1px solid var(--border);">
+        `<div style="padding:9px 0; border-bottom:1px solid var(--border);">
           <strong>${n.konu_basligi}</strong> <span class="badge">${n.ders_tarihi}</span>
-          <div style="font-size:0.85rem; color:var(--muted);">${n.not_icerigi}</div>
+          <div style="font-size:0.85rem; color:var(--muted); margin-top:4px;">${n.not_icerigi}</div>
         </div>`
       ).join("");
     }
@@ -961,7 +1231,7 @@
             ${n.ogrenci_kullanici_adi ? `<span class="badge">Öğrenci: ${n.ogrenci_kullanici_adi}</span>` : ""}
           </div>
           <p style="margin:6px 0;">${n.not_icerigi}</p>
-          ${n.ek_kelimeler_json ? `<div style="font-size:0.84rem; color:var(--primary);">Kelimeler: ${n.ek_kelimeler_json}</div>` : ""}
+          ${n.ek_kelimeler_json ? `<div style="font-size:0.84rem; color:var(--primary); font-weight:600;">Kelimeler: ${n.ek_kelimeler_json}</div>` : ""}
         </div>
       `).join("");
     }
@@ -1048,7 +1318,7 @@
         const showApprovedFeedback = a.onay_durumu === "onaylandi";
 
         return `
-          <div style="border:1px solid var(--border); border-radius:10px; padding:14px; margin-bottom:12px;">
+          <div style="border:1px solid var(--border); background:var(--surface-raised); border-radius:12px; padding:16px; margin-bottom:14px; box-shadow:0 4px 0 #cbd6eb;">
             <div class="row-flex">
               <strong>${a.baslik}</strong>
               <span class="badge">${a.modul}</span>
@@ -1061,26 +1331,26 @@
             ${!isEffectiveAdmin() ? `
               <label>Yanıtınız</label>
               <textarea id="ans-${a.odev_id}" placeholder="Yazılı yanıtınızı veya speaking transkript/notunuzu buraya girin...">${studentAnsText}</textarea>
-              <div style="margin-top:8px;">
+              <div style="margin-top:10px;">
                 <button class="btn-primary btn-sm" onclick="submitStudentAnswer('${a.odev_id}')">Gönder</button>
               </div>
               ${showApprovedFeedback ? `
-                <div style="margin-top:12px; padding:10px; background:#f0fdf4; border-radius:8px;">
+                <div style="margin-top:12px; padding:12px; background:#f0fdf4; border:1px solid #86efac; border-radius:10px;">
                   <strong>Öğretmen Geri Bildirimi (Puan: ${a.puan || "-"}):</strong>
                   <div>${a.ogretmen_geri_bildirim}</div>
                 </div>
               ` : `<div style="margin-top:8px; font-size:0.82rem; color:var(--muted);">Geri bildirim öğretmen onayından sonra görünür.</div>`}
             ` : `
-              <div style="background:var(--bg); padding:10px; border-radius:8px; margin-top:8px;">
+              <div style="background:var(--surface-sunk); border:1px solid var(--border); padding:10px 12px; border-radius:10px; margin-top:8px;">
                 <strong>Öğrenci Teslimi:</strong> ${studentAnsText || "<em>Henüz teslim yok</em>"}
               </div>
               ${a.ai_taslak_geri_bildirim ? `
-                <div style="background:#eff6ff; padding:10px; border-radius:8px; margin-top:8px; font-size:0.86rem;">
+                <div style="background:#eff6ff; border:1px solid #93c5fd; padding:10px 12px; border-radius:10px; margin-top:8px; font-size:0.86rem;">
                   <strong>AI Taslak Analizi:</strong>
                   <pre style="white-space:pre-wrap; margin:4px 0 0; font-family:inherit;">${a.ai_taslak_geri_bildirim}</pre>
                 </div>
               ` : ""}
-              <div class="row-flex" style="margin-top:8px;">
+              <div class="row-flex" style="margin-top:10px;">
                 <button class="btn-accent btn-sm" onclick="triggerAiDraft('${a.odev_id}', '${a.sinav_turu}', '${String(promptText).replace(/'/g, "")}', '${String(studentAnsText).replace(/'/g, "")}')">
                   AI Taslak Hazırla
                 </button>
@@ -1089,7 +1359,7 @@
               <textarea id="fb-${a.odev_id}">${a.ogretmen_geri_bildirim || ""}</textarea>
               <label>Puan / Band</label>
               <input id="sc-${a.odev_id}" type="text" value="${a.puan || ""}" placeholder="ör: 85/100 veya Band 7.0" />
-              <div style="margin-top:8px;">
+              <div style="margin-top:10px;">
                 <button class="btn-primary btn-sm" onclick="saveTeacherReview('${a.odev_id}')">Onayla ve Öğrenciye Gönder</button>
               </div>
             `}
