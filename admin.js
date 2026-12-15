@@ -17,7 +17,6 @@ const AdminModule = (() => {
     loadSettingsIntoForm();
   }
 
-  // ==================== 1. GENEL KONTROL PANELİ ====================
   function renderDashboardStats() {
     const students = App.state.users.filter(u => u.rol === 'ogrenci');
     const pendingReview = App.state.assignments.filter(a => a.onay_durumu === 'inceleme_bekliyor').length;
@@ -59,7 +58,7 @@ const AdminModule = (() => {
     }
   }
 
-  // ==================== 2. ÖĞRENCİ EKLE & 6-7 HANELİ KOD ÜRET ====================
+  // ==================== ÖĞRENCİ EKLE & KOD YÖNETİMİ ====================
   function previewGeneratedUsername() {
     const nameEl = document.getElementById('addStuFullName');
     const prevEl = document.getElementById('addStuUsernamePreview');
@@ -79,7 +78,7 @@ const AdminModule = (() => {
   async function generateStudentCode() {
     const ad_soyad = document.getElementById('addStuFullName').value.trim();
     const hedef_sinav = document.getElementById('addStuExam').value;
-    const grup_sinif = document.getElementById('addStuGroup').value.trim() || 'Bireysel';
+    const grup_sinif = document.getElementById('addStuGroup').value || 'Bireysel';
 
     if (!ad_soyad) {
       return App.showToast('Lütfen önce öğrencinin adını ve soyadını girin.');
@@ -103,7 +102,7 @@ const AdminModule = (() => {
           <div><strong>Ad Soyad:</strong> ${escapeHtml(res.data.ad_soyad)} • <strong>Hedef:</strong> ${escapeHtml(res.data.hedef_sinav)}</div>
           <div style="margin-top:6px;">
             <strong>Kullanıcı Adı:</strong> <span class="code-chip">${escapeHtml(res.data.uretilen_kullanici_adi)}</span>
-            <strong style="margin-left:10px;">6–7 Haneli Kod:</strong> <span class="code-chip">${escapeHtml(String(res.data.kod))}</span>
+            <strong style="margin-left:10px;">Kod:</strong> <span class="code-chip">${escapeHtml(String(res.data.kod))}</span>
           </div>
         </div>
         <button class="btn-secondary btn-sm" onclick="AdminModule.copyCodeSummary('${escapeAttr(res.data.uretilen_kullanici_adi)}', '${escapeAttr(String(res.data.kod))}')">
@@ -112,14 +111,13 @@ const AdminModule = (() => {
       </div>
     `;
 
-    App.showToast('6–7 haneli kod ve kullanıcı adı üretildi.');
+    App.showToast('Kod ve kullanıcı adı üretildi.');
     await App.refreshAll();
   }
 
   function copyCodeSummary(username, code) {
-    const txt = `Kullanıcı Adı: ${username} | Kod: ${code}`;
-    navigator.clipboard?.writeText(txt);
-    App.showToast('Kullanıcı adı ve kod panoya kopyalandı.');
+    navigator.clipboard?.writeText(`Kullanıcı Adı: ${username} | Kod: ${code}`);
+    App.showToast('Kullanıcı adı ve kod kopyalandı.');
   }
 
   function renderInviteCodesTable() {
@@ -134,15 +132,27 @@ const AdminModule = (() => {
         <td><code>${escapeHtml(c.uretilen_kullanici_adi)}</code></td>
         <td><span class="badge">${escapeHtml(c.hedef_sinav)}</span></td>
         <td><span class="badge">${escapeHtml(c.durum)}</span></td>
+        <td>
+          <button type="button" class="btn-danger btn-sm" onclick="AdminModule.deleteInviteCode('${escapeAttr(c.kod_id)}', '${escapeAttr(String(c.kod))}')">
+            Kodu Sil
+          </button>
+        </td>
       </tr>
-    `).join('') || `<tr><td colspan="5" style="color:var(--muted);">Henüz üretilmiş kod yok.</td></tr>`;
+    `).join('') || `<tr><td colspan="6" style="color:var(--muted);">Henüz üretilmiş kod yok.</td></tr>`;
   }
 
-  // ==================== 3. ÖĞRENCİ YÖNETİMİ, KIRMIZI/ONAYLI SINAV DEĞİŞTİRME & GRAFİKLER ====================
+  async function deleteInviteCode(kodId, codeStr) {
+    if (!confirm(`"${codeStr}" davet kodunu silmek istediğinize emin misiniz?`)) return;
+    const res = await App.apiCall({ action: 'deleteInviteCode', kod_id: kodId });
+    if (!res.ok) return App.showToast(res.error || 'Kod silinemedi.');
+    App.showToast('Kod silindi.');
+    await App.refreshAll();
+  }
+
+  // ==================== ÖĞRENCİ YÖNETİMİ, DETAY & GRAFİKLER ====================
   function renderStudentsAndAnalytics() {
     const students = App.state.users.filter(u => u.rol === 'ogrenci');
 
-    // Üst bardaki "Öğrenci Gözüyle Gör" listesini doldur
     const impSel = document.getElementById('impersonateSelect');
     if (impSel) {
       const currentVal = impSel.value;
@@ -151,7 +161,6 @@ const AdminModule = (() => {
       impSel.value = currentVal;
     }
 
-    // Karşılaştırma filtresi grup listesi
     const groupFilter = document.getElementById('analyticsGroupFilter');
     if (groupFilter) {
       const groups = [...new Set(students.map(s => s.grup_sinif || 'Bireysel'))];
@@ -159,6 +168,14 @@ const AdminModule = (() => {
       groupFilter.innerHTML = `<option value="ALL">Tüm Gruplar / Öğrenciler</option>` +
         groups.map(g => `<option value="${escapeAttr(g)}">${escapeHtml(g)}</option>`).join('');
       groupFilter.value = groups.includes(curG) ? curG : 'ALL';
+    }
+
+    const detailSel = document.getElementById('detailStudentSelect');
+    if (detailSel) {
+      const curD = detailSel.value;
+      detailSel.innerHTML = `<option value="">-- Öğrenci Seçin --</option>` +
+        students.map(s => `<option value="${escapeAttr(s.kullanici_adi)}">${escapeHtml(s.ad_soyad)} (${escapeHtml(s.hedef_sinav)})</option>`).join('');
+      detailSel.value = students.some(s => s.kullanici_adi === curD) ? curD : (students[0]?.kullanici_adi || '');
     }
 
     const tb = document.getElementById('studentsManageBody');
@@ -179,13 +196,13 @@ const AdminModule = (() => {
             <td><span class="badge">${escapeHtml(s.durum)}</span></td>
             <td>
               <div class="row-flex">
-                <button class="btn-danger btn-sm" onclick="AdminModule.confirmChangeExam('${escapeAttr(s.id)}', '${escapeAttr(s.ad_soyad)}')">
+                <button type="button" class="btn-danger btn-sm" onclick="AdminModule.confirmChangeExam('${escapeAttr(s.id)}', '${escapeAttr(s.ad_soyad)}')">
                   Sınavı Değiştir
                 </button>
-                <button class="btn-secondary btn-sm" onclick="AdminModule.resetPasswordPrompt('${escapeAttr(s.id)}', '${escapeAttr(s.ad_soyad)}')">
+                <button type="button" class="btn-secondary btn-sm" onclick="AdminModule.resetPasswordPrompt('${escapeAttr(s.id)}', '${escapeAttr(s.ad_soyad)}')">
                   Şifre Sıfırla
                 </button>
-                <button class="btn-accent btn-sm" onclick="App.impersonateStudent('${escapeAttr(s.kullanici_adi)}')">
+                <button type="button" class="btn-accent btn-sm" onclick="App.impersonateStudent('${escapeAttr(s.kullanici_adi)}')">
                   Ön İzle
                 </button>
               </div>
@@ -196,6 +213,56 @@ const AdminModule = (() => {
     }
 
     renderComparisonChart(students);
+    renderStudentDetailBreakdown();
+  }
+
+  function renderStudentDetailBreakdown() {
+    const box = document.getElementById('studentDetailBreakdown');
+    const username = document.getElementById('detailStudentSelect')?.value;
+    if (!box) return;
+
+    const stu = App.state.users.find(u => u.kullanici_adi === username);
+    if (!stu) {
+      box.innerHTML = `<p style="color:var(--muted); margin:0;">Detay görmek için bir öğrenci seçin.</p>`;
+      return;
+    }
+
+    const items = App.state.assignments.filter(a => {
+      const target = String(a.hedef_kullanici_veya_grup || '').toLowerCase();
+      return target === String(stu.kullanici_adi).toLowerCase() ||
+        (stu.grup_sinif && target === String(stu.grup_sinif).toLowerCase()) ||
+        target === 'tumu';
+    });
+
+    if (!items.length) {
+      box.innerHTML = `<p style="color:var(--muted); margin:0;">${escapeHtml(stu.ad_soyad)} için henüz sınav, seviye tespit veya ödev kaydı yok.</p>`;
+      return;
+    }
+
+    box.innerHTML = `
+      <table>
+        <thead>
+          <tr>
+            <th>Görev / Sınav / Seviye Tespit</th>
+            <th>Modül</th>
+            <th>Durum</th>
+            <th>Puan / Sonuç</th>
+            <th>Güncelleme</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${items.slice().reverse().map(a => `
+            <tr>
+              <td><strong>${escapeHtml(a.baslik)}</strong></td>
+              <td><span class="badge">${escapeHtml(a.modul)}</span></td>
+              <td>${escapeHtml(a.durum)}</td>
+              <td><strong>${escapeHtml(String(a.puan || '-'))}</strong></td>
+              <td><small style="color:var(--muted);">${escapeHtml(a.guncelleme_tarihi || '')}</small></td>
+            </tr>
+          `).join('')}
+        </tbody>
+      </table>
+    `;
   }
 
   async function confirmChangeExam(userId, studentName) {
@@ -203,8 +270,7 @@ const AdminModule = (() => {
     const newExam = sel ? sel.value : '';
     if (!newExam) return;
 
-    const ok = confirm(`DİKKAT: ${studentName} adlı öğrencinin hedef sınavını "${newExam}" olarak değiştirmek istediğinize emin misiniz?`);
-    if (!ok) return;
+    if (!confirm(`DİKKAT: ${studentName} adlı öğrencinin hedef sınavını "${newExam}" olarak değiştirmek istediğinize emin misiniz?`)) return;
 
     const res = await App.apiCall({
       action: 'updateUser',
@@ -301,7 +367,22 @@ const AdminModule = (() => {
     `;
   }
 
-  // ==================== 4. SORU HAVUZU & SINAV / PDF OLUŞTURUCU ====================
+  // ==================== SORU HAVUZU & SINAV / PDF OLUŞTURUCU ====================
+  function onMediaKindChange() {
+    const kind = document.getElementById('qMediaKind')?.value || 'Okuma Parçası';
+    const ta = document.getElementById('qPassage');
+    if (!ta) return;
+
+    const placeholders = {
+      'Okuma Parçası': 'Okuma parçasını buraya yapıştırın...',
+      'Ses Bağlantısı (Drive/URL)': 'Google Drive ses linkini veya .mp3 URL adresini buraya yapıştırın...',
+      'Görsel Bağlantısı (URL)': 'Görselin web linkini buraya yapıştırın...',
+      'Video Bağlantısı (URL)': 'Videonun linkini buraya yapıştırın...',
+      'Yönerge': 'Soru veya görev yönergesini yazın...'
+    };
+    ta.placeholder = placeholders[kind] || 'İçerik girin...';
+  }
+
   function addOptionRow(val = '', checked = false) {
     const container = document.getElementById('optionsContainer');
     if (!container) return;
@@ -324,8 +405,10 @@ const AdminModule = (() => {
       if (obj.sinav_turu) document.getElementById('qExam').value = obj.sinav_turu;
       if (obj.beceri) document.getElementById('qSkill').value = obj.beceri;
       if (obj.soru_tipi) document.getElementById('qType').value = obj.soru_tipi;
-      if (obj.seviye_konu) document.getElementById('qTopic').value = obj.seviye_konu;
+      if (obj.seviye) document.getElementById('qCefr').value = obj.seviye;
+      if (obj.konu) document.getElementById('qTopic').value = obj.konu;
       if (obj.kazanim) document.getElementById('qOutcome').value = obj.kazanim;
+      if (obj.materyal_turu) document.getElementById('qMediaKind').value = obj.materyal_turu;
       if (obj.ust_metin_veya_ses) document.getElementById('qPassage').value = obj.ust_metin_veya_ses;
       if (obj.soru_kok) document.getElementById('qStem').value = obj.soru_kok;
       if (obj.aciklama) document.getElementById('qExplanation').value = obj.aciklama;
@@ -357,13 +440,19 @@ const AdminModule = (() => {
     const textAns = document.getElementById('qTextAnswer').value.trim();
     const dogruCevap = secenekler.length ? dogruSecenekler : (textAns ? textAns.split('|').map(s => s.trim()) : []);
 
+    const cefr = document.getElementById('qCefr').value;
+    const topic = document.getElementById('qTopic').value.trim();
+    const mediaKind = document.getElementById('qMediaKind').value;
+    const rawPassage = document.getElementById('qPassage').value.trim();
+    const encodedPassage = rawPassage ? `[${mediaKind}] ${rawPassage}` : '';
+
     const question = {
       sinav_turu: document.getElementById('qExam').value,
       beceri: document.getElementById('qSkill').value,
-      soru_tipi: document.getElementById('qType').value.trim() || 'mcq_single',
-      seviye_konu: document.getElementById('qTopic').value.trim(),
+      soru_tipi: document.getElementById('qType').value,
+      seviye_konu: topic ? `${cefr} / ${topic}` : cefr,
       kazanim: document.getElementById('qOutcome').value.trim(),
-      ust_metin_veya_ses: document.getElementById('qPassage').value.trim(),
+      ust_metin_veya_ses: encodedPassage,
       soru_kok: document.getElementById('qStem').value.trim(),
       secenekler_json: secenekler,
       dogru_cevap_json: dogruCevap,
@@ -371,13 +460,13 @@ const AdminModule = (() => {
     };
 
     if (!question.soru_kok && !question.ust_metin_veya_ses) {
-      return App.showToast('Soru kökü veya üst metin/ses alanı girin.');
+      return App.showToast('Soru kökü veya içerik/bağlantı alanı girin.');
     }
 
     const res = await App.apiCall({ action: 'addQuestion', question });
     if (!res.ok) return App.showToast(res.error || 'Soru kaydedilemedi.');
 
-    App.showToast('Soru Soru Havuzuna eklendi.');
+    App.showToast('Soru havuza eklendi.');
     document.getElementById('qStem').value = '';
     document.getElementById('qPassage').value = '';
     document.getElementById('qExplanation').value = '';
@@ -399,11 +488,11 @@ const AdminModule = (() => {
         <td>${escapeHtml(q.sinav_turu)}</td>
         <td>${escapeHtml(q.beceri)}</td>
         <td><span class="badge">${escapeHtml(q.soru_tipi)}</span></td>
-        <td>${escapeHtml(q.soru_kok || '(Metin/Görev)')}</td>
+        <td>${escapeHtml(q.soru_kok || q.ust_metin_veya_ses || '(Görev)')}</td>
         <td>
           <div class="row-flex">
-            <button class="btn-accent btn-sm" onclick="AdminModule.openStageWithQuestion('${escapeAttr(q.soru_id)}')">Sahneye Al</button>
-            <button class="btn-secondary btn-sm" onclick="AdminModule.deleteQuestion('${escapeAttr(q.soru_id)}')">Çıkar</button>
+            <button type="button" class="btn-accent btn-sm" onclick="AdminModule.openStageWithQuestion('${escapeAttr(q.soru_id)}')">Sahneye Al</button>
+            <button type="button" class="btn-secondary btn-sm" onclick="AdminModule.deleteQuestion('${escapeAttr(q.soru_id)}')">Çıkar</button>
           </div>
         </td>
       </tr>
@@ -463,7 +552,7 @@ const AdminModule = (() => {
       <div class="card" id="printableSheetCard">
         <div class="row-flex" style="justify-content:space-between;">
           <h2 style="margin:0;">${escapeHtml(title)}</h2>
-          <button class="btn-primary btn-sm no-print" onclick="window.print()">🖨️ PDF / Yazdır</button>
+          <button type="button" class="btn-primary btn-sm no-print" onclick="window.print()">🖨️ PDF / Yazdır</button>
         </div>
         <hr style="border:0; border-top:1px solid var(--border); margin:14px 0;" />
         ${questionsHtml}
@@ -475,11 +564,31 @@ const AdminModule = (() => {
     `;
   }
 
-  // ==================== 5. CANLI DERS NOT DEFTERİ & SAHNE MODU ====================
+  // ==================== CANLI DERS NOT DEFTERİ & FLASH KART ÖNİZLEME ====================
+  function renderNoteFlashcardPreview() {
+    const raw = document.getElementById('admNoteVocab')?.value || '';
+    const box = document.getElementById('admVocabFlashPreview');
+    if (!box) return;
+
+    const words = raw.split(',').map(w => w.trim()).filter(Boolean);
+    if (!words.length) {
+      box.innerHTML = `<small style="color:var(--muted);">Kelime yazdıkça burada flash kart önizlemesi oluşur.</small>`;
+      return;
+    }
+
+    box.innerHTML = words.map(w => `
+      <span class="badge" style="padding:7px 12px; font-size:0.84rem;">🃏 ${escapeHtml(w)}</span>
+    `).join('');
+  }
+
   async function saveAdminNote() {
+    const studentSel = document.getElementById('admNoteStudent');
+    const selectedStudent = studentSel ? studentSel.value : '';
+    const groupVal = document.getElementById('admNoteGroup').value;
+
     const note = {
-      ogrenci_kullanici_adi: document.getElementById('admNoteStudent').value.trim(),
-      grup_sinif: document.getElementById('admNoteGroup').value.trim(),
+      ogrenci_kullanici_adi: selectedStudent === '__ALL__' ? '' : selectedStudent,
+      grup_sinif: selectedStudent === '__ALL__' ? 'tumu' : groupVal,
       konu_basligi: document.getElementById('admNoteTitle').value.trim(),
       not_icerigi: document.getElementById('admNoteBody').value.trim(),
       ek_kelimeler_json: document.getElementById('admNoteVocab').value.split(',').map(s => s.trim()).filter(Boolean),
@@ -493,29 +602,58 @@ const AdminModule = (() => {
     const res = await App.apiCall({ action: 'addNote', note });
     if (!res.ok) return App.showToast(res.error || 'Not kaydedilemedi.');
 
-    App.showToast('Ders notu kaydedildi ve paylaşıldı.');
+    App.showToast('Ders notu ve kelime kartları kaydedildi.');
     document.getElementById('admNoteTitle').value = '';
     document.getElementById('admNoteBody').value = '';
     await App.refreshAll();
   }
 
   function renderAdminNotes() {
+    const students = App.state.users.filter(u => u.rol === 'ogrenci');
+
+    // Canlı Ders Notu öğrenci seçicisini doldur
+    const noteStuSel = document.getElementById('admNoteStudent');
+    if (noteStuSel) {
+      const cur = noteStuSel.value;
+      noteStuSel.innerHTML = `<option value="">-- Öğrenci Seçin --</option><option value="__ALL__">Tüm Öğrenciler</option>` +
+        students.map(s => `<option value="${escapeAttr(s.kullanici_adi)}">${escapeHtml(s.ad_soyad)} (${escapeHtml(s.kullanici_adi)})</option>`).join('');
+      noteStuSel.value = cur;
+    }
+
+    // Ödev atama hedef seçicisini doldur
+    const asnTargetSel = document.getElementById('asnTarget');
+    if (asnTargetSel) {
+      const curA = asnTargetSel.value;
+      const groups = [...new Set(students.map(s => s.grup_sinif).filter(Boolean))];
+      asnTargetSel.innerHTML =
+        `<option value="tumu">Tümü</option>` +
+        students.map(s => `<option value="${escapeAttr(s.kullanici_adi)}">Öğrenci: ${escapeHtml(s.ad_soyad)} (${escapeHtml(s.hedef_sinav)})</option>`).join('') +
+        groups.map(g => `<option value="${escapeAttr(g)}">Grup / Sınıf: ${escapeHtml(g)}</option>`).join('');
+      asnTargetSel.value = curA || 'tumu';
+    }
+
     const div = document.getElementById('admNotesList');
     if (!div) return;
 
-    div.innerHTML = App.state.notes.slice().reverse().map(n => `
-      <div style="border-bottom:1px solid var(--border); padding:12px 0;">
-        <div class="row-flex">
-          <strong>${escapeHtml(n.konu_basligi)}</strong>
-          <span class="badge">${escapeHtml(n.ders_tarihi)}</span>
-          ${n.ogrenci_kullanici_adi ? `<span class="badge">Öğrenci: ${escapeHtml(n.ogrenci_kullanici_adi)}</span>` : ''}
+    div.innerHTML = App.state.notes.slice().reverse().map(n => {
+      let words = [];
+      try { words = JSON.parse(n.ek_kelimeler_json || '[]'); } catch { words = String(n.ek_kelimeler_json || '').split(',').map(s => s.trim()).filter(Boolean); }
+
+      return `
+        <div style="border-bottom:1px solid var(--border); padding:12px 0;">
+          <div class="row-flex">
+            <strong>${escapeHtml(n.konu_basligi)}</strong>
+            <span class="badge">${escapeHtml(n.ders_tarihi)}</span>
+            <span class="badge">${escapeHtml(n.ogrenci_kullanici_adi || n.grup_sinif || 'Genel')}</span>
+          </div>
+          <p style="margin:6px 0; white-space:pre-wrap;">${escapeHtml(n.not_icerigi)}</p>
+          ${words.length ? `<div class="row-flex" style="margin-top:6px;">${words.map(w => `<span class="badge">🃏 ${escapeHtml(String(w))}</span>`).join('')}</div>` : ''}
         </div>
-        <p style="margin:6px 0; white-space:pre-wrap;">${escapeHtml(n.not_icerigi)}</p>
-        ${n.ek_kelimeler_json ? `<div style="font-size:0.84rem; color:var(--primary); font-weight:700;">Kelimeler: ${escapeHtml(String(n.ek_kelimeler_json))}</div>` : ''}
-      </div>
-    `).join('') || `<p style="color:var(--muted);">Henüz ders notu yok.</p>`;
+      `;
+    }).join('') || `<p style="color:var(--muted);">Henüz ders notu yok.</p>`;
   }
 
+  // ==================== CANLI DERS SAHNE MODU ====================
   function openStageMode(filterExam = '') {
     stageQuestions = filterExam
       ? App.state.questions.filter(q => String(q.sinav_turu) === filterExam)
@@ -538,6 +676,26 @@ const AdminModule = (() => {
     document.getElementById('stageOverlay').classList.remove('active');
   }
 
+  function renderStageMediaHtml(raw) {
+    const str = String(raw || '').trim();
+    if (!str) return '';
+    const match = str.match(/^\[([^\]]+)\]\s*(.*)$/);
+    const kind = match ? match[1] : '';
+    const content = match ? match[2] : str;
+
+    if (/^https?:\/\//i.test(content)) {
+      if (kind.toLowerCase().includes('görsel') || /\.(png|jpe?g|webp|gif)(\?|$)/i.test(content)) {
+        return `<div class="stage-passage"><img src="${escapeAttr(content)}" alt="Soru Görseli" style="max-width:100%; max-height:340px; border-radius:10px; display:block;" /></div>`;
+      }
+      if (kind.toLowerCase().includes('ses') || /\.(mp3|wav|ogg|m4a)(\?|$)/i.test(content)) {
+        return `<div class="stage-passage"><audio controls src="${escapeAttr(content)}" style="width:100%;"></audio></div>`;
+      }
+      return `<div class="stage-passage"><strong>${escapeHtml(kind || 'Bağlantı')}:</strong> <a href="${escapeAttr(content)}" target="_blank" rel="noopener">${escapeHtml(content)}</a></div>`;
+    }
+
+    return `<div class="stage-passage">${kind ? `<div class="badge" style="margin-bottom:8px;">${escapeHtml(kind)}</div>` : ''}<div style="white-space:pre-wrap;">${escapeHtml(content)}</div></div>`;
+  }
+
   function renderStageCard() {
     const board = document.getElementById('stageBoardContent');
     if (!board) return;
@@ -558,15 +716,16 @@ const AdminModule = (() => {
         <div class="row-flex">
           <span class="badge">${escapeHtml(q.sinav_turu)}</span>
           <span class="badge">${escapeHtml(q.beceri)}</span>
+          <span class="badge">${escapeHtml(q.soru_tipi)}</span>
           <span class="badge">Soru ${stageIndex + 1} / ${stageQuestions.length}</span>
         </div>
         <div class="row-flex">
-          <button class="btn-secondary btn-sm" onclick="AdminModule.prevStageQuestion()">← Önceki</button>
-          <button class="btn-secondary btn-sm" onclick="AdminModule.nextStageQuestion()">Sonraki →</button>
+          <button type="button" class="btn-secondary btn-sm" onclick="AdminModule.prevStageQuestion()">← Önceki</button>
+          <button type="button" class="btn-secondary btn-sm" onclick="AdminModule.nextStageQuestion()">Sonraki →</button>
         </div>
       </div>
 
-      ${q.ust_metin_veya_ses ? `<div class="stage-passage">${escapeHtml(q.ust_metin_veya_ses)}</div>` : ''}
+      ${renderStageMediaHtml(q.ust_metin_veya_ses)}
       <h2 style="font-size:1.3rem; margin:12px 0;">${escapeHtml(q.soru_kok || '')}</h2>
 
       <div class="stage-options">
@@ -574,10 +733,10 @@ const AdminModule = (() => {
       </div>
 
       <div class="row-flex" style="margin-top:14px;">
-        <button class="btn-accent btn-sm" onclick="document.getElementById('stageAnswerBox').classList.toggle('visible')">
+        <button type="button" class="btn-accent btn-sm" onclick="document.getElementById('stageAnswerBox').classList.toggle('visible')">
           Cevabı & Açıklamayı Göster / Gizle
         </button>
-        <button class="btn-secondary btn-sm" onclick="AdminModule.sendStageQuestionToNote()">
+        <button type="button" class="btn-secondary btn-sm" onclick="AdminModule.sendStageQuestionToNote()">
           + Bu Soruyu Ders Notuna Aktar
         </button>
       </div>
@@ -610,21 +769,23 @@ const AdminModule = (() => {
       titleEl.value = `${q.sinav_turu} - ${q.beceri} Canlı Pratik`;
     }
     if (bodyEl) {
-      const snippet = `\n[Soru ${q.soru_id}] ${q.soru_kok || ''}`;
-      bodyEl.value = (bodyEl.value + snippet).trim();
+      bodyEl.value = (bodyEl.value + `\n[Soru ${q.soru_id}] ${q.soru_kok || ''}`).trim();
     }
     closeStageMode();
     App.openPanel('panel-adm-notes');
     App.showToast('Soru Canlı Ders Not Defterine eklendi.');
   }
 
-  // ==================== 6. ÖDEVLER, AI TASLAK & ÖĞRETMEN ONAYI ====================
+  // ==================== ÖDEVLER, AI TASLAK & ÖĞRETMEN ONAYI ====================
   async function createAssignment() {
+    const targetVal = document.getElementById('asnTarget').value || 'tumu';
+    const matchedStudent = App.state.users.find(u => u.kullanici_adi === targetVal);
+
     const assignment = {
       baslik: document.getElementById('asnTitle').value.trim(),
-      sinav_turu: document.getElementById('asnExam').value,
+      sinav_turu: matchedStudent ? matchedStudent.hedef_sinav : 'Genel İngilizce (A1-C1)',
       modul: document.getElementById('asnModule').value,
-      hedef_kullanici_veya_grup: document.getElementById('asnTarget').value.trim() || 'tumu',
+      hedef_kullanici_veya_grup: targetVal,
       soru_veya_icerik_json: { prompt: document.getElementById('asnPrompt').value.trim() }
     };
 
@@ -713,7 +874,7 @@ const AdminModule = (() => {
           ` : ''}
 
           <div class="row-flex" style="margin-top:10px;">
-            <button class="btn-accent btn-sm" onclick="AdminModule.triggerAiDraft('${escapeAttr(a.odev_id)}', '${escapeAttr(a.sinav_turu)}', '${escapeAttr(promptText)}', '${escapeAttr(studentAns)}')">
+            <button type="button" class="btn-accent btn-sm" onclick="AdminModule.triggerAiDraft('${escapeAttr(a.odev_id)}', '${escapeAttr(a.sinav_turu)}', '${escapeAttr(promptText)}', '${escapeAttr(studentAns)}')">
               AI Taslak Oluştur
             </button>
           </div>
@@ -723,7 +884,7 @@ const AdminModule = (() => {
           <label>Puan / Band</label>
           <input type="text" id="adm-sc-${escapeAttr(a.odev_id)}" value="${escapeAttr(String(a.puan || ''))}" placeholder="ör: 88/100 veya Band 7.5" />
           <div style="margin-top:10px;">
-            <button class="btn-primary btn-sm" onclick="AdminModule.approveReview('${escapeAttr(a.odev_id)}', '${escapeAttr(a.hedef_kullanici_veya_grup)}')">
+            <button type="button" class="btn-primary btn-sm" onclick="AdminModule.approveReview('${escapeAttr(a.odev_id)}', '${escapeAttr(a.hedef_kullanici_veya_grup)}')">
               Onayla ve Öğrenciye Gönder
             </button>
           </div>
@@ -732,19 +893,22 @@ const AdminModule = (() => {
     }).join('');
   }
 
-  // ==================== 7. SİSTEM AYARLARI ====================
+  // ==================== SİSTEM AYARLARI ====================
   function loadSettingsIntoForm() {
     const s = App.state.settings || {};
-    const inv = document.getElementById('admSetInviteCode');
     const gh = document.getElementById('admSetGithubUrl');
-    if (inv && s.kayit_kodu !== undefined) inv.value = s.kayit_kodu;
+    const qj = document.getElementById('admSetQuestionsJsonUrl');
+    const mj = document.getElementById('admSetMaterialsJsonUrl');
     if (gh && s.github_repo_base_url !== undefined) gh.value = s.github_repo_base_url;
+    if (qj && s.questions_json_url !== undefined) qj.value = s.questions_json_url;
+    if (mj && s.materials_json_url !== undefined) mj.value = s.materials_json_url;
   }
 
   async function saveSettings() {
     const payloadSettings = {
-      kayit_kodu: document.getElementById('admSetInviteCode').value.trim(),
-      github_repo_base_url: document.getElementById('admSetGithubUrl').value.trim()
+      github_repo_base_url: document.getElementById('admSetGithubUrl').value.trim(),
+      questions_json_url: document.getElementById('admSetQuestionsJsonUrl').value.trim(),
+      materials_json_url: document.getElementById('admSetMaterialsJsonUrl').value.trim()
     };
     const keyVal = document.getElementById('admSetGeminiKey').value.trim();
     if (keyVal) payloadSettings.gemini_api_key = keyVal;
@@ -754,7 +918,6 @@ const AdminModule = (() => {
     App.showToast('Sistem ayarları kaydedildi.');
   }
 
-  // ==================== YARDIMCILAR ====================
   function transliterateAscii(str) {
     const map = {
       'ç': 'c', 'Ç': 'c', 'ğ': 'g', 'Ğ': 'g',
@@ -785,15 +948,19 @@ const AdminModule = (() => {
     previewGeneratedUsername,
     generateStudentCode,
     copyCodeSummary,
+    deleteInviteCode,
+    renderStudentDetailBreakdown,
     confirmChangeExam,
     resetPasswordPrompt,
     renderComparisonChart,
+    onMediaKindChange,
     addOptionRow,
     fillFormFromJson,
     saveQuestionToPool,
     renderQuestionsPool,
     deleteQuestion,
     buildPrintableExamSheet,
+    renderNoteFlashcardPreview,
     saveAdminNote,
     openStageMode,
     openStageWithQuestion,
