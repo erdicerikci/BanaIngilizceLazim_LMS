@@ -105,7 +105,7 @@ const AdminModule = (() => {
             <strong style="margin-left:10px;">Kod:</strong> <span class="code-chip">${escapeHtml(String(res.data.kod))}</span>
           </div>
         </div>
-        <button class="btn-secondary btn-sm" onclick="AdminModule.copyCodeSummary('${escapeAttr(res.data.uretilen_kullanici_adi)}', '${escapeAttr(String(res.data.kod))}')">
+        <button type="button" class="btn-secondary btn-sm" onclick="AdminModule.copyCodeSummary('${escapeAttr(res.data.uretilen_kullanici_adi)}', '${escapeAttr(String(res.data.kod))}')">
           Bilgileri Kopyala
         </button>
       </div>
@@ -367,7 +367,7 @@ const AdminModule = (() => {
     `;
   }
 
-  // ==================== SORU HAVUZU & SINAV / PDF OLUŞTURUCU ====================
+  // ==================== SORU HAVUZU, TOPLU JSON & SINAV / PDF ====================
   function onMediaKindChange() {
     const kind = document.getElementById('qMediaKind')?.value || 'Okuma Parçası';
     const ta = document.getElementById('qPassage');
@@ -400,7 +400,9 @@ const AdminModule = (() => {
     try {
       const raw = document.getElementById('jsonPasteBox').value.trim();
       if (!raw) return App.showToast('Önce JSON yapıştırın.');
-      const obj = JSON.parse(raw);
+      const parsed = JSON.parse(raw);
+      const obj = Array.isArray(parsed) ? parsed[0] : parsed;
+      if (!obj) return;
 
       if (obj.sinav_turu) document.getElementById('qExam').value = obj.sinav_turu;
       if (obj.beceri) document.getElementById('qSkill').value = obj.beceri;
@@ -413,17 +415,39 @@ const AdminModule = (() => {
       if (obj.soru_kok) document.getElementById('qStem').value = obj.soru_kok;
       if (obj.aciklama) document.getElementById('qExplanation').value = obj.aciklama;
 
-      const correctList = Array.isArray(obj.dogru_cevap) ? obj.dogru_cevap : (obj.dogru_cevap ? [obj.dogru_cevap] : []);
-      if (Array.isArray(obj.secenekler) && obj.secenekler.length) {
+      const opts = obj.secenekler_json || obj.secenekler || [];
+      const correctList = obj.dogru_cevap_json || obj.dogru_cevap || [];
+      const arrAns = Array.isArray(correctList) ? correctList : (correctList ? [correctList] : []);
+
+      if (Array.isArray(opts) && opts.length) {
         const cont = document.getElementById('optionsContainer');
         cont.innerHTML = '';
-        obj.secenekler.forEach(opt => addOptionRow(String(opt), correctList.includes(opt)));
+        opts.forEach(opt => addOptionRow(String(opt), arrAns.includes(opt)));
         document.getElementById('qTextAnswer').value = '';
-      } else if (correctList.length) {
-        document.getElementById('qTextAnswer').value = correctList.join(' | ');
+      } else if (arrAns.length) {
+        document.getElementById('qTextAnswer').value = arrAns.join(' | ');
       }
 
-      App.showToast('JSON verileri soru formuna aktarıldı.');
+      App.showToast('JSON verisi soru formuna aktarıldı.');
+    } catch (e) {
+      App.showToast('Geçersiz JSON: ' + e.message);
+    }
+  }
+
+  async function bulkImportJsonQuestions() {
+    try {
+      const raw = document.getElementById('jsonPasteBox').value.trim();
+      if (!raw) return App.showToast('Önce JSON dizisini yapıştırın.');
+      const parsed = JSON.parse(raw);
+      const list = Array.isArray(parsed) ? parsed : [parsed];
+
+      App.showToast(`${list.length} soru havuza aktarılıyor...`);
+      const res = await App.apiCall({ action: 'bulkAddQuestions', questions: list });
+      if (!res.ok) return App.showToast(res.error || 'Toplu aktarım başarısız.');
+
+      document.getElementById('jsonPasteBox').value = '';
+      App.showToast(`${res.count} soru tek seferde havuza eklendi!`);
+      await App.refreshAll();
     } catch (e) {
       App.showToast('Geçersiz JSON: ' + e.message);
     }
@@ -512,9 +536,46 @@ const AdminModule = (() => {
     selBox.innerHTML = App.state.questions.map(q => `
       <label class="option-item" style="cursor:pointer;">
         <input type="checkbox" class="exam-q-check" value="${escapeAttr(q.soru_id)}" />
-        <span><strong>[${escapeHtml(q.sinav_turu)}]</strong> ${escapeHtml(q.soru_kok || q.soru_id)}</span>
+        <span><strong>[${escapeHtml(q.sinav_turu)} • ${escapeHtml(q.beceri)}]</strong> ${escapeHtml(q.soru_kok || q.soru_id)}</span>
       </label>
     `).join('') || `<p style="color:var(--muted);">Önce soru havuzuna soru ekleyin.</p>`;
+  }
+
+  async function assignOnlineExamFromSelection() {
+    const title = document.getElementById('examSheetTitle').value.trim() || 'Seviye Tespit Sınavı';
+    const targetVal = document.getElementById('onlineExamTarget')?.value || 'tumu';
+    const durationMin = Number(document.getElementById('onlineExamDuration')?.value) || 40;
+    const checkedIds = Array.from(document.querySelectorAll('.exam-q-check:checked')).map(c => c.value);
+
+    const chosen = checkedIds.length
+      ? App.state.questions.filter(q => checkedIds.includes(q.soru_id))
+      : App.state.questions;
+
+    if (!chosen.length) {
+      return App.showToast('Önce havuza soru ekleyin veya listeden soru seçin.');
+    }
+
+    const matchedStudent = App.state.users.find(u => u.kullanici_adi === targetVal);
+    const examType = matchedStudent ? matchedStudent.hedef_sinav : (chosen[0].sinav_turu || 'iTEP');
+
+    const res = await App.apiCall({
+      action: 'createAssignment',
+      assignment: {
+        baslik: title,
+        sinav_turu: examType,
+        modul: 'Seviye Tespit / Test',
+        hedef_kullanici_veya_grup: targetVal,
+        soru_veya_icerik_json: {
+          prompt: `Bu sınav ${chosen.length} sorudan oluşmaktadır ve süreniz ${durationMin} dakikadır.`,
+          question_ids: chosen.map(q => q.soru_id),
+          duration_min: durationMin
+        }
+      }
+    });
+
+    if (!res.ok) return App.showToast(res.error || 'Sınav atanamadı.');
+    App.showToast(`"${title}" (${durationMin} dk) öğrencinin paneline süreli sınav olarak atandı!`);
+    await App.refreshAll();
   }
 
   function buildPrintableExamSheet() {
@@ -564,7 +625,7 @@ const AdminModule = (() => {
     `;
   }
 
-  // ==================== CANLI DERS NOT DEFTERİ & FLASH KART ÖNİZLEME ====================
+  // ==================== CANLI DERS NOT DEFTERİ & FLASH KART ====================
   function renderNoteFlashcardPreview() {
     const raw = document.getElementById('admNoteVocab')?.value || '';
     const box = document.getElementById('admVocabFlashPreview');
@@ -611,7 +672,6 @@ const AdminModule = (() => {
   function renderAdminNotes() {
     const students = App.state.users.filter(u => u.rol === 'ogrenci');
 
-    // Canlı Ders Notu öğrenci seçicisini doldur
     const noteStuSel = document.getElementById('admNoteStudent');
     if (noteStuSel) {
       const cur = noteStuSel.value;
@@ -620,16 +680,24 @@ const AdminModule = (() => {
       noteStuSel.value = cur;
     }
 
-    // Ödev atama hedef seçicisini doldur
+    const groups = [...new Set(students.map(s => s.grup_sinif).filter(Boolean))];
+    const targetOptionsHtml =
+      `<option value="tumu">Tümü</option>` +
+      students.map(s => `<option value="${escapeAttr(s.kullanici_adi)}">Öğrenci: ${escapeHtml(s.ad_soyad)} (${escapeHtml(s.hedef_sinav)})</option>`).join('') +
+      groups.map(g => `<option value="${escapeAttr(g)}">Grup / Sınıf: ${escapeHtml(g)}</option>`).join('');
+
     const asnTargetSel = document.getElementById('asnTarget');
     if (asnTargetSel) {
       const curA = asnTargetSel.value;
-      const groups = [...new Set(students.map(s => s.grup_sinif).filter(Boolean))];
-      asnTargetSel.innerHTML =
-        `<option value="tumu">Tümü</option>` +
-        students.map(s => `<option value="${escapeAttr(s.kullanici_adi)}">Öğrenci: ${escapeHtml(s.ad_soyad)} (${escapeHtml(s.hedef_sinav)})</option>`).join('') +
-        groups.map(g => `<option value="${escapeAttr(g)}">Grup / Sınıf: ${escapeHtml(g)}</option>`).join('');
+      asnTargetSel.innerHTML = targetOptionsHtml;
       asnTargetSel.value = curA || 'tumu';
+    }
+
+    const onlineExamTargetSel = document.getElementById('onlineExamTarget');
+    if (onlineExamTargetSel) {
+      const curO = onlineExamTargetSel.value;
+      onlineExamTargetSel.innerHTML = targetOptionsHtml;
+      onlineExamTargetSel.value = curO || 'tumu';
     }
 
     const div = document.getElementById('admNotesList');
@@ -956,9 +1024,11 @@ const AdminModule = (() => {
     onMediaKindChange,
     addOptionRow,
     fillFormFromJson,
+    bulkImportJsonQuestions,
     saveQuestionToPool,
     renderQuestionsPool,
     deleteQuestion,
+    assignOnlineExamFromSelection,
     buildPrintableExamSheet,
     renderNoteFlashcardPreview,
     saveAdminNote,
