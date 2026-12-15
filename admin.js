@@ -367,7 +367,7 @@ const AdminModule = (() => {
     `;
   }
 
-  // ==================== SORU HAVUZU, MEDYA EKLEME & TOPLU SİLME ====================
+  // ==================== SORU HAVUZU, FİLTRE, MEDYA & TOPLU SİLME ====================
   function onMediaKindChange() {
     const kind = document.getElementById('qMediaKind')?.value || 'Okuma Parçası';
     const ta = document.getElementById('qPassage');
@@ -505,9 +505,13 @@ const AdminModule = (() => {
     if (selAll) selAll.checked = false;
 
     const examFilter = document.getElementById('poolFilterExam')?.value || '';
-    const list = examFilter
-      ? App.state.questions.filter(q => String(q.sinav_turu) === examFilter)
-      : App.state.questions;
+    const skillFilter = document.getElementById('poolFilterSkill')?.value || '';
+
+    const list = App.state.questions.filter(q => {
+      const okExam = !examFilter || String(q.sinav_turu) === examFilter;
+      const okSkill = !skillFilter || String(q.beceri) === skillFilter;
+      return okExam && okSkill;
+    });
 
     tb.innerHTML = list.slice().reverse().map(q => {
       const hasMedia = Boolean(String(q.ust_metin_veya_ses || '').trim());
@@ -516,10 +520,10 @@ const AdminModule = (() => {
           <td><input type="checkbox" class="pool-row-check" value="${escapeAttr(q.soru_id)}" /></td>
           <td><code>${escapeHtml(q.soru_id)}</code></td>
           <td>${escapeHtml(q.sinav_turu)}</td>
-          <td>${escapeHtml(q.beceri)}</td>
+          <td><span class="badge">${escapeHtml(q.beceri)}</span></td>
           <td>
             <div>${escapeHtml(q.soru_kok || '(Görev)')}</div>
-            ${hasMedia ? `<small style="color:var(--primary); font-weight:600;">${escapeHtml(q.ust_metin_veya_ses)}</small>` : ''}
+            ${hasMedia ? App.renderMediaPlayerHtml(q.ust_metin_veya_ses, true) : ''}
           </td>
           <td>
             <div class="row-flex">
@@ -532,7 +536,7 @@ const AdminModule = (() => {
           </td>
         </tr>
       `;
-    }).join('') || `<tr><td colspan="6" style="color:var(--muted);">Havuzda soru bulunmuyor.</td></tr>`;
+    }).join('') || `<tr><td colspan="6" style="color:var(--muted);">Filtreye uygun soru bulunmuyor.</td></tr>`;
   }
 
   async function attachMediaToQuestion(soruId, labelKind, promptMsg) {
@@ -550,12 +554,8 @@ const AdminModule = (() => {
       updates: { ust_metin_veya_ses: updatedValue }
     });
 
-    // Eğer arka uçta updateQuestion henüz yoksa ekleme/güncelleme fallback
     if (!res.ok) {
-      await App.apiCall({
-        action: 'deleteQuestion',
-        soru_id: soruId
-      });
+      await App.apiCall({ action: 'deleteQuestion', soru_id: soruId });
       await App.apiCall({
         action: 'addQuestion',
         question: Object.assign({}, existing, { ust_metin_veya_ses: updatedValue })
@@ -812,26 +812,6 @@ const AdminModule = (() => {
     document.getElementById('stageOverlay').classList.remove('active');
   }
 
-  function renderStageMediaHtml(raw) {
-    const str = String(raw || '').trim();
-    if (!str) return '';
-    const match = str.match(/^\[([^\]]+)\]\s*(.*)$/);
-    const kind = match ? match[1] : '';
-    const content = match ? match[2] : str;
-
-    if (/^https?:\/\//i.test(content)) {
-      if (kind.toLowerCase().includes('görsel') || /\.(png|jpe?g|webp|gif)(\?|$)/i.test(content)) {
-        return `<div class="stage-passage"><img src="${escapeAttr(content)}" alt="Soru Görseli" style="max-width:100%; max-height:340px; border-radius:10px; display:block;" /></div>`;
-      }
-      if (kind.toLowerCase().includes('ses') || /\.(mp3|wav|ogg|m4a)(\?|$)/i.test(content)) {
-        return `<div class="stage-passage"><audio controls src="${escapeAttr(content)}" style="width:100%;"></audio></div>`;
-      }
-      return `<div class="stage-passage"><strong>${escapeHtml(kind || 'Bağlantı')}:</strong> <a href="${escapeAttr(content)}" target="_blank" rel="noopener">${escapeHtml(content)}</a></div>`;
-    }
-
-    return `<div class="stage-passage">${kind ? `<div class="badge" style="margin-bottom:8px;">${escapeHtml(kind)}</div>` : ''}<div style="white-space:pre-wrap;">${escapeHtml(content)}</div></div>`;
-  }
-
   function renderStageCard() {
     const board = document.getElementById('stageBoardContent');
     if (!board) return;
@@ -861,7 +841,7 @@ const AdminModule = (() => {
         </div>
       </div>
 
-      ${renderStageMediaHtml(q.ust_metin_veya_ses)}
+      ${App.renderMediaPlayerHtml(q.ust_metin_veya_ses, false)}
       <h2 style="font-size:1.3rem; margin:12px 0;">${escapeHtml(q.soru_kok || '')}</h2>
 
       <div class="stage-options">
@@ -912,7 +892,7 @@ const AdminModule = (() => {
     App.showToast('Soru Canlı Ders Not Defterine eklendi.');
   }
 
-  // ==================== ÖDEVLER, AI TASLAK & ÖĞRETMEN ONAYI ====================
+  // ==================== ÖDEVLER, SİLME, AI TASLAK & ÖĞRETMEN ONAYI ====================
   async function createAssignment() {
     const targetVal = document.getElementById('asnTarget').value || 'tumu';
     const matchedStudent = App.state.users.find(u => u.kullanici_adi === targetVal);
@@ -933,6 +913,14 @@ const AdminModule = (() => {
     App.showToast('Görev atandı.');
     document.getElementById('asnTitle').value = '';
     document.getElementById('asnPrompt').value = '';
+    await App.refreshAll();
+  }
+
+  async function deleteAssignment(odevId, title) {
+    if (!confirm(`"${title}" adlı görevi/sınavı silmek istediğinize emin misiniz?`)) return;
+    const res = await App.apiCall({ action: 'deleteAssignment', odev_id: odevId });
+    if (!res.ok) return App.showToast(res.error || 'Görev silinemedi.');
+    App.showToast('Görev silindi.');
     await App.refreshAll();
   }
 
@@ -984,22 +972,35 @@ const AdminModule = (() => {
       try { promptText = JSON.parse(a.soru_veya_icerik_json).prompt || a.soru_veya_icerik_json; }
       catch { promptText = a.soru_veya_icerik_json || ''; }
 
+      let parsedAns = null;
       let studentAns = '';
-      try { studentAns = JSON.parse(a.ogrenci_cevabi_json).response_text || JSON.stringify(JSON.parse(a.ogrenci_cevabi_json)); }
-      catch { studentAns = a.ogrenci_cevabi_json || ''; }
+      let audioData = '';
+      try {
+        parsedAns = JSON.parse(a.ogrenci_cevabi_json);
+        studentAns = parsedAns.response_text || parsedAns.note || JSON.stringify(parsedAns);
+        audioData = parsedAns.audio_data_url || '';
+      } catch {
+        studentAns = a.ogrenci_cevabi_json || '';
+      }
 
       return `
         <div class="card">
-          <div class="row-flex">
-            <strong>${escapeHtml(a.baslik)}</strong>
-            <span class="badge">${escapeHtml(a.modul)}</span>
-            <span class="badge">${escapeHtml(a.sinav_turu)}</span>
-            <span class="badge">Hedef: ${escapeHtml(a.hedef_kullanici_veya_grup)}</span>
-            <span class="badge">Onay: ${escapeHtml(a.onay_durumu)}</span>
+          <div class="row-flex" style="justify-content:space-between;">
+            <div class="row-flex">
+              <strong>${escapeHtml(a.baslik)}</strong>
+              <span class="badge">${escapeHtml(a.modul)}</span>
+              <span class="badge">${escapeHtml(a.sinav_turu)}</span>
+              <span class="badge">Hedef: ${escapeHtml(a.hedef_kullanici_veya_grup)}</span>
+              <span class="badge">Onay: ${escapeHtml(a.onay_durumu)}</span>
+            </div>
+            <button type="button" class="btn-danger btn-sm" onclick="AdminModule.deleteAssignment('${escapeAttr(a.odev_id)}', '${escapeAttr(a.baslik)}')">
+              Görevi Sil
+            </button>
           </div>
           <p style="margin:8px 0;"><strong>Yönerge:</strong> ${escapeHtml(promptText)}</p>
           <div style="padding:10px 12px; border-radius:10px; background:var(--surface-sunk); border:1px solid var(--border);">
             <strong>Öğrenci Yanıtı:</strong> ${escapeHtml(studentAns || 'Henüz teslim yapılmadı')}
+            ${audioData ? App.renderMediaPlayerHtml(audioData, true) : ''}
           </div>
 
           ${a.ai_taslak_geri_bildirim ? `
@@ -1110,6 +1111,7 @@ const AdminModule = (() => {
     nextStageQuestion,
     sendStageQuestionToNote,
     createAssignment,
+    deleteAssignment,
     triggerAiDraft,
     approveReview,
     saveSettings
