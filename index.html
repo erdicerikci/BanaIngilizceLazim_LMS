@@ -366,10 +366,11 @@
             </div>
 
             <div class="card">
-              <h3>JSON Yapıştırarak Forma Aktar</h3>
-              <textarea id="jsonPasteBox" placeholder='{"sinav_turu":"IELTS","beceri":"Reading","soru_tipi":"True / False / Not Given","seviye":"B2","soru_kok":"...","secenekler":["True","False","Not Given"],"dogru_cevap":["True"]}'></textarea>
-              <div style="margin-top:10px;">
-                <button type="button" class="btn-secondary btn-sm" onclick="AdminModule.fillFormFromJson()">JSON'u Forma Aktar</button>
+              <h3>JSON Yapıştırarak Havuza Aktar</h3>
+              <textarea id="jsonPasteBox" placeholder='[{"sinav_turu":"iTEP","beceri":"Grammar & Vocabulary",...}]'></textarea>
+              <div class="row-flex" style="margin-top:10px;">
+                <button type="button" class="btn-secondary btn-sm" onclick="AdminModule.fillFormFromJson()">Tek Soruyu Forma Aktar</button>
+                <button type="button" class="btn-primary btn-sm" onclick="AdminModule.bulkImportJsonQuestions()">Tüm JSON Listesini Havuza Aktar</button>
               </div>
             </div>
           </div>
@@ -409,15 +410,29 @@
           </div>
 
           <div class="card">
-            <h3>Sınav / Çalışma Kağıdı Oluşturucu & PDF Çıktısı</h3>
+            <h3>Sınav / Seviye Tespit Oluşturucu (Panelden Süreli Çözüm veya PDF)</h3>
             <label for="examSheetTitle">Sınav / Çalışma Kağıdı Başlığı</label>
-            <input type="text" id="examSheetTitle" value="Sınav / Çalışma Kağıdı" />
+            <input type="text" id="examSheetTitle" value="iTEP Seviye Tespit Sınavı" />
 
             <label>Dahil Edilecek Soruları Seçin (Seçim yapmazsanız tüm havuz alınır)</label>
             <div id="examBuilderCheckboxes" style="max-height:220px; overflow-y:auto; padding:8px; border:1px solid var(--border); border-radius:10px;"></div>
 
-            <div style="margin-top:12px;">
-              <button type="button" class="btn-accent" onclick="AdminModule.buildPrintableExamSheet()">Sınav Kağıdı & Cevap Anahtarı Oluştur</button>
+            <div class="grid-2" style="margin-top:12px;">
+              <div>
+                <label for="onlineExamTarget">Süreli Sınavı Atanacak Öğrenci / Grup</label>
+                <select id="onlineExamTarget">
+                  <option value="tumu">Tümü</option>
+                </select>
+              </div>
+              <div>
+                <label for="onlineExamDuration">Sınav Süresi (Dakika)</label>
+                <input type="number" id="onlineExamDuration" value="40" min="5" max="180" />
+              </div>
+            </div>
+
+            <div class="row-flex" style="margin-top:14px;">
+              <button type="button" class="btn-primary" onclick="AdminModule.assignOnlineExamFromSelection()">⏱ Öğrenci Paneline Süreli Sınav Olarak Ata</button>
+              <button type="button" class="btn-accent" onclick="AdminModule.buildPrintableExamSheet()">🖨️ PDF / Yazdırılabilir Kağıt Oluştur</button>
             </div>
 
             <div id="printableExamPreview" style="margin-top:18px;"></div>
@@ -472,7 +487,7 @@
 
         <section id="panel-adm-assignments" class="panel">
           <div class="card">
-            <h3>Yeni Görev / Ödev / Seviye Tespit Ata</h3>
+            <h3>Yeni Görev / Ödev Ata</h3>
             <div class="grid-2">
               <div>
                 <label for="asnTitle">Görev Başlığı</label>
