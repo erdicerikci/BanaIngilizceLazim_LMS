@@ -374,7 +374,7 @@
               <h3 style="margin:0;">Kayıtlı Soru Havuzu</h3>
               <div class="row-flex">
                 <button type="button" class="btn-danger btn-sm" onclick="AdminModule.deleteSelectedQuestions()">Seçilenleri Sil</button>
-                <select id="poolFilterExam" style="width:auto; min-width:190px;" onchange="AdminModule.renderQuestionsPool()">
+                <select id="poolFilterExam" style="width:auto; min-width:170px;" onchange="AdminModule.renderQuestionsPool()">
                   <option value="">Tüm Sınavlar</option>
                   <option value="Genel İngilizce (A1-C1)">Genel İngilizce (A1-C1)</option>
                   <option value="IELTS">IELTS</option>
@@ -386,6 +386,14 @@
                   <option value="YÖKDİL">YÖKDİL</option>
                   <option value="YDT">YDT</option>
                   <option value="Diğer">Diğer</option>
+                </select>
+                <select id="poolFilterSkill" style="width:auto; min-width:170px;" onchange="AdminModule.renderQuestionsPool()">
+                  <option value="">Tüm Beceriler</option>
+                  <option value="Reading">Reading</option>
+                  <option value="Listening">Listening</option>
+                  <option value="Writing">Writing</option>
+                  <option value="Speaking">Speaking</option>
+                  <option value="Grammar & Vocabulary">Grammar & Vocabulary</option>
                 </select>
               </div>
             </div>
