@@ -367,7 +367,7 @@ const AdminModule = (() => {
     `;
   }
 
-  // ==================== SORU HAVUZU, TOPLU JSON & SINAV / PDF ====================
+  // ==================== SORU HAVUZU, MEDYA EKLEME & TOPLU SİLME ====================
   function onMediaKindChange() {
     const kind = document.getElementById('qMediaKind')?.value || 'Okuma Parçası';
     const ta = document.getElementById('qPassage');
@@ -501,29 +501,97 @@ const AdminModule = (() => {
     const tb = document.getElementById('poolTableBody');
     if (!tb) return;
 
+    const selAll = document.getElementById('poolSelectAll');
+    if (selAll) selAll.checked = false;
+
     const examFilter = document.getElementById('poolFilterExam')?.value || '';
     const list = examFilter
       ? App.state.questions.filter(q => String(q.sinav_turu) === examFilter)
       : App.state.questions;
 
-    tb.innerHTML = list.slice().reverse().map(q => `
-      <tr>
-        <td><code>${escapeHtml(q.soru_id)}</code></td>
-        <td>${escapeHtml(q.sinav_turu)}</td>
-        <td>${escapeHtml(q.beceri)}</td>
-        <td><span class="badge">${escapeHtml(q.soru_tipi)}</span></td>
-        <td>${escapeHtml(q.soru_kok || q.ust_metin_veya_ses || '(Görev)')}</td>
-        <td>
-          <div class="row-flex">
-            <button type="button" class="btn-accent btn-sm" onclick="AdminModule.openStageWithQuestion('${escapeAttr(q.soru_id)}')">Sahneye Al</button>
-            <button type="button" class="btn-secondary btn-sm" onclick="AdminModule.deleteQuestion('${escapeAttr(q.soru_id)}')">Çıkar</button>
-          </div>
-        </td>
-      </tr>
-    `).join('') || `<tr><td colspan="6" style="color:var(--muted);">Havuzda soru bulunmuyor.</td></tr>`;
+    tb.innerHTML = list.slice().reverse().map(q => {
+      const hasMedia = Boolean(String(q.ust_metin_veya_ses || '').trim());
+      return `
+        <tr>
+          <td><input type="checkbox" class="pool-row-check" value="${escapeAttr(q.soru_id)}" /></td>
+          <td><code>${escapeHtml(q.soru_id)}</code></td>
+          <td>${escapeHtml(q.sinav_turu)}</td>
+          <td>${escapeHtml(q.beceri)}</td>
+          <td>
+            <div>${escapeHtml(q.soru_kok || '(Görev)')}</div>
+            ${hasMedia ? `<small style="color:var(--primary); font-weight:600;">${escapeHtml(q.ust_metin_veya_ses)}</small>` : ''}
+          </td>
+          <td>
+            <div class="row-flex">
+              <button type="button" class="btn-secondary btn-sm" onclick="AdminModule.attachMediaToQuestion('${escapeAttr(q.soru_id)}', 'Ses Bağlantısı (Drive/URL)', 'MP3 / Google Drive ses bağlantısını yapıştırın:')">🎧 Dinleme Ekle</button>
+              <button type="button" class="btn-secondary btn-sm" onclick="AdminModule.attachMediaToQuestion('${escapeAttr(q.soru_id)}', 'Görsel Bağlantısı (URL)', 'Görsel bağlantısını yapıştırın:')">🖼 Görsel Ekle</button>
+              <button type="button" class="btn-secondary btn-sm" onclick="AdminModule.attachMediaToQuestion('${escapeAttr(q.soru_id)}', 'Video Bağlantısı (URL)', 'Video bağlantısını yapıştırın:')">🎬 Video Ekle</button>
+              <button type="button" class="btn-accent btn-sm" onclick="AdminModule.openStageWithQuestion('${escapeAttr(q.soru_id)}')">Sahneye Al</button>
+              <button type="button" class="btn-danger btn-sm" onclick="AdminModule.deleteQuestion('${escapeAttr(q.soru_id)}')">Sil</button>
+            </div>
+          </td>
+        </tr>
+      `;
+    }).join('') || `<tr><td colspan="6" style="color:var(--muted);">Havuzda soru bulunmuyor.</td></tr>`;
+  }
+
+  async function attachMediaToQuestion(soruId, labelKind, promptMsg) {
+    const existing = App.state.questions.find(q => q.soru_id === soruId);
+    const currentClean = String(existing?.ust_metin_veya_ses || '').replace(/^\[[^\]]+\]\s*/, '');
+    const link = prompt(promptMsg, currentClean);
+    if (link === null) return;
+
+    const trimmed = link.trim();
+    const updatedValue = trimmed ? `[${labelKind}] ${trimmed}` : '';
+
+    const res = await App.apiCall({
+      action: 'updateQuestion',
+      soru_id: soruId,
+      updates: { ust_metin_veya_ses: updatedValue }
+    });
+
+    // Eğer arka uçta updateQuestion henüz yoksa ekleme/güncelleme fallback
+    if (!res.ok) {
+      await App.apiCall({
+        action: 'deleteQuestion',
+        soru_id: soruId
+      });
+      await App.apiCall({
+        action: 'addQuestion',
+        question: Object.assign({}, existing, { ust_metin_veya_ses: updatedValue })
+      });
+    }
+
+    App.showToast(`${labelKind} soruya kaydedildi.`);
+    await App.refreshAll();
+  }
+
+  function toggleSelectAllPool(checked) {
+    document.querySelectorAll('.pool-row-check').forEach(cb => {
+      cb.checked = checked;
+    });
+  }
+
+  async function deleteSelectedQuestions() {
+    const ids = Array.from(document.querySelectorAll('.pool-row-check:checked')).map(cb => cb.value);
+    if (!ids.length) {
+      return App.showToast('Lütfen önce silmek istediğiniz soruları seçin.');
+    }
+
+    if (!confirm(`Seçili ${ids.length} soruyu soru havuzundan kalıcı olarak silmek istediğinize emin misiniz?`)) {
+      return;
+    }
+
+    App.showToast(`${ids.length} soru siliniyor...`);
+    for (const id of ids) {
+      await App.apiCall({ action: 'deleteQuestion', soru_id: id });
+    }
+    App.showToast(`${ids.length} soru silindi.`);
+    await App.refreshAll();
   }
 
   async function deleteQuestion(soru_id) {
+    if (!confirm('Bu soruyu havuzdan silmek istediğinize emin misiniz?')) return;
     await App.apiCall({ action: 'deleteQuestion', soru_id });
     App.showToast('Soru havuzdan çıkarıldı.');
     await App.refreshAll();
@@ -1027,6 +1095,9 @@ const AdminModule = (() => {
     bulkImportJsonQuestions,
     saveQuestionToPool,
     renderQuestionsPool,
+    attachMediaToQuestion,
+    toggleSelectAllPool,
+    deleteSelectedQuestions,
     deleteQuestion,
     assignOnlineExamFromSelection,
     buildPrintableExamSheet,
