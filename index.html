@@ -20,9 +20,6 @@
         <button type="button" id="tabCodeRegister" class="btn-secondary btn-sm" onclick="App.switchAuthMode('code_register')">Kod ile Kayıt</button>
       </div>
 
-      <label for="authApiUrl">Apps Script Web App URL</label>
-      <input type="text" id="authApiUrl" placeholder="https://script.google.com/macros/s/.../exec" />
-
       <div id="formLoginBox">
         <h2 id="authHeading" style="margin-top:16px; font-size:1.1rem;">Öğrenci Girişi</h2>
         <label for="loginUsername">Kullanıcı Adı</label>
@@ -40,9 +37,6 @@
         <h2 style="margin-top:16px; font-size:1.1rem;">Kod ile Öğrenci Kaydı</h2>
         <label for="regInviteCode">Davet Kodu</label>
         <input type="text" id="regInviteCode" placeholder="ör: 482910" />
-
-        <label for="regCustomUsername">Kullanıcı Adı (Türkçe karaktersiz, isteğe bağlı)</label>
-        <input type="text" id="regCustomUsername" placeholder="Boş bırakırsanız otomatik üretilir" />
 
         <label for="regPassword">Şifre Belirleyin (en az 6 karakter)</label>
         <input type="password" id="regPassword" placeholder="••••••••" />
@@ -378,29 +372,32 @@
           <div class="card">
             <div class="row-flex" style="justify-content:space-between;">
               <h3 style="margin:0;">Kayıtlı Soru Havuzu</h3>
-              <select id="poolFilterExam" style="width:auto; min-width:190px;" onchange="AdminModule.renderQuestionsPool()">
-                <option value="">Tüm Sınavlar</option>
-                <option value="Genel İngilizce (A1-C1)">Genel İngilizce (A1-C1)</option>
-                <option value="IELTS">IELTS</option>
-                <option value="iTEP">iTEP</option>
-                <option value="TOEFL">TOEFL</option>
-                <option value="PTE">PTE</option>
-                <option value="Linguaskill">Linguaskill</option>
-                <option value="YDS">YDS</option>
-                <option value="YÖKDİL">YÖKDİL</option>
-                <option value="YDT">YDT</option>
-                <option value="Diğer">Diğer</option>
-              </select>
+              <div class="row-flex">
+                <button type="button" class="btn-danger btn-sm" onclick="AdminModule.deleteSelectedQuestions()">Seçilenleri Sil</button>
+                <select id="poolFilterExam" style="width:auto; min-width:190px;" onchange="AdminModule.renderQuestionsPool()">
+                  <option value="">Tüm Sınavlar</option>
+                  <option value="Genel İngilizce (A1-C1)">Genel İngilizce (A1-C1)</option>
+                  <option value="IELTS">IELTS</option>
+                  <option value="iTEP">iTEP</option>
+                  <option value="TOEFL">TOEFL</option>
+                  <option value="PTE">PTE</option>
+                  <option value="Linguaskill">Linguaskill</option>
+                  <option value="YDS">YDS</option>
+                  <option value="YÖKDİL">YÖKDİL</option>
+                  <option value="YDT">YDT</option>
+                  <option value="Diğer">Diğer</option>
+                </select>
+              </div>
             </div>
             <div style="overflow-x:auto; margin-top:12px;">
               <table>
                 <thead>
                   <tr>
+                    <th style="width:36px;"><input type="checkbox" id="poolSelectAll" onchange="AdminModule.toggleSelectAllPool(this.checked)" /></th>
                     <th>ID</th>
                     <th>Sınav</th>
                     <th>Beceri</th>
-                    <th>Tip</th>
-                    <th>Soru Kökü</th>
+                    <th>Soru Kökü & Medya</th>
                     <th>İşlem</th>
                   </tr>
                 </thead>
