@@ -3,1410 +3,565 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Bana İngilizce Lazım LMS — 3D Kontrol Paneli</title>
-  <style>
-    :root {
-      --bg-top: #e8eef9;
-      --bg-bottom: #dce5f4;
-      --surface: #ffffff;
-      --surface-raised: #f8faff;
-      --surface-sunk: #eef3fc;
-      --primary: #3b4f9e;
-      --primary-light: #5268bf;
-      --primary-dark: #25336b;
-      --primary-lip: #18224a;
-      --accent: #0284c7;
-      --accent-light: #0ea5e9;
-      --accent-lip: #035682;
-      --success: #16a34a;
-      --success-lip: #126932;
-      --warning-bg: #fff7ed;
-      --warning-border: #fdba74;
-      --warning-text: #9a3412;
-      --text: #1b2540;
-      --muted: #5c6b8a;
-      --border: #cbd6eb;
-      --radius-lg: 18px;
-      --radius-md: 12px;
-      --radius-sm: 9px;
-      --shadow-card-3d:
-        0 1px 0 rgba(255, 255, 255, 0.9) inset,
-        0 6px 0 #c6d2e8,
-        0 14px 26px rgba(27, 37, 64, 0.12);
-      --shadow-stat-3d:
-        0 1px 0 rgba(255, 255, 255, 0.95) inset,
-        0 5px 0 #c0cde4,
-        0 10px 18px rgba(27, 37, 64, 0.10);
-    }
-
-    * { box-sizing: border-box; }
-
-    body {
-      margin: 0;
-      font-family: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-      background: linear-gradient(165deg, var(--bg-top) 0%, var(--bg-bottom) 100%);
-      color: var(--text);
-      line-height: 1.5;
-      min-height: 100vh;
-    }
-
-    /* ==================== GİRİŞ / KAYIT 3D KARTI ==================== */
-    .auth-wrap {
-      min-height: 100vh;
-      display: grid;
-      place-items: center;
-      padding: 24px;
-      perspective: 1200px;
-    }
-
-    .auth-card {
-      width: 100%;
-      max-width: 450px;
-      background: linear-gradient(180deg, #ffffff 0%, var(--surface-raised) 100%);
-      border: 1px solid var(--border);
-      border-radius: var(--radius-lg);
-      padding: 30px;
-      box-shadow:
-        0 2px 0 rgba(255, 255, 255, 0.95) inset,
-        0 8px 0 #bac8e2,
-        0 22px 40px rgba(24, 34, 74, 0.18);
-      transform: translateY(-2px);
-      transition: transform 0.2s ease, box-shadow 0.2s ease;
-    }
-
-    .auth-card h1 {
-      margin: 0 0 6px;
-      font-size: 1.45rem;
-      font-weight: 800;
-      letter-spacing: -0.02em;
-      color: var(--primary-dark);
-      text-shadow: 0 1px 0 #ffffff;
-    }
-
-    .auth-card p {
-      margin: 0 0 20px;
-      color: var(--muted);
-      font-size: 0.92rem;
-    }
-
-    /* ==================== ANA 3D UYGULAMA KABUĞU ==================== */
-    .app-shell { display: none; min-height: 100vh; }
-    .app-shell.active { display: flex; }
-
-    .sidebar {
-      width: 282px;
-      flex-shrink: 0;
-      background: linear-gradient(180deg, #2d3e82 0%, var(--primary-dark) 55%, #192452 100%);
-      color: #fff;
-      display: flex;
-      flex-direction: column;
-      padding: 18px 14px;
-      border-right: 1px solid rgba(255, 255, 255, 0.12);
-      box-shadow: 6px 0 24px rgba(20, 29, 66, 0.22);
-      z-index: 10;
-    }
-
-    .brand {
-      font-weight: 800;
-      font-size: 1.08rem;
-      padding: 10px 12px 16px;
-      margin-bottom: 14px;
-      border-bottom: 1px solid rgba(255, 255, 255, 0.14);
-      box-shadow: 0 1px 0 rgba(255, 255, 255, 0.05);
-      text-shadow: 0 2px 4px rgba(0, 0, 0, 0.35);
-    }
-
-    .brand small {
-      display: block;
-      font-weight: 500;
-      color: #c7d4f5;
-      font-size: 0.78rem;
-      margin-top: 3px;
-      text-shadow: none;
-    }
-
-    .menu-group {
-      margin-bottom: 10px;
-      background: rgba(255, 255, 255, 0.04);
-      border: 1px solid rgba(255, 255, 255, 0.08);
-      border-radius: 12px;
-      padding: 4px;
-      box-shadow: 0 3px 0 rgba(10, 15, 36, 0.35);
-    }
-
-    .menu-parent {
-      width: 100%;
-      background: linear-gradient(180deg, rgba(255, 255, 255, 0.09) 0%, rgba(255, 255, 255, 0.02) 100%);
-      color: #f1f5ff;
-      border: 1px solid rgba(255, 255, 255, 0.08);
-      padding: 10px 12px;
-      border-radius: 9px;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      cursor: pointer;
-      font-size: 0.9rem;
-      font-weight: 700;
-      text-align: left;
-      box-shadow: 0 2px 0 rgba(12, 18, 42, 0.45);
-      transition: transform 0.12s ease, background 0.15s ease;
-    }
-
-    .menu-parent:hover {
-      background: linear-gradient(180deg, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0.05) 100%);
-    }
-
-    .menu-parent:active {
-      transform: translateY(2px);
-      box-shadow: 0 0 0 rgba(12, 18, 42, 0.45);
-    }
-
-    .menu-children {
-      display: none;
-      padding: 6px 4px 4px 8px;
-      flex-direction: column;
-      gap: 4px;
-    }
-
-    .menu-children.open { display: flex; }
-
-    .menu-sub {
-      background: rgba(15, 23, 56, 0.35);
-      color: #d6e0fa;
-      border: 1px solid rgba(255, 255, 255, 0.05);
-      padding: 8px 12px;
-      border-radius: 8px;
-      cursor: pointer;
-      font-size: 0.85rem;
-      font-weight: 600;
-      text-align: left;
-      box-shadow: 0 2px 0 rgba(10, 15, 36, 0.35);
-      transition: transform 0.12s ease, all 0.15s ease;
-    }
-
-    .menu-sub:hover {
-      background: rgba(255, 255, 255, 0.12);
-      color: #ffffff;
-      transform: translateX(2px);
-    }
-
-    .menu-sub:active {
-      transform: translateY(2px);
-    }
-
-    .menu-sub.active {
-      background: linear-gradient(180deg, var(--accent-light) 0%, var(--accent) 100%);
-      color: #ffffff;
-      border-color: rgba(255, 255, 255, 0.35);
-      box-shadow:
-        0 1px 0 rgba(255, 255, 255, 0.35) inset,
-        0 3px 0 var(--accent-lip),
-        0 6px 12px rgba(2, 132, 199, 0.4);
-    }
-
-    .main-area {
-      flex: 1;
-      display: flex;
-      flex-direction: column;
-      min-width: 0;
-    }
-
-    /* ==================== ÜST 3D BAR ==================== */
-    .topbar {
-      background: linear-gradient(180deg, #ffffff 0%, #f4f7fd 100%);
-      border-bottom: 1px solid var(--border);
-      padding: 13px 24px;
-      display: flex;
-      flex-wrap: wrap;
-      gap: 12px;
-      align-items: center;
-      justify-content: space-between;
-      box-shadow: 0 4px 14px rgba(27, 37, 64, 0.07);
-    }
-
-    #activeViewTitle {
-      font-size: 1.05rem;
-      font-weight: 800;
-      color: var(--primary-dark);
-    }
-
-    .impersonate-bar {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      background: linear-gradient(180deg, #f8faff 0%, var(--surface-sunk) 100%);
-      border: 1px solid var(--border);
-      padding: 6px 12px;
-      border-radius: 10px;
-      font-size: 0.84rem;
-      font-weight: 600;
-      box-shadow:
-        0 1px 0 #ffffff inset,
-        0 3px 0 #c8d4ea;
-    }
-
-    .content {
-      padding: 24px;
-      max-width: 1200px;
-      width: 100%;
-      margin: 0 auto;
-    }
-
-    .panel { display: none; animation: panelPop 0.2s ease-out; }
-    .panel.active { display: block; }
-
-    @keyframes panelPop {
-      from { opacity: 0; transform: translateY(6px); }
-      to { opacity: 1; transform: translateY(0); }
-    }
-
-    .grid-4 {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
-      gap: 18px;
-      margin-bottom: 22px;
-    }
-
-    .grid-2 {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
-      gap: 18px;
-    }
-
-    /* ==================== 3D KABARTMALI KARTLAR ==================== */
-    .card {
-      background: linear-gradient(180deg, #ffffff 0%, var(--surface-raised) 100%);
-      border: 1px solid var(--border);
-      border-radius: var(--radius-lg);
-      padding: 20px 22px;
-      margin-bottom: 20px;
-      box-shadow: var(--shadow-card-3d);
-      transition: transform 0.16s ease, box-shadow 0.16s ease;
-    }
-
-    .grid-4 .card {
-      margin-bottom: 0;
-      text-align: left;
-      position: relative;
-      overflow: hidden;
-      box-shadow: var(--shadow-stat-3d);
-    }
-
-    .grid-4 .card::before {
-      content: "";
-      position: absolute;
-      top: 0; left: 0; right: 0;
-      height: 4px;
-      background: linear-gradient(90deg, var(--primary-light), var(--accent-light));
-    }
-
-    .grid-4 .card:hover {
-      transform: translateY(-2px);
-      box-shadow:
-        0 1px 0 rgba(255, 255, 255, 0.95) inset,
-        0 7px 0 #b7c5e0,
-        0 14px 24px rgba(27, 37, 64, 0.14);
-    }
-
-    .card h2, .card h3 {
-      margin-top: 0;
-      color: var(--primary-dark);
-      font-weight: 800;
-      letter-spacing: -0.015em;
-    }
-
-    .stat-val {
-      font-size: 1.8rem;
-      font-weight: 900;
-      color: var(--primary);
-      line-height: 1.15;
-      text-shadow: 0 2px 0 rgba(255, 255, 255, 0.9);
-    }
-
-    .stat-lbl {
-      font-size: 0.84rem;
-      font-weight: 600;
-      color: var(--muted);
-      margin-top: 4px;
-    }
-
-    /* ==================== 3D FORM ELEMANLARI ==================== */
-    label {
-      display: block;
-      font-size: 0.84rem;
-      font-weight: 700;
-      margin: 12px 0 5px;
-      color: var(--primary-dark);
-    }
-
-    input, select, textarea {
-      width: 100%;
-      padding: 10px 12px;
-      border: 1px solid #bdcae3;
-      border-radius: var(--radius-sm);
-      font-size: 0.92rem;
-      font-family: inherit;
-      background: var(--surface-sunk);
-      color: var(--text);
-      box-shadow:
-        0 2px 4px rgba(27, 37, 64, 0.06) inset,
-        0 1px 0 rgba(255, 255, 255, 0.85);
-      transition: border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
-    }
-
-    input:focus, select:focus, textarea:focus {
-      outline: none;
-      background: #ffffff;
-      border-color: var(--accent);
-      box-shadow:
-        0 2px 4px rgba(2, 132, 199, 0.08) inset,
-        0 0 0 3px rgba(14, 165, 233, 0.2);
-    }
-
-    textarea { min-height: 92px; resize: vertical; }
-
-    /* ==================== 3D BASILABILIR BUTONLAR ==================== */
-    button {
-      padding: 10px 16px;
-      border-radius: var(--radius-sm);
-      border: 1px solid rgba(255, 255, 255, 0.22);
-      font-size: 0.88rem;
-      font-weight: 700;
-      cursor: pointer;
-      transition: transform 0.09s ease, box-shadow 0.09s ease, filter 0.15s ease;
-    }
-
-    button:hover { filter: brightness(1.04); }
-
-    button:active {
-      transform: translateY(3px) !important;
-    }
-
-    .btn-primary {
-      background: linear-gradient(180deg, var(--primary-light) 0%, var(--primary) 100%);
-      color: #ffffff;
-      box-shadow:
-        0 1px 0 rgba(255, 255, 255, 0.35) inset,
-        0 4px 0 var(--primary-lip),
-        0 8px 16px rgba(37, 51, 107, 0.25);
-    }
-
-    .btn-primary:active {
-      box-shadow:
-        0 1px 0 rgba(255, 255, 255, 0.2) inset,
-        0 1px 0 var(--primary-lip),
-        0 2px 4px rgba(37, 51, 107, 0.2);
-    }
-
-    .btn-accent {
-      background: linear-gradient(180deg, var(--accent-light) 0%, var(--accent) 100%);
-      color: #ffffff;
-      box-shadow:
-        0 1px 0 rgba(255, 255, 255, 0.35) inset,
-        0 4px 0 var(--accent-lip),
-        0 8px 16px rgba(2, 132, 199, 0.25);
-    }
-
-    .btn-accent:active {
-      box-shadow:
-        0 1px 0 rgba(255, 255, 255, 0.2) inset,
-        0 1px 0 var(--accent-lip);
-    }
-
-    .btn-secondary {
-      background: linear-gradient(180deg, #ffffff 0%, #e7eefb 100%);
-      color: var(--primary-dark);
-      border: 1px solid #c3d0e8;
-      box-shadow:
-        0 1px 0 #ffffff inset,
-        0 3px 0 #b3c2de,
-        0 6px 12px rgba(27, 37, 64, 0.08);
-    }
-
-    .btn-secondary:active {
-      box-shadow:
-        0 1px 0 #ffffff inset,
-        0 1px 0 #b3c2de;
-    }
-
-    .btn-sm { padding: 6px 12px; font-size: 0.8rem; border-radius: 8px; }
-
-    .row-flex { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
-
-    .option-item {
-      display: flex;
-      gap: 10px;
-      align-items: center;
-      margin-bottom: 10px;
-      background: linear-gradient(180deg, #ffffff 0%, var(--surface-sunk) 100%);
-      border: 1px solid var(--border);
-      padding: 9px 11px;
-      border-radius: 10px;
-      box-shadow: 0 3px 0 #cbd6eb;
-    }
-
-    .option-item input[type="text"] { flex: 1; margin: 0; }
-    .option-item label { margin: 0; font-weight: 700; white-space: nowrap; }
-
-    table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
-    th, td { border-bottom: 1px solid var(--border); padding: 10px 8px; text-align: left; }
-    th { color: var(--muted); font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.04em; }
-
-    .badge {
-      display: inline-block;
-      padding: 3px 10px;
-      border-radius: 999px;
-      font-size: 0.75rem;
-      font-weight: 700;
-      background: linear-gradient(180deg, #f4f7fd 0%, #dfe8f7 100%);
-      color: var(--primary-dark);
-      border: 1px solid #c6d4ec;
-      box-shadow: 0 2px 0 #c6d4ec;
-    }
-
-    .toast {
-      position: fixed;
-      bottom: 20px;
-      right: 20px;
-      background: linear-gradient(180deg, var(--primary) 0%, var(--primary-dark) 100%);
-      color: #fff;
-      padding: 12px 18px;
-      border-radius: 12px;
-      border: 1px solid rgba(255, 255, 255, 0.25);
-      font-size: 0.88rem;
-      font-weight: 600;
-      display: none;
-      z-index: 999;
-      box-shadow:
-        0 1px 0 rgba(255, 255, 255, 0.25) inset,
-        0 5px 0 var(--primary-lip),
-        0 14px 24px rgba(15, 23, 42, 0.28);
-    }
-
-    .toast.show { display: block; }
-  </style>
+  <title>Bana İngilizce Lazım LMS</title>
+  <link rel="stylesheet" href="style.css" />
 </head>
 <body>
 
-  <!-- GİRİŞ / KAYIT EKRANI -->
-  <div id="authScreen" class="auth-wrap">
+  <!-- ==================== GİRİŞ & KAYIT EKRANI ==================== -->
+  <div id="authWrap" class="auth-wrap">
     <div class="auth-card">
       <h1>Bana İngilizce Lazım LMS</h1>
-      <p>Sınav hazırlık, ödev, ders notu ve pratik çalışma paneli</p>
+      <p id="authSubtext">Çalışma masanıza, ders notlarınıza ve ödevlerinize erişmek için giriş yapın.</p>
 
-      <div class="row-flex" style="margin-bottom:14px;">
-        <button id="tabLoginBtn" class="btn-primary btn-sm" onclick="switchAuthTab('login')">Giriş Yap</button>
-        <button id="tabRegisterBtn" class="btn-secondary btn-sm" onclick="switchAuthTab('register')">Öğrenci Kaydı</button>
+      <div class="auth-mode-tabs">
+        <button type="button" id="tabStudentLogin" class="btn-primary btn-sm" onclick="App.switchAuthMode('student_login')">Öğrenci Girişi</button>
+        <button type="button" id="tabAdminLogin" class="btn-secondary btn-sm" onclick="App.switchAuthMode('admin_login')">Yönetici Girişi</button>
+        <button type="button" id="tabCodeRegister" class="btn-secondary btn-sm" onclick="App.switchAuthMode('code_register')">Kod ile Kayıt</button>
       </div>
 
-      <div id="loginForm">
-        <label>Kullanıcı Adı</label>
-        <input id="loginUser" type="text" placeholder="ör: erdi_admin veya öğrenci adı" />
-        <label>Şifre</label>
-        <input id="loginPass" type="password" placeholder="Şifreniz" />
+      <label for="authApiUrl">Apps Script Web App URL</label>
+      <input type="text" id="authApiUrl" placeholder="https://script.google.com/macros/s/.../exec" />
+
+      <div id="formLoginBox">
+        <h2 id="authHeading" style="margin-top:16px; font-size:1.1rem;">Öğrenci Girişi</h2>
+        <label for="loginUsername">Kullanıcı Adı</label>
+        <input type="text" id="loginUsername" autocomplete="username" placeholder="ör: deniz_kaya" />
+
+        <label for="loginPassword">Şifre</label>
+        <input type="password" id="loginPassword" autocomplete="current-password" placeholder="••••••••" />
+
         <div style="margin-top:18px;">
-          <button class="btn-primary" style="width:100%;" onclick="handleLogin()">Sisteme Gir</button>
+          <button type="button" id="authLoginSubmitBtn" class="btn-primary" style="width:100%;" onclick="App.submitLogin()">Öğrenci Paneline Gir</button>
         </div>
-        <p style="margin-top:12px; font-size:0.78rem; color:var(--muted);">
-          İlk admin girişinde (<code>erdi_admin</code>) şifreniz otomatik hash'lenip kaydedilir.
-        </p>
       </div>
 
-      <div id="registerForm" style="display:none;">
-        <label>Ad Soyad</label>
-        <input id="regFullName" type="text" placeholder="Öğrenci Adı Soyadı" />
-        <label>Kullanıcı Adı</label>
-        <input id="regUsername" type="text" placeholder="ör: ahmet_yilmaz" />
-        <label>Şifre Oluştur</label>
-        <input id="regPassword" type="password" placeholder="En az 6 karakter" />
-        <label>Hedef Sınav / Alan</label>
-        <select id="regExam">
-          <option>Genel İngilizce (A1-C1)</option>
-          <option>YDS</option>
-          <option>YÖKDİL</option>
-          <option>YDT</option>
-          <option>IELTS</option>
-          <option>TOEFL</option>
-          <option>PTE</option>
-          <option>iTEP</option>
-          <option>Linguaskill</option>
-        </select>
-        <label>Davet / Sınıf Kodu</label>
-        <input id="regCode" type="text" placeholder="Öğretmeninizin verdiği kod (ör: BIL2026)" />
+      <div id="formRegisterBox" style="display:none;">
+        <h2 style="margin-top:16px; font-size:1.1rem;">6–7 Haneli Kod ile Öğrenci Kaydı</h2>
+        <label for="regInviteCode">6 veya 7 Haneli Davet Kodu</label>
+        <input type="text" id="regInviteCode" placeholder="ör: 482910 veya 7392814" />
+
+        <label for="regCustomUsername">Kullanıcı Adı (Türkçe karaktersiz, isteğe bağlı)</label>
+        <input type="text" id="regCustomUsername" placeholder="Boş bırakırsanız otomatik üretilir" />
+
+        <label for="regPassword">Şifre Belirleyin (en az 6 karakter)</label>
+        <input type="password" id="regPassword" placeholder="••••••••" />
+
         <div style="margin-top:18px;">
-          <button class="btn-accent" style="width:100%;" onclick="handleRegister()">Kayıt Ol</button>
+          <button type="button" class="btn-accent" style="width:100%;" onclick="App.submitCodeRegister()">Kaydı Tamamla ve Giriş Yap</button>
         </div>
       </div>
     </div>
   </div>
 
-  <!-- ANA UYGULAMA -->
+  <!-- ==================== ANA UYGULAMA KABUĞU ==================== -->
   <div id="appShell" class="app-shell">
     <aside class="sidebar">
       <div class="brand">
         Bana İngilizce Lazım
-        <small id="roleIndicator">Panel</small>
+        <small id="sidebarUserBadge">Oturum Aktif</small>
       </div>
 
-      <nav id="dynamicMenu"></nav>
+      <!-- YÖNETİCİ MENÜSÜ -->
+      <div id="adminSidebarMenu" style="display:none;">
+        <div class="menu-group">
+          <button type="button" class="menu-parent" onclick="App.toggleMenuGroup('grpAdmUsers')">
+            <span>Öğrenci & Erişim</span><span>▾</span>
+          </button>
+          <div id="grpAdmUsers" class="menu-children open">
+            <button type="button" class="menu-sub active" data-panel="panel-adm-dashboard" onclick="App.openPanel('panel-adm-dashboard')">Genel Kontrol</button>
+            <button type="button" class="menu-sub" data-panel="panel-adm-add-student" onclick="App.openPanel('panel-adm-add-student')">Öğrenci Ekle (6–7 Kod)</button>
+            <button type="button" class="menu-sub" data-panel="panel-adm-students" onclick="App.openPanel('panel-adm-students')">Öğrenciler & Grafikler</button>
+          </div>
+        </div>
 
-      <div style="margin-top:auto; padding-top:14px; border-top:1px solid rgba(255,255,255,0.14);">
-        <button class="btn-secondary btn-sm" style="width:100%;" onclick="logout()">Çıkış Yap</button>
+        <div class="menu-group">
+          <button type="button" class="menu-parent" onclick="App.toggleMenuGroup('grpAdmContent')">
+            <span>Soru, Sınav & PDF</span><span>▾</span>
+          </button>
+          <div id="grpAdmContent" class="menu-children open">
+            <button type="button" class="menu-sub" data-panel="panel-adm-pool" onclick="App.openPanel('panel-adm-pool')">Soru Havuzu & Sınav PDF</button>
+            <button type="button" class="menu-sub" data-panel="panel-adm-notes" onclick="App.openPanel('panel-adm-notes')">Canlı Ders & Notlar</button>
+            <button type="button" class="menu-sub" data-panel="panel-adm-assignments" onclick="App.openPanel('panel-adm-assignments')">Ödevler & AI Onay</button>
+          </div>
+        </div>
+
+        <div class="menu-group">
+          <button type="button" class="menu-parent" onclick="App.toggleMenuGroup('grpAdmSystem')">
+            <span>Sistem</span><span>▾</span>
+          </button>
+          <div id="grpAdmSystem" class="menu-children">
+            <button type="button" class="menu-sub" data-panel="panel-adm-settings" onclick="App.openPanel('panel-adm-settings')">Sistem Ayarları</button>
+          </div>
+        </div>
+
+        <div style="margin-top:12px;">
+          <button type="button" class="btn-accent" style="width:100%;" onclick="AdminModule.openStageMode()">
+            🎥 Canlı Ders Sahne Modu
+          </button>
+        </div>
+      </div>
+
+      <!-- ÖĞRENCİ MENÜSÜ -->
+      <div id="studentSidebarMenu" style="display:none;">
+        <div class="menu-group">
+          <button type="button" class="menu-parent" onclick="App.toggleMenuGroup('grpStuMain')">
+            <span>Çalışma Alanım</span><span>▾</span>
+          </button>
+          <div id="grpStuMain" class="menu-children open">
+            <button type="button" class="menu-sub active" data-panel="panel-stu-workspace" onclick="App.openPanel('panel-stu-workspace')">Çalışma Masam</button>
+            <button type="button" class="menu-sub" data-panel="panel-stu-tests" onclick="App.openPanel('panel-stu-tests')">Seviye Tespit & Test</button>
+            <button type="button" class="menu-sub" data-panel="panel-stu-vocab" onclick="App.openPanel('panel-stu-vocab')">Kelime Çalışması</button>
+            <button type="button" class="menu-sub" data-panel="panel-stu-assignments" onclick="App.openPanel('panel-stu-assignments')">Ödevlerim</button>
+            <button type="button" class="menu-sub" data-panel="panel-stu-notes" onclick="App.openPanel('panel-stu-notes')">Ders Notlarım</button>
+          </div>
+        </div>
+      </div>
+
+      <div style="margin-top:auto; padding-top:16px;">
+        <button type="button" class="btn-secondary btn-sm" style="width:100%;" onclick="App.logout()">Çıkış Yap</button>
       </div>
     </aside>
 
     <div class="main-area">
+      <!-- ÜST BAR -->
       <header class="topbar">
-        <div class="row-flex">
-          <strong id="activeViewTitle">Genel Kontrol Paneli</strong>
-          <span id="viewAsBadge" class="badge" style="display:none; background:var(--warning-bg); color:var(--warning-text); border-color:var(--warning-border);"></span>
-        </div>
+        <div id="activeViewTitle">Genel Kontrol Paneli</div>
 
-        <div id="adminImpersonateBox" class="impersonate-bar" style="display:none;">
-          <span>Öğrenci Gözüyle Gör:</span>
-          <select id="impersonateSelect" style="width:auto; padding:5px 9px; margin:0;" onchange="applyImpersonation(this.value)">
-            <option value="">-- Kendi Eğitmen Görünümüm --</option>
-          </select>
+        <div class="topbar-right">
+          <div id="impersonateBar" class="impersonate-bar" style="display:none;">
+            <span>Öğrenci Gözüyle Ön İzleme:</span>
+            <select id="impersonateSelect" style="width:auto; min-width:190px; padding:5px 8px;" onchange="App.impersonateStudent(this.value)">
+              <option value="">-- Kendi Yönetici Görünümüm --</option>
+            </select>
+          </div>
+
+          <!-- BİLDİRİM ÇANI -->
+          <div class="bell-wrapper">
+            <button type="button" class="bell-btn" title="Bildirimlerim" onclick="App.toggleBellDropdown()">
+              🔔
+              <span id="bellDot" class="bell-dot">0</span>
+            </button>
+            <div id="bellDropdown" class="bell-dropdown">
+              <div class="row-flex" style="justify-content:space-between; margin-bottom:10px;">
+                <strong>Bildirimlerim</strong>
+                <button type="button" class="btn-secondary btn-sm" onclick="App.markAllNotificationsRead()">Tümünü Okundu Yap</button>
+              </div>
+              <div id="bellListContainer"></div>
+            </div>
+          </div>
         </div>
       </header>
 
+      <!-- İÇERİK PANELLERİ -->
       <main class="content">
-        <!-- 1. GENEL KONTROL PANELİ -->
-        <section id="panel-dashboard" class="panel active">
-          <div class="grid-4">
-            <div class="card"><div class="stat-val" id="statQuestions">0</div><div class="stat-lbl">Soru Havuzundaki Soru</div></div>
-            <div class="card"><div class="stat-val" id="statAssignments">0</div><div class="stat-lbl">Aktif / Bekleyen Görev</div></div>
-            <div class="card"><div class="stat-val" id="statNotes">0</div><div class="stat-lbl">Paylaşılan Ders Notu</div></div>
-            <div class="card"><div class="stat-val" id="statStudents">0</div><div class="stat-lbl">Kayıtlı Öğrenci</div></div>
-          </div>
 
-          <div class="grid-2">
-            <div class="card">
-              <h3>Hızlı İşlemler</h3>
-              <div class="row-flex">
-                <button class="btn-primary btn-sm" onclick="openPanel('panel-question-builder')">+ Yeni Soru / JSON Ekle</button>
-                <button class="btn-secondary btn-sm" onclick="openPanel('panel-live-notes')">Canlı Ders Notu Al</button>
-                <button class="btn-secondary btn-sm" onclick="openPanel('panel-assignments')">Ödev Ata / İncele</button>
-              </div>
-            </div>
-            <div class="card">
-              <h3>Son Ders Notları</h3>
-              <div id="dashRecentNotes">Yükleniyor...</div>
-            </div>
+        <!-- ========== YÖNETİCİ PANELLERİ ========== -->
+        <section id="panel-adm-dashboard" class="panel">
+          <div id="admDashboardKpis" class="grid-4"></div>
+          <div class="card">
+            <h3>Son Görev & Teslim Hareketleri</h3>
+            <div id="admRecentActivity"></div>
           </div>
         </section>
 
-        <!-- 2. ESNEK SORU EKLEME FORMU + JSON YAPIŞTIRICI -->
-        <section id="panel-question-builder" class="panel">
+        <section id="panel-adm-add-student" class="panel">
           <div class="card">
-            <h2>Esnek Soru Ekleme Formu & JSON Aktarıcı</h2>
-            <p style="color:var(--muted); font-size:0.88rem;">
-              İster alanları elle doldurup şık ekleyerek/çıkararak oluştur, ister AI'dan aldığın JSON'u aşağıya yapıştırıp tek tıkla forma aktar.
+            <h3>Öğrenci Ekle & 6–7 Haneli Davet Kodu Üret</h3>
+            <p style="color:var(--muted); margin-top:0;">Öğrencinin adını ve soyadını girin; Türkçe karaktersiz kullanıcı adı ve 6–7 haneli giriş kodu otomatik üretilsin.</p>
+
+            <div class="grid-3">
+              <div>
+                <label for="addStuFullName">Öğrenci Ad Soyad</label>
+                <input type="text" id="addStuFullName" placeholder="ör: Çağlar Öztürk" oninput="AdminModule.previewGeneratedUsername()" />
+              </div>
+              <div>
+                <label for="addStuExam">Hedef Sınav / Tür</label>
+                <select id="addStuExam">
+                  <option value="Genel İngilizce (A1-C1)">Genel İngilizce (A1-C1)</option>
+                  <option value="YDS">YDS</option>
+                  <option value="YÖKDİL">YÖKDİL</option>
+                  <option value="YDT">YDT</option>
+                  <option value="IELTS">IELTS</option>
+                  <option value="TOEFL">TOEFL</option>
+                  <option value="PTE">PTE</option>
+                  <option value="iTEP">iTEP</option>
+                  <option value="Linguaskill">Linguaskill</option>
+                </select>
+              </div>
+              <div>
+                <label for="addStuGroup">Grup / Sınıf</label>
+                <input type="text" id="addStuGroup" placeholder="ör: Bireysel / 11-A" />
+              </div>
+            </div>
+
+            <p style="margin:12px 0 6px; font-size:0.88rem;">
+              Üretilecek Kullanıcı Adı Önizlemesi: <code id="addStuUsernamePreview">ad_soyad</code>
             </p>
 
-            <label>AI / Hazır JSON ile Formu Doldur (Opsiyonel)</label>
-            <textarea id="jsonPasteBox" placeholder='{"sinav_turu":"IELTS","beceri":"Reading","soru_tipi":"mcq_multi","seviye_konu":"Academic Passage","kazanim":"Detail & Inference","ust_metin_veya_ses":"Paragraf metni veya Drive linki...","soru_kok":"Which THREE statements are true?","secenekler":["A) ...","B) ...","C) ...","D) ...","E) ...","F) ..."],"dogru_cevap":["A) ...","C) ...","E) ..."],"aciklama":"Açıklama..."}'></textarea>
-            <div class="row-flex" style="margin-top:10px;">
-              <button class="btn-accent btn-sm" onclick="fillFormFromJson()">JSON'u Forma Doldur</button>
-              <button class="btn-secondary btn-sm" onclick="sampleJsonIntoBox()">Örnek IELTS Çoklu Seçim JSON Koy</button>
-            </div>
+            <button type="button" class="btn-primary" onclick="AdminModule.generateStudentCode()">6–7 Haneli Kod & Kullanıcı Adı Üret</button>
+
+            <div id="generatedCodeResult" style="display:none; margin-top:16px; padding:14px; border-radius:12px; background:var(--success-bg); border:1px solid var(--success-border);"></div>
           </div>
 
           <div class="card">
-            <h3>Soru Detayları</h3>
-            <div class="grid-2">
-              <div>
-                <label>Sınav Türü</label>
-                <select id="qExam">
-                  <option>YDS</option>
-                  <option>YÖKDİL</option>
-                  <option>YDT</option>
-                  <option>IELTS</option>
-                  <option>TOEFL</option>
-                  <option>PTE</option>
-                  <option>iTEP</option>
-                  <option>Linguaskill</option>
-                  <option>Genel İngilizce</option>
-                </select>
-              </div>
-              <div>
-                <label>Beceri / Alan</label>
-                <select id="qSkill">
-                  <option>Reading</option>
-                  <option>Listening</option>
-                  <option>Grammar & Vocabulary</option>
-                  <option>Writing</option>
-                  <option>Speaking</option>
-                  <option>Placement</option>
-                </select>
-              </div>
-              <div>
-                <label>Soru Tipi (Standart veya Serbest)</label>
-                <input id="qType" type="text" list="questionTypeSuggestions" value="mcq_single" />
-                <datalist id="questionTypeSuggestions">
-                  <option value="mcq_single">Çoktan Seçmeli (Tek Doğru)</option>
-                  <option value="mcq_multi">Çoktan Seçmeli (Çoklu Doğru - örn. A-F'den 3)</option>
-                  <option value="fill_blank">Boşluk Doldurma / Kısa Cevap</option>
-                  <option value="tfng">True / False / Not Given</option>
-                  <option value="writing_prompt">Writing Görevi</option>
-                  <option value="speaking_prompt">Speaking Görevi</option>
-                </datalist>
-              </div>
-              <div>
-                <label>Seviye / Konu & Kazanım</label>
-                <input id="qTopic" type="text" placeholder="örn: B2 - Inference / Paragraf Tamamlama" />
-              </div>
-            </div>
-
-            <label>Üst Metin / Reading Parçası / Drive Ses veya Görsel Linki</label>
-            <textarea id="qPassage" placeholder="Okuma parçası metni, dinleme yönergesi veya Google Drive MP3/görsel bağlantısı..."></textarea>
-
-            <label>Soru Kökü / Yönerge</label>
-            <input id="qStem" type="text" placeholder="Soru cümlesini veya yönergeyi yazın..." />
-
-            <div class="row-flex" style="margin-top:14px;">
-              <strong>Şıklar (İstediğin Sayıda Ekleyebilir veya Silebilirsin)</strong>
-              <button class="btn-secondary btn-sm" onclick="addOptionRow()">+ Şık Ekle</button>
-            </div>
-            <div id="optionsContainer" style="margin-top:10px;"></div>
-
-            <label>Boşluk Doldurma / Açık Uçlu Cevap Anahtarı veya Kriter (Çoktan seçmeli değilse)</label>
-            <input id="qTextAnswer" type="text" placeholder="Kabul edilen cevaplar veya rubrik notu..." />
-
-            <label>Çözüm / Öğretmen Açıklaması</label>
-            <textarea id="qExplanation" placeholder="Doğru cevabın gerekçesi..."></textarea>
-
-            <div style="margin-top:18px;">
-              <button class="btn-primary" onclick="saveQuestionToSheet()">Soru Havuzuna Kaydet</button>
-            </div>
-          </div>
-
-          <div class="card">
-            <h3>Kayıtlı Sorular</h3>
+            <h3>Üretilen Davet Kodları</h3>
             <table>
-              <thead><tr><th>ID</th><th>Sınav</th><th>Beceri</th><th>Tip</th><th>Soru Kökü</th><th>İşlem</th></tr></thead>
-              <tbody id="questionsTableBody"></tbody>
+              <thead>
+                <tr>
+                  <th>Kod</th>
+                  <th>Ad Soyad</th>
+                  <th>Kullanıcı Adı</th>
+                  <th>Hedef Sınav</th>
+                  <th>Durum</th>
+                </tr>
+              </thead>
+              <tbody id="inviteCodesTableBody"></tbody>
             </table>
           </div>
         </section>
 
-        <!-- 3. CANLI DERS & NOT DEFTERİ -->
-        <section id="panel-live-notes" class="panel">
+        <section id="panel-adm-students" class="panel">
           <div class="card">
-            <h2>Canlı Ders & Ders Notu Defteri</h2>
-            <div class="grid-2">
-              <div>
-                <label>Hedef Öğrenci (Kullanıcı Adı)</label>
-                <input id="noteStudent" type="text" placeholder="ör: ahmet_yilmaz" />
-              </div>
-              <div>
-                <label>Sınıf / Grup</label>
-                <input id="noteGroup" type="text" placeholder="ör: Bireysel veya Genel-A2" />
-              </div>
-            </div>
-            <label>Konu Başlığı</label>
-            <input id="noteTitle" type="text" placeholder="ör: IELTS Reading Matching Headings & Paraphrasing" />
-            <label>Ders Notları</label>
-            <textarea id="noteBody" style="min-height:140px;" placeholder="Ders sırasında alınan gramer, kelime, strateji ve hata notları..."></textarea>
-            <label>Derse Özel Kelimeler (Virgülle ayırabilirsin)</label>
-            <input id="noteVocab" type="text" placeholder="mitigate, plausible, reluctant, scrutinize" />
-            <div style="margin-top:16px;">
-              <button class="btn-primary" onclick="saveLessonNote()">Notu Kaydet ve Öğrenciyle Paylaş</button>
-            </div>
+            <h3>Öğrenci Yönetimi & Hedef Sınav Güncelleme</h3>
+            <p style="color:var(--muted); margin-top:0;">Hedef sınav değiştirme kritik bir işlemdir; kırmızı buton ve onay penceresi ile uygulanır.</p>
+            <table>
+              <thead>
+                <tr>
+                  <th>Öğrenci</th>
+                  <th>Kullanıcı Adı</th>
+                  <th>Hedef Sınav</th>
+                  <th>Durum</th>
+                  <th>İşlemler</th>
+                </tr>
+              </thead>
+              <tbody id="studentsManageBody"></tbody>
+            </table>
           </div>
 
           <div class="card">
-            <h3>Ders Notları Geçmişi</h3>
-            <div id="notesList"></div>
+            <div class="row-flex" style="justify-content:space-between;">
+              <h3 style="margin:0;">Öğrenci Karşılaştırma & Gelişim Grafiği</h3>
+              <select id="analyticsGroupFilter" style="width:auto; min-width:200px;" onchange="AdminModule.renderStudentsAndAnalytics()">
+                <option value="ALL">Tüm Gruplar / Öğrenciler</option>
+              </select>
+            </div>
+            <div id="studentComparisonChart" style="margin-top:14px;"></div>
           </div>
         </section>
 
-        <!-- 4. ÖDEVLER & OFF-SYNC DEĞERLENDİRME -->
-        <section id="panel-assignments" class="panel">
-          <div id="teacherAssignmentCreator" class="card">
-            <h2>Yeni Görev / Ödev Ata</h2>
+        <section id="panel-adm-pool" class="panel">
+          <div class="grid-2">
+            <div class="card">
+              <h3>Soru Havuzuna Soru Ekle</h3>
+              <div class="grid-2">
+                <div>
+                  <label for="qExam">Sınav Türü</label>
+                  <select id="qExam">
+                    <option value="Genel İngilizce (A1-C1)">Genel İngilizce (A1-C1)</option>
+                    <option value="YDS">YDS</option>
+                    <option value="YÖKDİL">YÖKDİL</option>
+                    <option value="YDT">YDT</option>
+                    <option value="IELTS">IELTS</option>
+                    <option value="TOEFL">TOEFL</option>
+                    <option value="PTE">PTE</option>
+                    <option value="iTEP">iTEP</option>
+                    <option value="Linguaskill">Linguaskill</option>
+                  </select>
+                </div>
+                <div>
+                  <label for="qSkill">Beceri</label>
+                  <select id="qSkill">
+                    <option value="Reading">Reading</option>
+                    <option value="Listening">Listening</option>
+                    <option value="Writing">Writing</option>
+                    <option value="Speaking">Speaking</option>
+                    <option value="Grammar & Vocab">Grammar & Vocab</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="grid-2">
+                <div>
+                  <label for="qType">Soru Tipi</label>
+                  <input type="text" id="qType" value="mcq_single" placeholder="mcq_single, mcq_multi, fill_blank..." />
+                </div>
+                <div>
+                  <label for="qTopic">Seviye / Konu</label>
+                  <input type="text" id="qTopic" placeholder="ör: B2 / Conditionals" />
+                </div>
+              </div>
+
+              <label for="qOutcome">Kazanım / Etiket</label>
+              <input type="text" id="qOutcome" placeholder="ör: Paraphrasing & Inference" />
+
+              <label for="qPassage">Üst Metin, Görsel/Ses Bağlantısı veya Yönerge</label>
+              <textarea id="qPassage" placeholder="Okuma parçası, Google Drive ses/görsel linki veya görev metni..."></textarea>
+
+              <label for="qStem">Soru Kökü</label>
+              <input type="text" id="qStem" placeholder="Soru cümlesini yazın..." />
+
+              <label>Şıklar (Çoktan seçmeli için)</label>
+              <div id="optionsContainer"></div>
+              <button type="button" class="btn-secondary btn-sm" style="margin-top:8px;" onclick="AdminModule.addOptionRow()">+ Şık Ekle</button>
+
+              <label for="qTextAnswer">Kısa Cevap / Boşluk Doldurma Doğru Yanıtı (Birden fazlaysa | ile ayırın)</label>
+              <input type="text" id="qTextAnswer" placeholder="ör: although | even though" />
+
+              <label for="qExplanation">Açıklama / Çözüm Notu</label>
+              <input type="text" id="qExplanation" placeholder="Sahne modunda ve cevap anahtarında görünür..." />
+
+              <div style="margin-top:16px;">
+                <button type="button" class="btn-primary" onclick="AdminModule.saveQuestionToPool()">Havuzda Kaydet</button>
+              </div>
+            </div>
+
+            <div class="card">
+              <h3>JSON Yapıştırarak Forma Aktar</h3>
+              <textarea id="jsonPasteBox" placeholder='{"sinav_turu":"IELTS","beceri":"Reading","soru_kok":"...","secenekler":["A) ...","B) ..."],"dogru_cevap":["A) ..."]}'></textarea>
+              <div style="margin-top:10px;">
+                <button type="button" class="btn-secondary btn-sm" onclick="AdminModule.fillFormFromJson()">JSON'u Forma Aktar</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="row-flex" style="justify-content:space-between;">
+              <h3 style="margin:0;">Kayıtlı Soru Havuzu</h3>
+              <select id="poolFilterExam" style="width:auto; min-width:190px;" onchange="AdminModule.renderQuestionsPool()">
+                <option value="">Tüm Sınavlar</option>
+                <option value="Genel İngilizce (A1-C1)">Genel İngilizce (A1-C1)</option>
+                <option value="YDS">YDS</option>
+                <option value="YÖKDİL">YÖKDİL</option>
+                <option value="YDT">YDT</option>
+                <option value="IELTS">IELTS</option>
+                <option value="TOEFL">TOEFL</option>
+                <option value="PTE">PTE</option>
+                <option value="iTEP">iTEP</option>
+                <option value="Linguaskill">Linguaskill</option>
+              </select>
+            </div>
+            <div style="overflow-x:auto; margin-top:12px;">
+              <table>
+                <thead>
+                  <tr>
+                    <th>ID</th>
+                    <th>Sınav</th>
+                    <th>Beceri</th>
+                    <th>Tip</th>
+                    <th>Soru Kökü</th>
+                    <th>İşlem</th>
+                  </tr>
+                </thead>
+                <tbody id="poolTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card">
+            <h3>Sınav / Çalışma Kağıdı Oluşturucu & PDF Çıktısı</h3>
+            <label for="examSheetTitle">Sınav / Çalışma Kağıdı Başlığı</label>
+            <input type="text" id="examSheetTitle" value="IELTS / Akademik İngilizce Pratik Kağıdı" />
+
+            <label>Dahil Edilecek Soruları Seçin (Seçim yapmazsanız tüm havuz alınır)</label>
+            <div id="examBuilderCheckboxes" style="max-height:220px; overflow-y:auto; padding:8px; border:1px solid var(--border); border-radius:10px;"></div>
+
+            <div style="margin-top:12px;">
+              <button type="button" class="btn-accent" onclick="AdminModule.buildPrintableExamSheet()">Sınav Kağıdı & Cevap Anahtarı Oluştur</button>
+            </div>
+
+            <div id="printableExamPreview" style="margin-top:18px;"></div>
+          </div>
+        </section>
+
+        <section id="panel-adm-notes" class="panel">
+          <div class="card">
+            <div class="row-flex" style="justify-content:space-between;">
+              <h3 style="margin:0;">Canlı Ders Not Defteri</h3>
+              <button type="button" class="btn-accent btn-sm" onclick="AdminModule.openStageMode()">🎥 Sahne Modunu Aç</button>
+            </div>
+
             <div class="grid-2">
               <div>
-                <label>Görev Başlığı</label>
-                <input id="asnTitle" type="text" placeholder="ör: IELTS Writing Task 2 - Technology" />
+                <label for="admNoteStudent">Öğrenci Kullanıcı Adı</label>
+                <input type="text" id="admNoteStudent" placeholder="ör: deniz_kaya" />
               </div>
               <div>
-                <label>Modül</label>
+                <label for="admNoteGroup">Grup / Sınıf (İsteğe bağlı)</label>
+                <input type="text" id="admNoteGroup" placeholder="ör: Bireysel" />
+              </div>
+            </div>
+
+            <label for="admNoteTitle">Konu Başlığı</label>
+            <input type="text" id="admNoteTitle" placeholder="ör: IELTS Task 2 Paraphrasing & Band 7 Vocabulary" />
+
+            <label for="admNoteBody">Ders Notu</label>
+            <textarea id="admNoteBody" placeholder="Ders sırasında alınan notlar..."></textarea>
+
+            <label for="admNoteVocab">Ders Kelimeleri (Virgülle ayırın)</label>
+            <input type="text" id="admNoteVocab" placeholder="ubiquitous, mitigate, exacerbate, substantial" />
+
+            <div style="margin-top:14px;">
+              <button type="button" class="btn-primary" onclick="AdminModule.saveAdminNote()">Notu Kaydet ve Paylaş</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <h3>Kaydedilen Ders Notları</h3>
+            <div id="admNotesList"></div>
+          </div>
+        </section>
+
+        <section id="panel-adm-assignments" class="panel">
+          <div class="card">
+            <h3>Yeni Görev / Ödev / Seviye Tespit Ata</h3>
+            <div class="grid-3">
+              <div>
+                <label for="asnTitle">Görev Başlığı</label>
+                <input type="text" id="asnTitle" placeholder="ör: Academic Task 1 Essay" />
+              </div>
+              <div>
+                <label for="asnExam">Sınav Türü</label>
+                <select id="asnExam">
+                  <option value="Genel İngilizce (A1-C1)">Genel İngilizce (A1-C1)</option>
+                  <option value="YDS">YDS</option>
+                  <option value="YÖKDİL">YÖKDİL</option>
+                  <option value="YDT">YDT</option>
+                  <option value="IELTS">IELTS</option>
+                  <option value="TOEFL">TOEFL</option>
+                  <option value="PTE">PTE</option>
+                  <option value="iTEP">iTEP</option>
+                  <option value="Linguaskill">Linguaskill</option>
+                </select>
+              </div>
+              <div>
+                <label for="asnModule">Modül</label>
                 <select id="asnModule">
-                  <option>Test / Soru</option>
-                  <option>Seviye Tespit (Placement)</option>
-                  <option>Writing (Off-Sync)</option>
-                  <option>Speaking (TYS Tarzı Off-Sync)</option>
+                  <option value="Writing">Writing</option>
+                  <option value="Speaking">Speaking</option>
+                  <option value="Reading">Reading</option>
+                  <option value="Listening">Listening</option>
+                  <option value="Seviye Tespit / Test">Seviye Tespit / Test</option>
                 </select>
               </div>
-              <div>
-                <label>Hedef Öğrenci veya Grup</label>
-                <input id="asnTarget" type="text" placeholder="kullanıcı adı, grup adı veya tumu" />
-              </div>
-              <div>
-                <label>Yönerge / Soru veya Konu Metni</label>
-                <input id="asnPrompt" type="text" placeholder="Görev yönergesini veya soru ID'lerini girin..." />
-              </div>
             </div>
+
+            <label for="asnTarget">Hedef Öğrenci Kullanıcı Adı veya Grup</label>
+            <input type="text" id="asnTarget" placeholder="ör: deniz_kaya veya tumu" />
+
+            <label for="asnPrompt">Görev Yönergesi</label>
+            <textarea id="asnPrompt" placeholder="Öğrenciden istenen çalışmayı yazın..."></textarea>
+
+            <div style="margin-top:12px;">
+              <button type="button" class="btn-primary" onclick="AdminModule.createAssignment()">Görevi Ata</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <h3>Öğrenci Teslimleri, AI Taslak & Öğretmen Onayı</h3>
+            <div id="admAssignmentsList"></div>
+          </div>
+        </section>
+
+        <section id="panel-adm-settings" class="panel">
+          <div class="card">
+            <h3>Sistem Ayarları</h3>
+            <label for="admSetInviteCode">Varsayılan / Ek Kayıt Kodu</label>
+            <input type="text" id="admSetInviteCode" />
+
+            <label for="admSetGithubUrl">GitHub Pages / Repo Temel URL</label>
+            <input type="text" id="admSetGithubUrl" />
+
+            <label for="admSetGeminiKey">Gemini API Anahtarı (Yalnızca yönetici AI taslağı için)</label>
+            <input type="password" id="admSetGeminiKey" placeholder="Değiştirmek istemiyorsanız boş bırakın" />
+
             <div style="margin-top:16px;">
-              <button class="btn-primary" onclick="createAssignment()">Görevi Ata</button>
-            </div>
-          </div>
-
-          <div class="card">
-            <h3>Görevler ve Teslimler</h3>
-            <div id="assignmentsList"></div>
-          </div>
-        </section>
-
-        <!-- 5. SEVİYE TESPİT & ÖĞRENCİ YÖNETİMİ -->
-        <section id="panel-students" class="panel">
-          <div class="card">
-            <h2>Öğrenci Künyeleri & Onay Yönetimi</h2>
-            <table>
-              <thead><tr><th>Kullanıcı</th><th>Ad Soyad</th><th>Hedef</th><th>Seviye</th><th>Durum</th><th>İşlem</th></tr></thead>
-              <tbody id="usersTableBody"></tbody>
-            </table>
-          </div>
-        </section>
-
-        <!-- 6. SİSTEM AYARLARI (YALNIZCA ADMİN) -->
-        <section id="panel-settings" class="panel">
-          <div class="card">
-            <h2>Sistem & AI Ayarları</h2>
-            <label>Öğrenci Kayıt Davet Kodu</label>
-            <input id="setInviteCode" type="text" placeholder="BIL2026" />
-            <label>Gemini API Anahtarı (Yalnızca öğretmen tetiklediğinde çalışır)</label>
-            <input id="setGeminiKey" type="password" placeholder="AIza..." />
-            <div style="margin-top:16px;">
-              <button class="btn-primary" onclick="saveSystemSettings()">Ayarları Kaydet</button>
+              <button type="button" class="btn-primary" onclick="AdminModule.saveSettings()">Ayarları Kaydet</button>
             </div>
           </div>
         </section>
+
+        <!-- ========== ÖĞRENCİ PANELLERİ ========== -->
+        <section id="panel-stu-workspace" class="panel">
+          <div id="stuWorkspaceKpis" class="grid-4"></div>
+          <div class="grid-2">
+            <div class="card">
+              <h3>Sıradaki Görevlerim</h3>
+              <div id="stuNextTasks"></div>
+            </div>
+            <div class="card">
+              <h3>Son Ders Notlarım</h3>
+              <div id="stuLatestNotes"></div>
+            </div>
+          </div>
+        </section>
+
+        <section id="panel-stu-tests" class="panel">
+          <div id="stuTestList"></div>
+
+          <div id="stuActiveRunner" class="card" style="display:none; margin-top:18px;">
+            <div class="row-flex" style="justify-content:space-between;">
+              <h3 id="runnerTitle" style="margin:0;">Test</h3>
+              <span id="runnerTimer" class="badge">Süre</span>
+            </div>
+            <div id="runnerQuestionsBody" style="margin-top:14px;"></div>
+            <div class="row-flex" style="margin-top:12px;">
+              <button type="button" class="btn-primary" onclick="StudentModule.submitActiveTest()">Testi Bitir ve Gönder</button>
+            </div>
+            <div id="runnerResultBox" style="margin-top:14px;"></div>
+          </div>
+        </section>
+
+        <section id="panel-stu-vocab" class="panel">
+          <div class="card">
+            <h3>Ders Notlarından Kelime Kartları</h3>
+            <div id="stuVocabCard"></div>
+          </div>
+        </section>
+
+        <section id="panel-stu-assignments" class="panel">
+          <div id="stuAssignmentsList"></div>
+        </section>
+
+        <section id="panel-stu-notes" class="panel">
+          <div id="stuNotesList"></div>
+        </section>
+
       </main>
+    </div>
+  </div>
+
+  <!-- ==================== CANLI DERS SAHNE MODU ==================== -->
+  <div id="stageOverlay" class="stage-overlay">
+    <div class="stage-header">
+      <div>
+        <strong style="font-size:1.1rem;">🎥 Canlı Ders Sahne Modu</strong>
+        <div style="font-size:0.82rem; color:#cbd5e1;">Ekran paylaşımı için temiz soru & çözüm sahnesi</div>
+      </div>
+      <div class="row-flex">
+        <select id="stageExamFilter" style="width:auto; min-width:165px; padding:7px 10px;" onchange="AdminModule.openStageMode(this.value)">
+          <option value="">Tüm Sorular</option>
+          <option value="IELTS">IELTS</option>
+          <option value="TOEFL">TOEFL</option>
+          <option value="YDS">YDS</option>
+          <option value="YÖKDİL">YÖKDİL</option>
+          <option value="YDT">YDT</option>
+          <option value="iTEP">iTEP</option>
+          <option value="Linguaskill">Linguaskill</option>
+        </select>
+        <button type="button" class="btn-danger btn-sm" onclick="AdminModule.closeStageMode()">Sahneyi Kapat</button>
+      </div>
+    </div>
+
+    <div class="stage-board">
+      <div id="stageBoardContent"></div>
     </div>
   </div>
 
   <div id="toast" class="toast"></div>
 
-  <script>
-    const WEB_APP_URL = "https://script.google.com/macros/s/AKfycbyuuLaUscnHLXbR4Sja85JDpBq6dgAcOdV6CwX3ZKJaOQRKMsvFOn9fTaq04Obglh1dmg/exec";
-
-    let state = {
-      currentUser: null,
-      impersonatedUser: null,
-      questions: [],
-      assignments: [],
-      notes: [],
-      users: []
-    };
-
-    const MENU_CONFIG = [
-      {
-        id: "grp-overview",
-        title: "Genel Kontrol Paneli",
-        items: [
-          { label: "Panel Özeti", panel: "panel-dashboard", roles: ["admin", "ogrenci"] }
-        ]
-      },
-      {
-        id: "grp-classroom",
-        title: "Ders & Öğrenci İşleri",
-        items: [
-          { label: "Canlı Ders & Not Defteri", panel: "panel-live-notes", roles: ["admin", "ogrenci"] },
-          { label: "Ödevler & Değerlendirme", panel: "panel-assignments", roles: ["admin", "ogrenci"] },
-          { label: "Öğrenci Künyeleri", panel: "panel-students", roles: ["admin"] }
-        ]
-      },
-      {
-        id: "grp-content",
-        title: "Soru & Sınav Motoru",
-        items: [
-          { label: "Soru Formu & JSON Yükle", panel: "panel-question-builder", roles: ["admin"] }
-        ]
-      },
-      {
-        id: "grp-system",
-        title: "Sistem & API",
-        items: [
-          { label: "Sistem & AI Ayarları", panel: "panel-settings", roles: ["admin"] }
-        ]
-      }
-    ];
-
-    function showToast(msg) {
-      const el = document.getElementById("toast");
-      el.textContent = msg;
-      el.classList.add("show");
-      setTimeout(() => el.classList.remove("show"), 3200);
-    }
-
-    async function sha256(text) {
-      const buf = new TextEncoder().encode(text);
-      const hashBuf = await crypto.subtle.digest("SHA-256", buf);
-      return Array.from(new Uint8Array(hashBuf)).map(b => b.toString(16).padStart(2, "0")).join("");
-    }
-
-    async function apiCall(payload) {
-      const res = await fetch(WEB_APP_URL, {
-        method: "POST",
-        headers: { "Content-Type": "text/plain;charset=utf-8" },
-        body: JSON.stringify(payload)
-      });
-      return await res.json();
-    }
-
-    function switchAuthTab(tab) {
-      document.getElementById("loginForm").style.display = tab === "login" ? "block" : "none";
-      document.getElementById("registerForm").style.display = tab === "register" ? "block" : "none";
-      document.getElementById("tabLoginBtn").className = tab === "login" ? "btn-primary btn-sm" : "btn-secondary btn-sm";
-      document.getElementById("tabRegisterBtn").className = tab === "register" ? "btn-primary btn-sm" : "btn-secondary btn-sm";
-    }
-
-    async function handleLogin() {
-      const u = document.getElementById("loginUser").value.trim();
-      const p = document.getElementById("loginPass").value;
-      if (!u || !p) return showToast("Kullanıcı adı ve şifre girin.");
-
-      const passHash = await sha256(p);
-      const out = await apiCall({ action: "login", kullanici_adi: u, sifre_hash: passHash });
-      if (!out.ok) return showToast(out.error || "Giriş başarısız.");
-
-      state.currentUser = out.user;
-      state.impersonatedUser = null;
-      enterApp();
-    }
-
-    async function handleRegister() {
-      const ad_soyad = document.getElementById("regFullName").value.trim();
-      const kullanici_adi = document.getElementById("regUsername").value.trim();
-      const p = document.getElementById("regPassword").value;
-      const hedef_sinav = document.getElementById("regExam").value;
-      const kayit_kodu = document.getElementById("regCode").value.trim();
-
-      if (!ad_soyad || !kullanici_adi || p.length < 6) {
-        return showToast("Ad soyad, kullanıcı adı ve en az 6 karakter şifre gerekli.");
-      }
-
-      const passHash = await sha256(p);
-      const out = await apiCall({
-        action: "register",
-        ad_soyad,
-        kullanici_adi,
-        sifre_hash: passHash,
-        hedef_sinav,
-        kayit_kodu
-      });
-
-      if (!out.ok) return showToast(out.error || "Kayıt başarısız.");
-      showToast(out.message || "Kayıt oluşturuldu.");
-      switchAuthTab("login");
-    }
-
-    function effectiveUser() {
-      return state.impersonatedUser || state.currentUser;
-    }
-
-    function isEffectiveAdmin() {
-      return !state.impersonatedUser && state.currentUser && state.currentUser.rol === "admin";
-    }
-
-    async function enterApp() {
-      document.getElementById("authScreen").style.display = "none";
-      document.getElementById("appShell").classList.add("active");
-      buildMenu();
-      updateTopbar();
-      await refreshAllData();
-      openPanel("panel-dashboard");
-    }
-
-    function logout() {
-      state.currentUser = null;
-      state.impersonatedUser = null;
-      document.getElementById("appShell").classList.remove("active");
-      document.getElementById("authScreen").style.display = "grid";
-    }
-
-    function buildMenu() {
-      const nav = document.getElementById("dynamicMenu");
-      nav.innerHTML = "";
-      const role = isEffectiveAdmin() ? "admin" : "ogrenci";
-
-      MENU_CONFIG.forEach((grp, idx) => {
-        const visibleItems = grp.items.filter(it => it.roles.includes(role));
-        if (visibleItems.length === 0) return;
-
-        const groupDiv = document.createElement("div");
-        groupDiv.className = "menu-group";
-
-        const parentBtn = document.createElement("button");
-        parentBtn.className = "menu-parent";
-        parentBtn.innerHTML = `<span>${grp.title}</span><span>▾</span>`;
-
-        const subDiv = document.createElement("div");
-        subDiv.className = "menu-children" + (idx === 0 ? " open" : "");
-
-        parentBtn.onclick = () => subDiv.classList.toggle("open");
-
-        visibleItems.forEach(item => {
-          const subBtn = document.createElement("button");
-          subBtn.className = "menu-sub";
-          subBtn.dataset.panel = item.panel;
-          subBtn.textContent = item.label;
-          subBtn.onclick = () => openPanel(item.panel);
-          subDiv.appendChild(subBtn);
-        });
-
-        groupDiv.appendChild(parentBtn);
-        groupDiv.appendChild(subDiv);
-        nav.appendChild(groupDiv);
-      });
-    }
-
-    function openPanel(panelId) {
-      document.querySelectorAll(".panel").forEach(p => p.classList.remove("active"));
-      const target = document.getElementById(panelId);
-      if (target) target.classList.add("active");
-
-      document.querySelectorAll(".menu-sub").forEach(b => {
-        b.classList.toggle("active", b.dataset.panel === panelId);
-      });
-
-      const activeBtn = document.querySelector(`.menu-sub[data-panel="${panelId}"]`);
-      if (activeBtn) {
-        document.getElementById("activeViewTitle").textContent = activeBtn.textContent;
-      }
-
-      if (panelId === "panel-question-builder" && document.getElementById("optionsContainer").children.length === 0) {
-        addOptionRow("A) ");
-        addOptionRow("B) ");
-        addOptionRow("C) ");
-        addOptionRow("D) ");
-      }
-    }
-
-    function updateTopbar() {
-      const u = effectiveUser();
-      document.getElementById("roleIndicator").textContent =
-        `${u.ad_soyad} (${isEffectiveAdmin() ? "Öğretmen / Admin" : "Öğrenci Görünümü"})`;
-
-      const impBox = document.getElementById("adminImpersonateBox");
-      const badge = document.getElementById("viewAsBadge");
-      impBox.style.display = state.currentUser.rol === "admin" ? "flex" : "none";
-
-      if (state.impersonatedUser) {
-        badge.style.display = "inline-block";
-        badge.textContent = `Öğrenci Gözüyle Görülüyor: ${state.impersonatedUser.ad_soyad}`;
-      } else {
-        badge.style.display = "none";
-      }
-
-      document.getElementById("teacherAssignmentCreator").style.display = isEffectiveAdmin() ? "block" : "none";
-    }
-
-    function applyImpersonation(username) {
-      if (!username) {
-        state.impersonatedUser = null;
-      } else {
-        const found = state.users.find(x => x.kullanici_adi === username);
-        state.impersonatedUser = found || null;
-      }
-      buildMenu();
-      updateTopbar();
-      renderAssignments();
-      renderNotes();
-      openPanel("panel-dashboard");
-    }
-
-    async function refreshAllData() {
-      const [qRes, aRes, nRes, uRes] = await Promise.all([
-        apiCall({ action: "getQuestions" }),
-        apiCall({
-          action: "getAssignments",
-          kullanici_adi: isEffectiveAdmin() ? "" : effectiveUser().kullanici_adi,
-          grup_sinif: isEffectiveAdmin() ? "" : effectiveUser().grup_sinif
-        }),
-        apiCall({
-          action: "getNotes",
-          kullanici_adi: isEffectiveAdmin() ? "" : effectiveUser().kullanici_adi,
-          grup_sinif: isEffectiveAdmin() ? "" : effectiveUser().grup_sinif
-        }),
-        state.currentUser.rol === "admin" ? apiCall({ action: "getUsers" }) : Promise.resolve({ ok: true, data: [] })
-      ]);
-
-      state.questions = qRes.ok ? qRes.data : [];
-      state.assignments = aRes.ok ? aRes.data : [];
-      state.notes = nRes.ok ? nRes.data : [];
-      state.users = uRes.ok ? uRes.data : [];
-
-      renderDashboard();
-      renderQuestionsTable();
-      renderAssignments();
-      renderNotes();
-      renderUsersTable();
-    }
-
-    function renderDashboard() {
-      document.getElementById("statQuestions").textContent = state.questions.length;
-      document.getElementById("statAssignments").textContent = state.assignments.length;
-      document.getElementById("statNotes").textContent = state.notes.length;
-      const studentCount = state.users.filter(u => u.rol === "ogrenci").length;
-      document.getElementById("statStudents").textContent = studentCount || (state.currentUser.rol === "ogrenci" ? 1 : 0);
-
-      const recentDiv = document.getElementById("dashRecentNotes");
-      if (!state.notes.length) {
-        recentDiv.innerHTML = "<p style='color:var(--muted)'>Henüz ders notu yok.</p>";
-        return;
-      }
-      recentDiv.innerHTML = state.notes.slice(-3).reverse().map(n =>
-        `<div style="padding:9px 0; border-bottom:1px solid var(--border);">
-          <strong>${n.konu_basligi}</strong> <span class="badge">${n.ders_tarihi}</span>
-          <div style="font-size:0.85rem; color:var(--muted); margin-top:4px;">${n.not_icerigi}</div>
-        </div>`
-      ).join("");
-    }
-
-    // --- ESNEK SORU FORMU ---
-    function addOptionRow(val = "", checked = false) {
-      const container = document.getElementById("optionsContainer");
-      const row = document.createElement("div");
-      row.className = "option-item";
-      row.innerHTML = `
-        <label><input type="checkbox" class="opt-correct" ${checked ? "checked" : ""} /> Doğru</label>
-        <input type="text" class="opt-text" value="${val.replace(/"/g, "&quot;")}" placeholder="Şık metni..." />
-        <button type="button" class="btn-secondary btn-sm" onclick="this.parentElement.remove()">Sil</button>
-      `;
-      container.appendChild(row);
-    }
-
-    function sampleJsonIntoBox() {
-      const sample = {
-        sinav_turu: "IELTS",
-        beceri: "Reading",
-        soru_tipi: "mcq_multi",
-        seviye_konu: "Academic Reading - Multiple Choice",
-        kazanim: "Identify three factual statements",
-        ust_metin_veya_ses: "Urban vertical farms reduce water usage by up to 95% compared to open-field agriculture, though high electricity costs remain a challenge.",
-        soru_kok: "Which THREE statements are supported by the text?",
-        secenekler: [
-          "Vertical farms save substantial water.",
-          "Electricity expenses can challenge vertical farms.",
-          "Open-field farming uses more water here.",
-          "Vertical farms require no energy.",
-          "Soil erosion is the main topic.",
-          "Crop yields are guaranteed to double."
-        ],
-        dogru_cevap: [
-          "Vertical farms save substantial water.",
-          "Electricity expenses can challenge vertical farms.",
-          "Open-field farming uses more water here."
-        ],
-        aciklama: "Metinde %95'e varan su tasarrufu ve yüksek elektrik maliyeti açıkça belirtiliyor."
-      };
-      document.getElementById("jsonPasteBox").value = JSON.stringify(sample, null, 2);
-      fillFormFromJson();
-    }
-
-    function fillFormFromJson() {
-      try {
-        const raw = document.getElementById("jsonPasteBox").value.trim();
-        if (!raw) return showToast("Önce JSON yapıştırın.");
-        const obj = JSON.parse(raw);
-
-        if (obj.sinav_turu) document.getElementById("qExam").value = obj.sinav_turu;
-        if (obj.beceri) document.getElementById("qSkill").value = obj.beceri;
-        if (obj.soru_tipi) document.getElementById("qType").value = obj.soru_tipi;
-        if (obj.seviye_konu) document.getElementById("qTopic").value = `${obj.seviye_konu}${obj.kazanim ? " | " + obj.kazanim : ""}`;
-        if (obj.ust_metin_veya_ses) document.getElementById("qPassage").value = obj.ust_metin_veya_ses;
-        if (obj.soru_kok) document.getElementById("qStem").value = obj.soru_kok;
-        if (obj.aciklama) document.getElementById("qExplanation").value = obj.aciklama;
-
-        const correctList = Array.isArray(obj.dogru_cevap) ? obj.dogru_cevap : (obj.dogru_cevap ? [obj.dogru_cevap] : []);
-        if (Array.isArray(obj.secenekler) && obj.secenekler.length > 0) {
-          const cont = document.getElementById("optionsContainer");
-          cont.innerHTML = "";
-          obj.secenekler.forEach(opt => {
-            addOptionRow(String(opt), correctList.includes(opt));
-          });
-          document.getElementById("qTextAnswer").value = "";
-        } else if (correctList.length > 0) {
-          document.getElementById("qTextAnswer").value = correctList.join(" | ");
-        }
-
-        showToast("JSON verileri forma aktarıldı.");
-      } catch (e) {
-        showToast("Geçersiz JSON formatı: " + e.message);
-      }
-    }
-
-    async function saveQuestionToSheet() {
-      const optRows = Array.from(document.querySelectorAll("#optionsContainer .option-item"));
-      const secenekler = optRows.map(r => r.querySelector(".opt-text").value.trim()).filter(Boolean);
-      const dogruSecenekler = optRows
-        .filter(r => r.querySelector(".opt-correct").checked)
-        .map(r => r.querySelector(".opt-text").value.trim())
-        .filter(Boolean);
-
-      const textAns = document.getElementById("qTextAnswer").value.trim();
-      const dogruCevap = secenekler.length > 0 ? dogruSecenekler : (textAns ? textAns.split("|").map(s => s.trim()) : []);
-
-      const qObj = {
-        sinav_turu: document.getElementById("qExam").value,
-        beceri: document.getElementById("qSkill").value,
-        soru_tipi: document.getElementById("qType").value.trim() || "custom",
-        seviye_konu: document.getElementById("qTopic").value.trim(),
-        kazanim: "",
-        ust_metin_veya_ses: document.getElementById("qPassage").value.trim(),
-        soru_kok: document.getElementById("qStem").value.trim(),
-        secenekler_json: secenekler,
-        dogru_cevap_json: dogruCevap,
-        aciklama: document.getElementById("qExplanation").value.trim()
-      };
-
-      if (!qObj.soru_kok && !qObj.ust_metin_veya_ses) {
-        return showToast("Soru kökü veya metin/ses alanı girin.");
-      }
-
-      const res = await apiCall({ action: "addQuestion", question: qObj });
-      if (!res.ok) return showToast(res.error || "Kaydedilemedi.");
-
-      showToast("Soru Soru_Havuzu sekmesine kaydedildi.");
-      document.getElementById("qStem").value = "";
-      document.getElementById("qPassage").value = "";
-      document.getElementById("qExplanation").value = "";
-      await refreshAllData();
-    }
-
-    function renderQuestionsTable() {
-      const tb = document.getElementById("questionsTableBody");
-      tb.innerHTML = state.questions.slice().reverse().map(q => `
-        <tr>
-          <td><code>${q.soru_id}</code></td>
-          <td>${q.sinav_turu}</td>
-          <td>${q.beceri}</td>
-          <td><span class="badge">${q.soru_tipi}</span></td>
-          <td>${q.soru_kok || "(Metin/Görev)"}</td>
-          <td><button class="btn-secondary btn-sm" onclick="deleteQuestion('${q.soru_id}')">Sil</button></td>
-        </tr>
-      `).join("");
-    }
-
-    async function deleteQuestion(soru_id) {
-      await apiCall({ action: "deleteQuestion", soru_id });
-      showToast("Soru silindi.");
-      await refreshAllData();
-    }
-
-    // --- DERS NOTLARI ---
-    async function saveLessonNote() {
-      const note = {
-        ogrenci_kullanici_adi: document.getElementById("noteStudent").value.trim(),
-        grup_sinif: document.getElementById("noteGroup").value.trim(),
-        konu_basligi: document.getElementById("noteTitle").value.trim(),
-        not_icerigi: document.getElementById("noteBody").value.trim(),
-        ek_kelimeler_json: document.getElementById("noteVocab").value.split(",").map(s => s.trim()).filter(Boolean),
-        paylasim_durumu: "paylasildi"
-      };
-      if (!note.konu_basligi || !note.not_icerigi) return showToast("Konu başlığı ve not içeriği gerekli.");
-
-      const res = await apiCall({ action: "addNote", note });
-      if (!res.ok) return showToast(res.error || "Not kaydedilemedi.");
-      showToast("Ders notu kaydedildi.");
-      document.getElementById("noteTitle").value = "";
-      document.getElementById("noteBody").value = "";
-      await refreshAllData();
-    }
-
-    function renderNotes() {
-      const div = document.getElementById("notesList");
-      if (!state.notes.length) {
-        div.innerHTML = "<p style='color:var(--muted)'>Henüz not bulunmuyor.</p>";
-        return;
-      }
-      div.innerHTML = state.notes.slice().reverse().map(n => `
-        <div style="border-bottom:1px solid var(--border); padding:12px 0;">
-          <div class="row-flex">
-            <strong>${n.konu_basligi}</strong>
-            <span class="badge">${n.ders_tarihi}</span>
-            ${n.ogrenci_kullanici_adi ? `<span class="badge">Öğrenci: ${n.ogrenci_kullanici_adi}</span>` : ""}
-          </div>
-          <p style="margin:6px 0;">${n.not_icerigi}</p>
-          ${n.ek_kelimeler_json ? `<div style="font-size:0.84rem; color:var(--primary); font-weight:600;">Kelimeler: ${n.ek_kelimeler_json}</div>` : ""}
-        </div>
-      `).join("");
-    }
-
-    // --- ÖDEVLER & OFF-SYNC ---
-    async function createAssignment() {
-      const assignment = {
-        baslik: document.getElementById("asnTitle").value.trim(),
-        modul: document.getElementById("asnModule").value,
-        hedef_kullanici_veya_grup: document.getElementById("asnTarget").value.trim() || "tumu",
-        soru_veya_icerik_json: { prompt: document.getElementById("asnPrompt").value.trim() }
-      };
-      if (!assignment.baslik) return showToast("Görev başlığı girin.");
-
-      const res = await apiCall({ action: "createAssignment", assignment });
-      if (!res.ok) return showToast(res.error || "Görev atanamadı.");
-      showToast("Görev atandı.");
-      document.getElementById("asnTitle").value = "";
-      document.getElementById("asnPrompt").value = "";
-      await refreshAllData();
-    }
-
-    async function submitStudentAnswer(odev_id) {
-      const ta = document.getElementById(`ans-${odev_id}`);
-      const val = ta ? ta.value.trim() : "";
-      if (!val) return showToast("Önce yanıtınızı yazın veya yapıştırın.");
-
-      const res = await apiCall({
-        action: "submitAssignment",
-        odev_id,
-        ogrenci_cevabi_json: { response_text: val }
-      });
-      if (!res.ok) return showToast(res.error || "Teslim edilemedi.");
-      showToast("Görev teslim edildi, öğretmen incelemesine düştü.");
-      await refreshAllData();
-    }
-
-    async function triggerAiDraft(odev_id, sinav_turu, gorev, ogrenci_metni) {
-      showToast("AI taslak hazırlanıyor...");
-      const res = await apiCall({
-        action: "generateAiDraft",
-        rol: state.currentUser.rol,
-        odev_id,
-        sinav_turu,
-        gorev,
-        ogrenci_metni
-      });
-      if (!res.ok) return showToast(res.error || "AI taslağı alınamadı.");
-      showToast("AI taslağı oluşturuldu.");
-      await refreshAllData();
-    }
-
-    async function saveTeacherReview(odev_id) {
-      const fb = document.getElementById(`fb-${odev_id}`).value;
-      const sc = document.getElementById(`sc-${odev_id}`).value;
-      const res = await apiCall({
-        action: "reviewAssignment",
-        odev_id,
-        ogretmen_geri_bildirim: fb,
-        puan: sc,
-        onay_durumu: "onaylandi"
-      });
-      if (!res.ok) return showToast(res.error || "Onaylanamadı.");
-      showToast("Geri bildirim onaylandı ve öğrenciye açıldı.");
-      await refreshAllData();
-    }
-
-    function renderAssignments() {
-      const div = document.getElementById("assignmentsList");
-      if (!state.assignments.length) {
-        div.innerHTML = "<p style='color:var(--muted)'>Henüz görev bulunmuyor.</p>";
-        return;
-      }
-
-      div.innerHTML = state.assignments.slice().reverse().map(a => {
-        let promptText = "";
-        try { promptText = JSON.parse(a.soru_veya_icerik_json).prompt || a.soru_veya_icerik_json; }
-        catch { promptText = a.soru_veya_icerik_json; }
-
-        let studentAnsText = "";
-        try { studentAnsText = JSON.parse(a.ogrenci_cevabi_json).response_text || a.ogrenci_cevabi_json; }
-        catch { studentAnsText = a.ogrenci_cevabi_json || ""; }
-
-        const showApprovedFeedback = a.onay_durumu === "onaylandi";
-
-        return `
-          <div style="border:1px solid var(--border); background:var(--surface-raised); border-radius:12px; padding:16px; margin-bottom:14px; box-shadow:0 4px 0 #cbd6eb;">
-            <div class="row-flex">
-              <strong>${a.baslik}</strong>
-              <span class="badge">${a.modul}</span>
-              <span class="badge">${a.sinav_turu}</span>
-              <span class="badge">Hedef: ${a.hedef_kullanici_veya_grup}</span>
-              <span class="badge">Durum: ${a.durum}</span>
-            </div>
-            <p style="margin:8px 0;"><strong>Yönerge:</strong> ${promptText}</p>
-
-            ${!isEffectiveAdmin() ? `
-              <label>Yanıtınız</label>
-              <textarea id="ans-${a.odev_id}" placeholder="Yazılı yanıtınızı veya speaking transkript/notunuzu buraya girin...">${studentAnsText}</textarea>
-              <div style="margin-top:10px;">
-                <button class="btn-primary btn-sm" onclick="submitStudentAnswer('${a.odev_id}')">Gönder</button>
-              </div>
-              ${showApprovedFeedback ? `
-                <div style="margin-top:12px; padding:12px; background:#f0fdf4; border:1px solid #86efac; border-radius:10px;">
-                  <strong>Öğretmen Geri Bildirimi (Puan: ${a.puan || "-"}):</strong>
-                  <div>${a.ogretmen_geri_bildirim}</div>
-                </div>
-              ` : `<div style="margin-top:8px; font-size:0.82rem; color:var(--muted);">Geri bildirim öğretmen onayından sonra görünür.</div>`}
-            ` : `
-              <div style="background:var(--surface-sunk); border:1px solid var(--border); padding:10px 12px; border-radius:10px; margin-top:8px;">
-                <strong>Öğrenci Teslimi:</strong> ${studentAnsText || "<em>Henüz teslim yok</em>"}
-              </div>
-              ${a.ai_taslak_geri_bildirim ? `
-                <div style="background:#eff6ff; border:1px solid #93c5fd; padding:10px 12px; border-radius:10px; margin-top:8px; font-size:0.86rem;">
-                  <strong>AI Taslak Analizi:</strong>
-                  <pre style="white-space:pre-wrap; margin:4px 0 0; font-family:inherit;">${a.ai_taslak_geri_bildirim}</pre>
-                </div>
-              ` : ""}
-              <div class="row-flex" style="margin-top:10px;">
-                <button class="btn-accent btn-sm" onclick="triggerAiDraft('${a.odev_id}', '${a.sinav_turu}', '${String(promptText).replace(/'/g, "")}', '${String(studentAnsText).replace(/'/g, "")}')">
-                  AI Taslak Hazırla
-                </button>
-              </div>
-              <label>Öğretmen Geri Bildirimi (Onaylandığında öğrenci görür)</label>
-              <textarea id="fb-${a.odev_id}">${a.ogretmen_geri_bildirim || ""}</textarea>
-              <label>Puan / Band</label>
-              <input id="sc-${a.odev_id}" type="text" value="${a.puan || ""}" placeholder="ör: 85/100 veya Band 7.0" />
-              <div style="margin-top:10px;">
-                <button class="btn-primary btn-sm" onclick="saveTeacherReview('${a.odev_id}')">Onayla ve Öğrenciye Gönder</button>
-              </div>
-            `}
-          </div>
-        `;
-      }).join("");
-    }
-
-    // --- KULLANICILAR & ÖNİZLEME ---
-    function renderUsersTable() {
-      const sel = document.getElementById("impersonateSelect");
-      const students = state.users.filter(u => u.rol === "ogrenci");
-      sel.innerHTML = `<option value="">-- Kendi Eğitmen Görünümüm --</option>` +
-        students.map(s => `<option value="${s.kullanici_adi}">${s.ad_soyad} (${s.kullanici_adi})</option>`).join("");
-
-      const tb = document.getElementById("usersTableBody");
-      tb.innerHTML = state.users.map(u => `
-        <tr>
-          <td><code>${u.kullanici_adi}</code></td>
-          <td>${u.ad_soyad}</td>
-          <td>${u.hedef_sinav}</td>
-          <td>${u.cefr_seviye}</td>
-          <td><span class="badge">${u.durum}</span></td>
-          <td>
-            ${u.durum !== "aktif" ? `<button class="btn-primary btn-sm" onclick="approveUser('${u.id}')">Aktif Yap</button>` : ""}
-          </td>
-        </tr>
-      `).join("");
-    }
-
-    async function approveUser(id) {
-      await apiCall({ action: "updateUser", id, updates: { durum: "aktif" } });
-      showToast("Öğrenci hesabı aktif yapıldı.");
-      await refreshAllData();
-    }
-
-    async function saveSystemSettings() {
-      const res = await apiCall({
-        action: "updateSettings",
-        settings: {
-          kayit_kodu: document.getElementById("setInviteCode").value.trim(),
-          gemini_api_key: document.getElementById("setGeminiKey").value.trim()
-        }
-      });
-      if (!res.ok) return showToast(res.error || "Ayarlar kaydedilemedi.");
-      showToast("Sistem ayarları güncellendi.");
-    }
-  </script>
+  <script src="student.js"></script>
+  <script src="admin.js"></script>
+  <script src="app.js"></script>
 </body>
 </html>
