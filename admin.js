@@ -38,6 +38,14 @@ const AdminModule = (() => {
       if (prev) noteStuSel.value = prev;
     }
 
+    const stageStuSel = document.getElementById('stageNoteStudent');
+    if (stageStuSel) {
+      const prev = stageStuSel.value;
+      stageStuSel.innerHTML = `<option value="">-- Tüm Öğrenciler / Genel --</option>` +
+        students.map(s => `<option value="${escapeAttr(s.kullanici_adi)}">${escapeHtml(s.ad_soyad)} (@${escapeHtml(s.kullanici_adi)})</option>`).join('');
+      if (prev) stageStuSel.value = prev;
+    }
+
     const groups = [...new Set(students.map(s => s.grup_sinif).filter(Boolean))];
     const targetOptionsHtml = `<option value="tumu">Tümü</option>` +
       groups.map(g => `<option value="${escapeAttr(g)}">Grup/Sınıf: ${escapeHtml(g)}</option>`).join('') +
@@ -83,19 +91,19 @@ const AdminModule = (() => {
     const kpiBox = document.getElementById('admDashboardKpis');
     if (kpiBox) {
       kpiBox.innerHTML = `
-        <div class="card">
+        <div class="card kpi-colorful">
           <div class="stat-val">${students.length}</div>
           <div class="stat-lbl">Aktif Öğrenci</div>
         </div>
-        <div class="card">
+        <div class="card kpi-colorful">
           <div class="stat-val">${pendingCodes}</div>
           <div class="stat-lbl">Bekleyen Davet Kodu</div>
         </div>
-        <div class="card">
+        <div class="card kpi-colorful">
           <div class="stat-val">${App.state.questions.length}</div>
           <div class="stat-lbl">Soru Havuzu</div>
         </div>
-        <div class="card">
+        <div class="card kpi-colorful">
           <div class="stat-val">${pendingReviews}</div>
           <div class="stat-lbl">İnceleme Bekleyen Teslim</div>
         </div>
@@ -192,14 +200,39 @@ const AdminModule = (() => {
     await App.refreshAll();
   }
 
+  async function deleteStudentAccount(userId, fullName, username) {
+    if (!confirm(`DİKKAT: ${fullName} (@${username}) adlı öğrenciyi sistemden kalıcı olarak silmek istediğinize emin misiniz?`)) return;
+    const res = await App.apiCall({ action: 'deleteUser', id: userId });
+    if (!res.ok) return App.showToast(res.error || 'Öğrenci silinemedi.');
+    App.showToast(`${fullName} sistemden silindi.`);
+    await App.refreshAll();
+  }
+
   function renderStudentsAndAnalytics() {
     const students = App.state.users.filter(u => u.rol === 'ogrenci');
     const tbody = document.getElementById('studentsManageBody');
+    const quickDelBody = document.getElementById('quickStudentsDeleteBody');
 
     const examOptions = [
       'Genel İngilizce (A1-C1)', 'YDS', 'YÖKDİL', 'YDT',
       'IELTS', 'TOEFL', 'PTE', 'iTEP', 'Linguaskill'
     ];
+
+    if (quickDelBody) {
+      quickDelBody.innerHTML = students.length ? students.map(s => `
+        <tr>
+          <td><strong>${escapeHtml(s.ad_soyad)}</strong></td>
+          <td><code>${escapeHtml(s.kullanici_adi)}</code></td>
+          <td>${escapeHtml(s.hedef_sinav)}</td>
+          <td><span class="badge">${escapeHtml(s.grup_sinif || 'Bireysel')}</span></td>
+          <td>
+            <button type="button" class="btn-danger btn-sm" onclick="AdminModule.deleteStudentAccount('${escapeAttr(s.id)}', '${escapeAttr(s.ad_soyad)}', '${escapeAttr(s.kullanici_adi)}')">
+              Öğrenciyi Sil
+            </button>
+          </td>
+        </tr>
+      `).join('') : `<tr><td colspan="5" style="color:var(--muted);">Kayıtlı öğrenci bulunmuyor.</td></tr>`;
+    }
 
     if (tbody) {
       tbody.innerHTML = students.length ? students.map(s => `
@@ -214,14 +247,17 @@ const AdminModule = (() => {
           <td><span class="badge">${escapeHtml(s.durum || 'aktif')}</span></td>
           <td>
             <div class="row-flex">
-              <button type="button" class="btn-danger btn-sm" onclick="AdminModule.updateStudentExam('${escapeAttr(s.id)}', '${escapeAttr(s.ad_soyad)}')">
-                Hedef Sınavı Değiştir
+              <button type="button" class="btn-primary btn-sm" onclick="AdminModule.updateStudentExam('${escapeAttr(s.id)}', '${escapeAttr(s.ad_soyad)}')">
+                Sınavı Kaydet
               </button>
               <button type="button" class="btn-secondary btn-sm" onclick="AdminModule.resetStudentPassword('${escapeAttr(s.id)}', '${escapeAttr(s.kullanici_adi)}')">
                 Şifre Sıfırla
               </button>
               <button type="button" class="btn-accent btn-sm" onclick="App.impersonateStudent('${escapeAttr(s.kullanici_adi)}')">
                 Öğrenci Gözüyle Gör
+              </button>
+              <button type="button" class="btn-danger btn-sm" onclick="AdminModule.deleteStudentAccount('${escapeAttr(s.id)}', '${escapeAttr(s.ad_soyad)}', '${escapeAttr(s.kullanici_adi)}')">
+                Öğrenciyi Sil
               </button>
             </div>
           </td>
@@ -336,7 +372,7 @@ const AdminModule = (() => {
     return `
       <div style="margin-top:12px; padding:14px; border-radius:12px; background:var(--surface-sunk); border:1px solid var(--border);">
         <div class="row-flex" style="justify-content:space-between; margin-bottom:8px;">
-          <strong>${isPlacement ? '📊 Seviye Tespit Raporu' : '📋 Sınav / Soru Raporu'}</strong>
+          <strong>${isPlacement ? '📊 Seviye Tespit Raporu' : '📋 Practice Test Raporu'}</strong>
           <div>
             ${gradable.length ? `<span class="badge">Doğruluk: %${pct} (${correct}/${gradable.length})</span>` : ''}
             ${isPlacement && gradable.length ? `<span class="badge">Tahmini Seviye: ${escapeHtml(estLevel)}</span>` : ''}
@@ -412,22 +448,47 @@ const AdminModule = (() => {
     }).join('');
   }
 
-  function onMediaKindChange() {
-    const kind = document.getElementById('qMediaKind')?.value || '';
+  function selectMediaKind(kind) {
+    const hidden = document.getElementById('qMediaKind');
+    if (hidden) hidden.value = kind;
+
+    document.querySelectorAll('.media-tab-btn').forEach(btn => {
+      btn.className = btn.dataset.kind === kind ? 'btn-primary btn-sm media-tab-btn' : 'btn-secondary btn-sm media-tab-btn';
+    });
+
+    const lbl = document.getElementById('qPassageLabel');
     const ta = document.getElementById('qPassage');
     if (!ta) return;
 
     if (kind.includes('Ses')) {
+      if (lbl) lbl.textContent = 'Ses / MP3 Bağlantısı (Google Drive veya Doğrudan MP3 URL)';
       ta.placeholder = 'Google Drive paylaşım bağlantısı veya MP3 URL yapıştırın...';
     } else if (kind.includes('Görsel')) {
-      ta.placeholder = 'Görsel URL yapıştırın...';
+      if (lbl) lbl.textContent = 'Görsel Bağlantısı (Google Drive Görsel Linki veya Resim URL)';
+      ta.placeholder = 'Görsel URL yapıştırın (https://...)';
     } else if (kind.includes('Video')) {
-      ta.placeholder = 'Video URL yapıştırın...';
-    } else if (kind.includes('Yönerge')) {
-      ta.placeholder = 'Soru yönergesini yazın...';
+      if (lbl) lbl.textContent = 'Video Bağlantısı (YouTube, Google Drive Video veya MP4 URL)';
+      ta.placeholder = 'Video URL yapıştırın (YouTube veya Drive video linki)';
     } else {
-      ta.placeholder = 'Okuma parçasını buraya yapıştırın...';
+      if (lbl) lbl.textContent = 'Metin / Okuma Parçası';
+      ta.placeholder = 'Okuma parçasını veya yönerge metnini buraya yazın...';
     }
+
+    previewQuestionMedia();
+  }
+
+  function previewQuestionMedia() {
+    const box = document.getElementById('qMediaLivePreview');
+    const kind = document.getElementById('qMediaKind')?.value || 'Okuma Parçası';
+    const raw = document.getElementById('qPassage')?.value.trim() || '';
+    if (!box) return;
+
+    if (!raw) {
+      box.innerHTML = '';
+      return;
+    }
+    const formatted = raw.startsWith('[') ? raw : `[${kind}] ${raw}`;
+    box.innerHTML = App.renderMediaPlayerHtml(formatted, true);
   }
 
   function addOptionRow(value = '') {
@@ -452,6 +513,9 @@ const AdminModule = (() => {
       const el = document.getElementById(id);
       if (el) el.value = '';
     });
+    const prev = document.getElementById('qMediaLivePreview');
+    if (prev) prev.innerHTML = '';
+
     const optBox = document.getElementById('optionsContainer');
     if (optBox) {
       optBox.innerHTML = '';
@@ -464,12 +528,12 @@ const AdminModule = (() => {
 
   function collectQuestionFromForm() {
     const exam = document.getElementById('qExam')?.value || 'Genel İngilizce (A1-C1)';
-    const skill = document.getElementById('qSkill')?.value || 'Grammar & Vocabulary';
+    const skill = document.getElementById('qSkill')?.value || 'Grammar &amp; Vocabulary';
     const qType = document.getElementById('qType')?.value || 'Çoktan Seçmeli (Tek Cevap)';
     const cefr = document.getElementById('qCefr')?.value || 'B1';
     const topic = document.getElementById('qTopic')?.value.trim() || '';
     const outcome = document.getElementById('qOutcome')?.value.trim() || '';
-    const mediaKind = document.getElementById('qMediaKind')?.value || '';
+    const mediaKind = document.getElementById('qMediaKind')?.value || 'Okuma Parçası';
     const rawMedia = document.getElementById('qPassage')?.value.trim() || '';
     const stem = document.getElementById('qStem')?.value.trim() || '';
     const textAns = document.getElementById('qTextAnswer')?.value.trim() || '';
@@ -530,7 +594,10 @@ const AdminModule = (() => {
       if (item.beceri) document.getElementById('qSkill').value = item.beceri;
       if (item.soru_tipi) document.getElementById('qType').value = item.soru_tipi;
       if (item.kazanim) document.getElementById('qOutcome').value = item.kazanim;
-      if (item.ust_metin_veya_ses) document.getElementById('qPassage').value = item.ust_metin_veya_ses;
+      if (item.ust_metin_veya_ses) {
+        document.getElementById('qPassage').value = item.ust_metin_veya_ses;
+        previewQuestionMedia();
+      }
       if (item.soru_kok) document.getElementById('qStem').value = item.soru_kok;
       if (item.aciklama) document.getElementById('qExplanation').value = item.aciklama;
 
@@ -665,6 +732,7 @@ const AdminModule = (() => {
 
   async function assignOnlineExamFromSelection() {
     const title = document.getElementById('examSheetTitle')?.value.trim() || 'Seviye Tespit Sınavı';
+    const category = document.getElementById('onlineExamCategory')?.value || 'placement';
     const target = document.getElementById('onlineExamTarget')?.value || 'tumu';
     const duration = Number(document.getElementById('onlineExamDuration')?.value) || 40;
     const selectedQs = getSelectedExamQuestions();
@@ -672,15 +740,18 @@ const AdminModule = (() => {
     if (!selectedQs.length) return App.showToast('Sınava dahil edilecek soru bulunamadı.');
 
     const examType = selectedQs[0].sinav_turu || 'Genel İngilizce (A1-C1)';
+    const modulLabel = category === 'practice' ? 'Practice Test' : 'Seviye Tespit Sınavı';
+
     const res = await App.apiCall({
       action: 'createAssignment',
       assignment: {
         baslik: title,
         sinav_turu: examType,
-        modul: 'Seviye Tespit / Test',
+        modul: modulLabel,
         hedef_kullanici_veya_grup: target,
         soru_veya_icerik_json: JSON.stringify({
-          prompt: `${selectedQs.length} soruluk çevrimiçi test / seviye tespit sınavı (${duration} dakika).`,
+          prompt: `${selectedQs.length} soruluk ${modulLabel} (${duration} dakika).`,
+          test_category: category,
           question_ids: selectedQs.map(q => q.soru_id),
           duration_min: duration
         })
@@ -688,7 +759,7 @@ const AdminModule = (() => {
     });
 
     if (!res.ok) return App.showToast(res.error || 'Sınav atanamadı.');
-    App.showToast(`"${title}" öğrenci paneline süreli sınav olarak atandı.`);
+    App.showToast(`"${title}" (${modulLabel}) öğrenci paneline atandı.`);
     await App.refreshAll();
   }
 
@@ -747,7 +818,7 @@ const AdminModule = (() => {
       action: 'addNote',
       note: {
         ogrenci_kullanici_adi: student,
-        grup_sinif: group,
+        grup_sinif: student ? group : 'tumu',
         konu_basligi: title,
         not_icerigi: body,
         ek_kelimeler_json: JSON.stringify(words),
@@ -763,6 +834,39 @@ const AdminModule = (() => {
     renderNoteFlashcardPreview();
 
     App.showToast('Ders notu ve kelime kartları kaydedildi.');
+    await App.refreshAll();
+  }
+
+  async function saveStageNote() {
+    const student = document.getElementById('stageNoteStudent')?.value.trim() || '';
+    const title = document.getElementById('stageNoteTitle')?.value.trim() || '';
+    const body = document.getElementById('stageNoteBody')?.value.trim() || '';
+    const vocabRaw = document.getElementById('stageNoteVocab')?.value || '';
+
+    if (!title || !body) {
+      return App.showToast('Canlı ders konusu ve not içeriği zorunludur.');
+    }
+
+    const words = vocabRaw.split(',').map(s => s.trim()).filter(Boolean);
+    const res = await App.apiCall({
+      action: 'addNote',
+      note: {
+        ogrenci_kullanici_adi: student,
+        grup_sinif: student ? 'Bireysel' : 'tumu',
+        konu_basligi: title,
+        not_icerigi: body,
+        ek_kelimeler_json: JSON.stringify(words),
+        paylasim_durumu: 'paylasildi'
+      }
+    });
+
+    if (!res.ok) return App.showToast(res.error || 'Canlı ders notu kaydedilemedi.');
+
+    document.getElementById('stageNoteTitle').value = '';
+    document.getElementById('stageNoteBody').value = '';
+    document.getElementById('stageNoteVocab').value = '';
+
+    App.showToast('Canlı ders notu kaydedildi ve öğrenci paneline aktarıldı.');
     await App.refreshAll();
   }
 
@@ -1007,7 +1111,7 @@ const AdminModule = (() => {
     if (!board) return;
 
     if (!stageQuestions.length) {
-      board.innerHTML = `<p style="color:var(--muted);">Bu filtre için gösterilecek soru bulunmuyor.</p>`;
+      board.innerHTML = `<p style="color:#94a3b8;">Bu filtre için gösterilecek soru bulunmuyor. Sağ taraftan canlı ders notu almaya devam edebilirsiniz.</p>`;
       return;
     }
 
@@ -1031,10 +1135,10 @@ const AdminModule = (() => {
       <h2 style="margin:12px 0; font-size:1.3rem;">${escapeHtml(q.soru_kok || '')}</h2>
 
       ${opts.length ? `
-        <div style="margin:12px 0;">
+        <div style="margin:12px 0; display:flex; flex-direction:column; gap:8px;">
           ${opts.map((o, i) => `
             <div class="option-item">
-              <strong>${String.fromCharCode(65 + i)})</strong>
+              <strong class="option-letter">${String.fromCharCode(65 + i)}</strong>
               <span>${escapeHtml(o)}</span>
             </div>
           `).join('')}
@@ -1042,7 +1146,7 @@ const AdminModule = (() => {
       ` : ''}
 
       ${stageAnswerVisible ? `
-        <div style="margin-top:14px; padding:12px; border-radius:10px; background:var(--success-bg); border:1px solid var(--success-border);">
+        <div style="margin-top:14px; padding:12px; border-radius:10px; background:#064e3b; border:1px solid #10b981; color:#ecfdf5;">
           <div><strong>Doğru Yanıt:</strong> ${escapeHtml(ans.join(' | ') || 'Belirtilmemiş')}</div>
           ${q.aciklama ? `<div style="margin-top:6px;"><strong>Açıklama:</strong> ${escapeHtml(q.aciklama)}</div>` : ''}
         </div>
@@ -1056,6 +1160,8 @@ const AdminModule = (() => {
         <button type="button" class="btn-primary btn-sm" onclick="AdminModule.nextStageQuestion()">Sonraki Soru →</button>
       </div>
     `;
+
+    App.hydrateDriveAudioPlayers(board);
   }
 
   function transliterateAscii(str) {
@@ -1088,11 +1194,13 @@ const AdminModule = (() => {
     previewGeneratedUsername,
     generateStudentCode,
     deleteInviteCode,
+    deleteStudentAccount,
     updateStudentExam,
     resetStudentPassword,
     renderStudentsAndAnalytics,
     renderStudentDetailBreakdown,
-    onMediaKindChange,
+    selectMediaKind,
+    previewQuestionMedia,
     addOptionRow,
     saveQuestionToPool,
     fillFormFromJson,
@@ -1105,6 +1213,7 @@ const AdminModule = (() => {
     buildPrintableExamSheet,
     renderNoteFlashcardPreview,
     saveAdminNote,
+    saveStageNote,
     createAssignment,
     deleteAssignment,
     triggerAiDraft,
@@ -1124,5 +1233,3 @@ document.addEventListener('DOMContentLoaded', () => {
   AdminModule.addOptionRow('');
   AdminModule.addOptionRow('');
 });
-
-
