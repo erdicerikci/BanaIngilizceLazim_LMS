@@ -224,21 +224,22 @@ const StudentModule = (() => {
       const savedAudio = speakingAnswers[q.soru_id];
 
       return `
-        <div style="margin-bottom:20px; padding-bottom:14px; border-bottom:1px solid var(--border);">
+        <div class="quiz-question-card" style="margin-bottom:20px; padding-bottom:14px; border-bottom:1px solid var(--border);">
           <div class="row-flex" style="margin-bottom:6px;">
             <strong>Soru ${idx + 1}.</strong>
             <span class="badge">${escapeHtml(q.beceri)}</span>
           </div>
 
           ${App.renderMediaPlayerHtml(q.ust_metin_veya_ses, false)}
-          <p style="margin:8px 0 10px; font-weight:500;">${escapeHtml(q.soru_kok || '')}</p>
+          <p class="quiz-question-stem" style="margin:8px 0 10px; font-weight:500;">${escapeHtml(q.soru_kok || '')}</p>
 
           ${opts.length ? `
-            <div>
+            <div class="options-list">
               ${opts.map((o, oIdx) => `
                 <label class="option-item" style="cursor:pointer;">
                   <input type="radio" name="q_${escapeAttr(q.soru_id)}" value="${escapeAttr(o)}" id="opt_${idx}_${oIdx}" />
-                  <span>${escapeHtml(o)}</span>
+                  <span class="option-letter">${String.fromCharCode(65 + oIdx)}</span>
+                  <span class="option-text">${escapeHtml(o)}</span>
                 </label>
               `).join('')}
             </div>
@@ -384,7 +385,7 @@ const StudentModule = (() => {
         dogru_cevap: correctList.join(' | '),
         is_correct: isCorrect,
         has_audio: Boolean(audioObj?.dataUrl),
-        audio_data_url: audioObj?.dataUrl || ''
+        audio_label: audioObj?.label || ''
       });
     });
 
@@ -496,7 +497,7 @@ const StudentModule = (() => {
           ` : ''}
 
           <label>Yanıtınız</label>
-          <textarea id="stu-ans-${escapeAttr(a.odev_id)}" rows="3" placeholder="Yanıtınızı yazın...">${escapeHtml(prevText)}</textarea>
+          <textarea id="stu-ans-${escapeAttr(a.odev_id)}" rows="3" placeholder="Yanıtınızı buraya yazın...">${escapeHtml(prevText)}</textarea>
           <div style="margin-top:10px;">
             <button type="button" class="btn-primary btn-sm" onclick="StudentModule.submitAssignment('${escapeAttr(a.odev_id)}')">
               Teslim Et
@@ -519,8 +520,16 @@ const StudentModule = (() => {
     const text = document.getElementById(`stu-ans-${odevId}`)?.value.trim() || '';
     const audioObj = assignmentAudioAnswers[odevId];
 
-    if (!text && !audioObj?.dataUrl) {
+    let audioDataUrl = audioObj?.dataUrl || '';
+    const audioLabel = audioObj?.label || '';
+
+    if (!text && !audioDataUrl) {
       return App.showToast('Lütfen bir yanıt yazın veya ses kaydı/MP3 ekleyin.');
+    }
+
+    if (audioDataUrl.length > 45000) {
+      audioDataUrl = '';
+      App.showToast('Ses dosyası boyutu hücre sınırını aştığı için ses kaydı doğrudan kaydedilemedi.');
     }
 
     const res = await App.apiCall({
@@ -529,7 +538,8 @@ const StudentModule = (() => {
       ogrenci_kullanici_adi: effUser.kullanici_adi,
       ogrenci_cevabi_json: {
         response_text: text,
-        audio_data_url: audioObj?.dataUrl || ''
+        audio_data_url: audioDataUrl,
+        audio_label: audioLabel
       }
     });
 
@@ -578,3 +588,5 @@ const StudentModule = (() => {
     submitAssignment
   };
 })();
+
+
