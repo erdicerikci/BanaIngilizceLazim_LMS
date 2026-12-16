@@ -22,17 +22,19 @@ const App = (() => {
     settings: {}
   };
 
+  const driveAudioCache = {};
+
   const PANEL_TITLES = {
     'panel-adm-dashboard': 'Genel Kontrol Paneli',
-    'panel-adm-add-student': 'Öğrenci Ekle',
+    'panel-adm-add-student': 'Öğrenci Ekle &amp; Yönet',
     'panel-adm-students': 'Öğrenciler & Grafikler',
     'panel-adm-pool': 'Soru Havuzu & Sınav PDF',
     'panel-adm-notes': 'Canlı Ders & Notlar',
     'panel-adm-assignments': 'Ödevler & AI Onay',
     'panel-adm-settings': 'Sistem Ayarları',
     'panel-stu-workspace': 'Çalışma Masam',
-    'panel-stu-tests': 'Seviye Tespit & Test Çözme',
-    'panel-stu-vocab': 'Kelime Çalışması',
+    'panel-stu-tests': 'Seviye Tespit &amp; Practice Test',
+    'panel-stu-vocab': 'Kelime Flash Kartları',
     'panel-stu-assignments': 'Ödevlerim',
     'panel-stu-notes': 'Ders Notlarım'
   };
@@ -83,7 +85,6 @@ const App = (() => {
       subEl.textContent = 'Eğitmen kontrol paneline erişmek için yönetici hesabınızla giriş yapın.';
       loginBtn.textContent = 'Yönetici Paneline Gir';
     } else if (mode === 'code_register') {
-      titleEl.textContent = 'Kod ile Öğrenci Kaydı';
       subEl.textContent = 'Davet kodunuzu ve şifrenizi girin; kullanıcı adınız sistemde otomatik tanımlanır.';
     } else {
       titleEl.textContent = 'Öğrenci Girişi';
@@ -172,6 +173,11 @@ const App = (() => {
 
     document.getElementById('adminSidebarMenu').style.display = adminMode ? 'block' : 'none';
     document.getElementById('studentSidebarMenu').style.display = adminMode ? 'none' : 'block';
+
+    const askTopBtn = document.getElementById('stuAskTeacherTopBtn');
+    if (askTopBtn) {
+      askTopBtn.style.display = adminMode ? 'none' : 'inline-flex';
+    }
 
     const impBar = document.getElementById('impersonateBar');
     if (impBar) {
@@ -334,6 +340,49 @@ const App = (() => {
     return m ? m[1] : '';
   }
 
+  function extractYoutubeId(url) {
+    const clean = String(url || '').trim();
+    const m = clean.match(/youtu\.be\/([a-zA-Z0-9_-]{6,})/) ||
+      clean.match(/youtube\.com\/watch\?v=([a-zA-Z0-9_-]{6,})/) ||
+      clean.match(/youtube\.com\/embed\/([a-zA-Z0-9_-]{6,})/);
+    return m ? m[1] : '';
+  }
+
+  async function loadDriveAudioIntoPlayer(driveId, playerElId, statusElId) {
+    const player = document.getElementById(playerElId);
+    const statusEl = document.getElementById(statusElId);
+    if (!player) return;
+
+    if (driveAudioCache[driveId]) {
+      player.src = driveAudioCache[driveId];
+      if (statusEl) statusEl.textContent = 'Ses hazır.';
+      return;
+    }
+
+    if (statusEl) statusEl.textContent = 'Drive ses dosyası yükleniyor...';
+    const res = await apiCall({ action: 'getDriveAudioStream', file_id: driveId });
+    if (res.ok &amp;&amp; res.base64) {
+      const dataUrl = `data:${res.mimeType || 'audio/mpeg'};base64,${res.base64}`;
+      driveAudioCache[driveId] = dataUrl;
+      player.src = dataUrl;
+      if (statusEl) statusEl.textContent = 'Ses oynatıcıya yüklendi.';
+      return;
+    }
+
+    player.src = `https://docs.google.com/uc?export=download&amp;id=${driveId}`;
+    if (statusEl) statusEl.textContent = 'Alternatif akış bağlantısı yüklendi.';
+  }
+
+  function hydrateDriveAudioPlayers(rootEl = document) {
+    rootEl.querySelectorAll('audio[data-drive-id]').forEach(audioEl => {
+      if (audioEl.dataset.loaded === '1') return;
+      audioEl.dataset.loaded = '1';
+      const driveId = audioEl.dataset.driveId;
+      const statusId = audioEl.dataset.statusId || '';
+      loadDriveAudioIntoPlayer(driveId, audioEl.id, statusId);
+    });
+  }
+
   function renderMediaPlayerHtml(rawValue, compact = false) {
     const str = String(rawValue || '').trim();
     if (!str) return '';
@@ -346,30 +395,59 @@ const App = (() => {
       `;
     }
 
-    const match = str.match(/^\[([^\]]+)\]\s*(.*)$/);
+    const match = str.match(/^\[([^\]]+)\]\s*(.*)$/s);
     const kind = match ? match[1] : '';
     const content = match ? match[2].trim() : str;
 
     if (/^https?:\/\//i.test(content)) {
       const lowerKind = kind.toLowerCase();
       const driveId = extractDriveFileId(content);
+      const ytId = extractYoutubeId(content);
 
       if (lowerKind.includes('görsel') || /\.(png|jpe?g|webp|gif)(\?|$)/i.test(content)) {
-        const imgSrc = driveId ? `https://drive.google.com/uc?export=view&id=${driveId}` : content;
+        const imgSrc = driveId ? `https://drive.google.com/thumbnail?id=${driveId}&amp;sz=w1200` : content;
         return `
           <div style="margin:8px 0;">
-            <img src="${escapeAttr(imgSrc)}" alt="Görsel" style="max-width:100%; max-height:${compact ? '180px' : '320px'}; border-radius:10px; display:block;" />
+            <img src="${escapeAttr(imgSrc)}" alt="Soru Görseli" style="max-width:100%; max-height:${compact ? '180px' : '340px'}; border-radius:12px; border:1px solid var(--border); display:block;" />
+          </div>
+        `;
+      }
+
+      if (lowerKind.includes('video') || ytId || /\.(mp4|webm|ogg)(\?|$)/i.test(content)) {
+        if (ytId) {
+          return `
+            <div style="margin:8px 0; border-radius:12px; overflow:hidden; border:1px solid var(--border);">
+              <iframe src="https://www.youtube.com/embed/${escapeAttr(ytId)}" allowfullscreen style="width:100%; height:${compact ? '190px' : '300px'}; border:0; display:block;"></iframe>
+            </div>
+          `;
+        }
+        if (driveId) {
+          return `
+            <div style="margin:8px 0; border-radius:12px; overflow:hidden; border:1px solid var(--border);">
+              <iframe src="https://drive.google.com/file/d/${escapeAttr(driveId)}/preview" allow="autoplay" style="width:100%; height:${compact ? '190px' : '300px'}; border:0; display:block;"></iframe>
+            </div>
+          `;
+        }
+        return `
+          <div style="margin:8px 0;">
+            <video controls preload="metadata" src="${escapeAttr(content)}" style="width:100%; max-height:${compact ? '190px' : '320px'}; border-radius:12px; background:#000;"></video>
           </div>
         `;
       }
 
       if (driveId) {
-        const previewUrl = `https://drive.google.com/file/d/${driveId}/preview`;
+        const uidSuffix = Math.random().toString(36).slice(2, 8);
+        const audioId = `drv_audio_${driveId}_${uidSuffix}`;
+        const statusId = `drv_status_${driveId}_${uidSuffix}`;
+        const cachedSrc = driveAudioCache[driveId] || '';
+        setTimeout(() => hydrateDriveAudioPlayers(document), 0);
+
         return `
-          <div style="margin:8px 0; padding:10px; border-radius:10px; background:var(--surface-sunk); border:1px solid var(--border);">
-            <iframe src="${escapeAttr(previewUrl)}" allow="autoplay" style="width:100%; height:${compact ? '72px' : '84px'}; border:0; border-radius:8px; background:#fff;"></iframe>
-            <div style="margin-top:6px; font-size:0.78rem; color:var(--muted);">
-              Ses oynatıcı açılmazsa Drive'da paylaşım izninin <strong>"Bağlantıya sahip olan herkes görebilir"</strong> olduğunu kontrol edin veya <a href="${escapeAttr(content)}" target="_blank" rel="noopener">Yeni Sekmede Açın</a>.
+          <div style="margin:8px 0; padding:10px 12px; border-radius:12px; background:var(--surface-sunk); border:1px solid var(--border);">
+            <div style="font-size:0.8rem; font-weight:700; color:var(--primary); margin-bottom:6px;">🎧 Dinleme Kaydı (Entegre MP3 Player)</div>
+            <audio id="${audioId}" controls preload="metadata" data-drive-id="${escapeAttr(driveId)}" data-status-id="${statusId}" ${cachedSrc ? `src="${escapeAttr(cachedSrc)}"` : ''} style="width:100%;"></audio>
+            <div id="${statusId}" style="margin-top:4px; font-size:0.76rem; color:var(--muted);">
+              ${cachedSrc ? 'Ses hazır.' : 'Drive ses akışı hazırlanıyor...'}
             </div>
           </div>
         `;
@@ -377,11 +455,9 @@ const App = (() => {
 
       if (lowerKind.includes('ses') || lowerKind.includes('dinleme') || /\.(mp3|wav|ogg|m4a|aac|webm)(\?|$)/i.test(content)) {
         return `
-          <div style="margin:8px 0; padding:10px; border-radius:10px; background:var(--surface-sunk); border:1px solid var(--border);">
+          <div style="margin:8px 0; padding:10px 12px; border-radius:12px; background:var(--surface-sunk); border:1px solid var(--border);">
+            <div style="font-size:0.8rem; font-weight:700; color:var(--primary); margin-bottom:6px;">🎧 Dinleme Kaydı</div>
             <audio controls preload="metadata" src="${escapeAttr(content)}" style="width:100%;"></audio>
-            <div style="margin-top:6px; font-size:0.78rem; color:var(--muted);">
-              Ses açılmazsa: <a href="${escapeAttr(content)}" target="_blank" rel="noopener">Bağlantıyı Yeni Sekmede Aç</a>
-            </div>
           </div>
         `;
       }
@@ -447,6 +523,8 @@ const App = (() => {
     } else if (!adminMode && typeof StudentModule !== 'undefined') {
       StudentModule.renderAll();
     }
+
+    hydrateDriveAudioPlayers(document);
   }
 
   async function apiCall(payload) {
@@ -503,6 +581,7 @@ const App = (() => {
     markAllNotificationsRead,
     replyStudentQuestionPrompt,
     renderMediaPlayerHtml,
+    hydrateDriveAudioPlayers,
     refreshAll,
     apiCall,
     sha256,
