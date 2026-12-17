@@ -299,9 +299,10 @@
           <div class="grid-2">
             <div class="card wz-card" id="qWizard">
               <div class="row-flex" style="justify-content:space-between;">
-                <h3 style="margin:0;">Soru Ekle</h3>
+                <h3 style="margin:0;" id="wzTitle">Soru Ekle</h3>
                 <span class="badge" id="wzStepBadge">Adım 1 / 3</span>
               </div>
+              <div id="wzEditBanner" class="wz-edit-banner" style="display:none;"><span>✏️ Düzenleniyor: <code id="wzEditId"></code> <small>(soru numarası değişmez, verilmiş ödevler etkilenmez)</small></span><button type="button" class="btn-secondary btn-sm" onclick="AdminModule.cancelEditQuestion()">Vazgeç</button></div>
               <div class="wz-steps">
                 <button type="button" class="wz-tab active" data-step="1" onclick="AdminUI.wzGo(1)"><b>1</b> Tür &amp; Seviye</button>
                 <button type="button" class="wz-tab" data-step="2" onclick="AdminUI.wzGo(2)"><b>2</b> İçerik &amp; Medya</button>

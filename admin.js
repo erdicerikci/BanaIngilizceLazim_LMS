@@ -6,6 +6,7 @@ const AdminModule = (() => {
   let stageQuestions = [];
   let stageIndex = 0;
   let stageAnswerVisible = false;
+  let editingQuestionId = '';
 
   function renderAll() {
     populateStudentDropdowns();
@@ -533,10 +534,89 @@ const AdminModule = (() => {
     };
   }
 
+  function setEditBanner() {
+    const b = document.getElementById('wzEditBanner');
+    const title = document.getElementById('wzTitle');
+    const save = document.getElementById('wzSave');
+    if (b) {
+      b.style.display = editingQuestionId ? 'flex' : 'none';
+      const id = document.getElementById('wzEditId');
+      if (id) id.textContent = editingQuestionId;
+    }
+    if (title) title.textContent = editingQuestionId ? 'Soruyu Düzenle' : 'Soru Ekle';
+    if (save) save.textContent = editingQuestionId ? '✓ Değişiklikleri Kaydet' : '✓ Havuzda Kaydet';
+  }
+
+  function ensureSelectValue(id, value) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    if (value && !Array.from(el.options).some(o => o.value === value)) {
+      const o = document.createElement('option');
+      o.value = value; o.textContent = value;
+      el.appendChild(o);
+    }
+    if (value) el.value = value;
+  }
+
+  function editQuestion(soruId) {
+    const q = App.state.questions.find(x => String(x.soru_id) === String(soruId));
+    if (!q) return App.showToast('Soru bulunamadı.');
+    editingQuestionId = String(q.soru_id);
+    resetQuestionForm();
+
+    ensureSelectValue('qExam', q.sinav_turu);
+    ensureSelectValue('qSkill', q.beceri);
+    ensureSelectValue('qType', q.soru_tipi);
+    const lt = String(q.seviye_konu || '');
+    const sep = lt.indexOf(' - ');
+    const cefr = sep >= 0 ? lt.slice(0, sep).trim() : lt.trim();
+    const topic = sep >= 0 ? lt.slice(sep + 3).trim() : '';
+    ensureSelectValue('qCefr', cefr);
+    document.getElementById('qTopic').value = topic;
+    document.getElementById('qOutcome').value = q.kazanim || '';
+    document.getElementById('qPassage').value = q.ust_metin_veya_ses || '';
+    document.getElementById('qStem').value = q.soru_kok || '';
+    document.getElementById('qExplanation').value = q.aciklama || '';
+
+    let opts = [], ans = [];
+    try { opts = JSON.parse(q.secenekler_json || '[]'); } catch { opts = []; }
+    try { ans = JSON.parse(q.dogru_cevap_json || '[]'); } catch { ans = []; }
+    const box = document.getElementById('optionsContainer');
+    if (box) {
+      box.innerHTML = '';
+      (Array.isArray(opts) && opts.length ? opts : ['', '']).forEach(o => addOptionRow(String(o)));
+    }
+    document.getElementById('qTextAnswer').value = (Array.isArray(ans) ? ans : []).join(' | ');
+    previewQuestionMedia();
+
+    setEditBanner();
+    App.openPanel('panel-adm-pool');
+    AdminUI.wzGo(1);
+    document.getElementById('qWizard')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  function cancelEditQuestion() {
+    editingQuestionId = '';
+    resetQuestionForm();
+    setEditBanner();
+    AdminUI.wzGo(1);
+  }
+
   async function saveQuestionToPool() {
     const q = collectQuestionFromForm();
     if (!q.soru_kok && !q.ust_metin_veya_ses) {
       return App.showToast('Soru kökü veya üst içerik/bağlantı girilmelidir.');
+    }
+
+    if (editingQuestionId) {
+      const res = await App.apiCall({ action: 'updateQuestion', soru_id: editingQuestionId, updates: q });
+      if (!res.ok) return App.showToast(res.error || 'Soru güncellenemedi.');
+      App.showToast('Soru güncellendi.');
+      editingQuestionId = '';
+      resetQuestionForm();
+      setEditBanner();
+      await App.refreshAll();
+      return;
     }
 
     const res = await App.apiCall({ action: 'addQuestion', question: q });
@@ -918,6 +998,7 @@ const AdminModule = (() => {
         </td>
         <td>
           <div class="row-flex" style="flex-wrap:nowrap;">
+            <button type="button" class="btn-primary btn-sm" onclick="AdminModule.editQuestion('${escapeAttr(q.soru_id)}')">✏️ Düzenle</button>
             <button type="button" class="btn-accent btn-sm" onclick="AdminModule.openMediaEditor(['${escapeAttr(q.soru_id)}'])">🎧 Medya</button>
             <button type="button" class="btn-danger btn-sm" onclick="AdminModule.deleteSingleQuestion('${escapeAttr(q.soru_id)}')">Sil</button>
           </div>
@@ -2263,6 +2344,8 @@ const AdminModule = (() => {
     approveReview,
     saveSettings,
     testDrive,
+    editQuestion,
+    cancelEditQuestion,
     openStageMode,
     closeStageMode,
     nextStageQuestion,

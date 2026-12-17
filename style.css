@@ -1472,3 +1472,5 @@ td.act-inline { white-space:nowrap; }
 .stage-overlay.focus .stage-notes-pane { display:none; }
 .stage-overlay.focus .stage-split-layout { grid-template-columns:minmax(0,1fr); max-width:1500px; }
 @media (max-width: 900px) { .stage-search-wrap input { width:150px; } .stage-header { padding:10px 14px; } }
+
+.wz-edit-banner { align-items:center; justify-content:space-between; gap:10px; margin:10px 0; padding:10px 14px; border-radius:12px; background:#fef3c7; border:1px solid #f59e0b; color:#78350f; font-size:.9rem; }
