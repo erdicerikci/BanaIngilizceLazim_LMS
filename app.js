@@ -3,13 +3,20 @@
    ========================================================================== */
 
 const App = (() => {
-  const SESSION_KEY = 'bil_lms_session_v4';
+  const SESSION_KEY = 'bil_lms_session_v5';
+  const REMEMBER_KEY = 'bil_lms_remember_user';
+  const IDLE_LIMIT_MS = 45 * 60 * 1000;      // 45 dk işlem yapılmazsa oturum kapanır
+  const NO_TOKEN_ACTIONS = new Set(['login', 'registerWithCode', 'getPublicSettings']);
+  let lastActivity = Date.now();
+  let idleTimer = null;
 
   const DEFAULT_API_URL = 'https://script.google.com/macros/s/AKfycbyuuLaUscnHLXbR4Sja85JDpBq6dgAcOdV6CwX3ZKJaOQRKMsvFOn9fTaq04Obglh1dmg/exec';
 
   const state = {
     apiUrl: DEFAULT_API_URL,
     currentUser: null,
+    token: '',
+    tokenExp: 0,
     impersonatedStudent: null,
     authMode: 'student_login',
     users: [],
@@ -35,31 +42,106 @@ const App = (() => {
     'panel-adm-settings': 'Sistem Ayarları',
     'panel-stu-workspace': 'Çalışma Masam',
     'panel-stu-tests': 'Seviye Tespit & Practice Test',
+    'panel-stu-errors': 'Hata Defterim',
     'panel-stu-vocab': 'Kelime Flash Kartları',
     'panel-stu-assignments': 'Ödevlerim',
     'panel-stu-notes': 'Ders Notlarım'
   };
 
   function init() {
+    localStorage.removeItem('bil_lms_session_v4'); // eski, jetonsuz oturum
+    const remembered = localStorage.getItem(REMEMBER_KEY);
+    const userInp = document.getElementById('loginUsername');
+    if (remembered && userInp) {
+      userInp.value = remembered;
+      const chk = document.getElementById('loginRemember');
+      if (chk) chk.checked = true;
+    }
+
+    ['loginUsername', 'loginPassword'].forEach(id => {
+      document.getElementById(id)?.addEventListener('keydown', e => { if (e.key === 'Enter') submitLogin(); });
+    });
+    document.getElementById('regPassword')?.addEventListener('keydown', e => { if (e.key === 'Enter') submitCodeRegister(); });
+    document.getElementById('loginPassword')?.addEventListener('keyup', e => {
+      const warn = document.getElementById('capsWarn');
+      if (warn && e.getModifierState) warn.style.display = e.getModifierState('CapsLock') ? 'block' : 'none';
+    });
+
     const rawSession = localStorage.getItem(SESSION_KEY);
     if (rawSession) {
       try {
         const parsed = JSON.parse(rawSession);
-        if (parsed && parsed.kullanici_adi) {
-          state.currentUser = parsed;
+        if (parsed && parsed.user && parsed.token && parsed.exp > Date.now()) {
+          state.currentUser = parsed.user;
+          state.token = parsed.token;
+          state.tokenExp = parsed.exp;
           enterShell();
           return;
         }
       } catch {
-        localStorage.removeItem(SESSION_KEY);
+        // geçersiz oturum
       }
+      localStorage.removeItem(SESSION_KEY);
     }
 
     switchAuthMode('student_login');
   }
 
+  function saveSession(user, token, hours) {
+    state.currentUser = user;
+    state.token = token;
+    state.tokenExp = Date.now() + (Number(hours) || 12) * 3600 * 1000 - 60 * 1000;
+    state.impersonatedStudent = null;
+    localStorage.setItem(SESSION_KEY, JSON.stringify({ user, token, exp: state.tokenExp }));
+  }
+
+  function startIdleWatch() {
+    lastActivity = Date.now();
+    if (idleTimer) return;
+    ['click', 'keydown', 'touchstart', 'mousemove', 'scroll'].forEach(ev =>
+      window.addEventListener(ev, touchActivity, { passive: true }));
+    idleTimer = setInterval(() => {
+      if (!state.currentUser) return;
+      const testRunning = document.getElementById('stuActiveRunner')?.style.display === 'block';
+      if (state.tokenExp && Date.now() > state.tokenExp) return sessionExpired('Oturum süreniz doldu, lütfen yeniden giriş yapın.');
+      if (!testRunning && Date.now() - lastActivity > IDLE_LIMIT_MS) {
+        sessionExpired('Uzun süre işlem yapılmadığı için güvenliğiniz adına oturum kapatıldı.');
+      }
+    }, 30000);
+  }
+
+  function touchActivity() { lastActivity = Date.now(); }
+
+  function sessionExpired(msg) {
+    if (!state.currentUser) return;
+    logout();
+    showAuthMessage(msg || 'Oturumunuz sona erdi, lütfen yeniden giriş yapın.', 'warn');
+  }
+
+  function showAuthMessage(msg, kind) {
+    const box = document.getElementById('authMessage');
+    if (!box) return showToast(msg);
+    box.textContent = msg || '';
+    box.className = 'auth-message' + (msg ? ' show ' + (kind || 'error') : '');
+  }
+
+  function togglePasswordVisibility(inputId, btn) {
+    const inp = document.getElementById(inputId);
+    if (!inp) return;
+    const show = inp.type === 'password';
+    inp.type = show ? 'text' : 'password';
+    if (btn) btn.textContent = show ? '🙈' : '👁';
+  }
+
+  function passwordProblem(pw) {
+    if (!pw || pw.length < 8) return 'Şifre en az 8 karakter olmalı.';
+    if (!/[A-Za-z]/.test(pw) || !/[0-9]/.test(pw)) return 'Şifre en az bir harf ve bir rakam içermeli.';
+    return '';
+  }
+
   function switchAuthMode(mode) {
     state.authMode = mode;
+    showAuthMessage('');
 
     ['tabStudentLogin', 'tabAdminLogin', 'tabCodeRegister'].forEach(id => {
       const btn = document.getElementById(id);
@@ -97,33 +179,46 @@ const App = (() => {
   async function submitLogin() {
     const username = document.getElementById('loginUsername').value.trim();
     const pass = document.getElementById('loginPassword').value;
-    if (!username || !pass) return showToast('Kullanıcı adı ve şifre gerekli.');
+    showAuthMessage('');
+    if (!username || !pass) return showAuthMessage('Kullanıcı adı ve şifre gerekli.');
 
-    const expectedRole = state.authMode === 'admin_login' ? 'admin' : 'ogrenci';
-    const hash = await sha256(pass);
+    const btn = document.getElementById('authLoginSubmitBtn');
+    const oldLabel = btn ? btn.textContent : '';
+    if (btn) { btn.disabled = true; btn.textContent = 'Giriş yapılıyor…'; }
 
-    const res = await apiCall({
-      action: 'login',
-      kullanici_adi: username,
-      sifre_hash: hash,
-      beklenen_rol: expectedRole
-    });
+    try {
+      const expectedRole = state.authMode === 'admin_login' ? 'admin' : 'ogrenci';
+      const hash = await sha256(pass);
 
-    if (!res.ok) return showToast(res.error || 'Giriş yapılamadı.');
+      const res = await apiCall({
+        action: 'login',
+        kullanici_adi: username,
+        sifre_hash: hash,
+        beklenen_rol: expectedRole
+      });
 
-    state.currentUser = res.user;
-    state.impersonatedStudent = null;
-    localStorage.setItem(SESSION_KEY, JSON.stringify(res.user));
-    enterShell();
+      if (!res.ok) return showAuthMessage(res.error || 'Giriş yapılamadı.');
+
+      if (document.getElementById('loginRemember')?.checked) localStorage.setItem(REMEMBER_KEY, username);
+      else localStorage.removeItem(REMEMBER_KEY);
+
+      document.getElementById('loginPassword').value = '';
+      saveSession(res.user, res.token, res.oturum_saat);
+      state.mustChangePassword = Boolean(res.sifre_degistirmeli);
+      enterShell();
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = oldLabel; }
+    }
   }
 
   async function submitCodeRegister() {
     const kod = document.getElementById('regInviteCode').value.trim();
     const pass = document.getElementById('regPassword').value;
+    showAuthMessage('');
 
-    if (!kod || !pass || pass.length < 6) {
-      return showToast('Davet kodu ve en az 6 karakterli şifre gerekli.');
-    }
+    if (!kod) return showAuthMessage('Davet kodunu girin.');
+    const problem = passwordProblem(pass);
+    if (problem) return showAuthMessage(problem);
 
     const hash = await sha256(pass);
     const res = await apiCall({
@@ -132,22 +227,79 @@ const App = (() => {
       sifre_hash: hash
     });
 
-    if (!res.ok) return showToast(res.error || 'Kayıt tamamlanamadı.');
+    if (!res.ok) return showAuthMessage(res.error || 'Kayıt tamamlanamadı.');
 
-    state.currentUser = res.user;
-    state.impersonatedStudent = null;
-    localStorage.setItem(SESSION_KEY, JSON.stringify(res.user));
+    saveSession(res.user, res.token, res.oturum_saat);
+    state.mustChangePassword = false;
     showToast(`Hoş geldin! Kullanıcı adın: ${res.user.kullanici_adi}`);
     enterShell();
+  }
+
+  // ---- Şifre değiştirme penceresi ----
+  function openPasswordModal(forced) {
+    state.pwForced = Boolean(forced);
+    const modal = document.getElementById('pwModal');
+    if (!modal) return;
+    ['pwOld', 'pwNew', 'pwNew2'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
+    const msg = document.getElementById('pwModalMsg');
+    if (msg) { msg.textContent = ''; msg.className = 'auth-message'; }
+    const intro = document.getElementById('pwModalIntro');
+    if (intro) {
+      intro.textContent = forced
+        ? 'Güvenliğiniz için devam etmeden önce yeni bir şifre belirlemeniz gerekiyor.'
+        : 'Hesabınız için yeni bir şifre belirleyin.';
+    }
+    const cancel = document.getElementById('pwCancelBtn');
+    if (cancel) cancel.style.display = forced ? 'none' : 'inline-flex';
+    modal.style.display = 'flex';
+  }
+
+  function closePasswordModal() {
+    if (state.pwForced) return;
+    const modal = document.getElementById('pwModal');
+    if (modal) modal.style.display = 'none';
+  }
+
+  async function submitPasswordChange() {
+    const oldPw = document.getElementById('pwOld').value;
+    const newPw = document.getElementById('pwNew').value;
+    const newPw2 = document.getElementById('pwNew2').value;
+    const msg = document.getElementById('pwModalMsg');
+    const fail = text => { if (msg) { msg.textContent = text; msg.className = 'auth-message show error'; } };
+
+    if (!oldPw) return fail('Mevcut şifrenizi girin.');
+    const problem = passwordProblem(newPw);
+    if (problem) return fail(problem);
+    if (newPw !== newPw2) return fail('Yeni şifreler birbiriyle aynı değil.');
+    if (newPw === oldPw) return fail('Yeni şifre eskisiyle aynı olamaz.');
+
+    const res = await apiCall({
+      action: 'changePassword',
+      eski_sifre_hash: await sha256(oldPw),
+      yeni_sifre_hash: await sha256(newPw)
+    });
+    if (!res.ok) return fail(res.error || 'Şifre değiştirilemedi.');
+
+    state.pwForced = false;
+    state.mustChangePassword = false;
+    document.getElementById('pwModal').style.display = 'none';
+    showToast('Şifreniz güncellendi.');
   }
 
   function logout() {
     localStorage.removeItem(SESSION_KEY);
     state.currentUser = null;
+    state.token = '';
+    state.tokenExp = 0;
     state.impersonatedStudent = null;
+    state.mustChangePassword = false;
     document.body.classList.remove('theme-student');
     document.getElementById('appShell').classList.remove('active');
     document.getElementById('authWrap').style.display = 'grid';
+    const pm = document.getElementById('pwModal');
+    if (pm) pm.style.display = 'none';
+    if (typeof StudentModule !== 'undefined' && StudentModule.onLogout) StudentModule.onLogout();
+    switchAuthMode(state.authMode === 'admin_login' ? 'admin_login' : 'student_login');
   }
 
   function getEffectiveUser() {
@@ -163,6 +315,8 @@ const App = (() => {
     document.getElementById('appShell').classList.add('active');
 
     applyRoleThemeAndMenus();
+    startIdleWatch();
+    if (state.mustChangePassword) openPasswordModal(true);
     await refreshAll();
   }
 
@@ -197,6 +351,7 @@ const App = (() => {
     } else {
       openPanel('panel-stu-workspace');
     }
+    if (typeof AdminUI !== 'undefined') AdminUI.onShell();
   }
 
   async function impersonateStudent(username) {
@@ -232,6 +387,7 @@ const App = (() => {
       btn.classList.toggle('active', btn.dataset.panel === menuPanelId);
     });
     window.scrollTo({ top: 0 });
+    if (typeof AdminUI !== 'undefined') AdminUI.onPanel(panelId);
 
     const titleEl = document.getElementById('activeViewTitle');
     if (titleEl) {
@@ -579,6 +735,88 @@ const App = (() => {
     `;
   }
 
+
+  // ==================== DRIVE'A YÜKLENEN DOSYALAR (ses kaydı, foto, PDF) ====================
+  const uploadedUrlCache = {};
+
+  function blobToBase64(blob) {
+    return new Promise((resolve, reject) => {
+      const fr = new FileReader();
+      fr.onload = () => resolve(String(fr.result).split(',')[1] || '');
+      fr.onerror = () => reject(fr.error);
+      fr.readAsDataURL(blob);
+    });
+  }
+
+  function base64ToBlob(b64, mime) {
+    const bin = atob(b64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return new Blob([bytes], { type: mime || 'application/octet-stream' });
+  }
+
+  /** Dosyayı Drive'a yükler; Sheets'e yalnızca dönen file_id yazılmalıdır. */
+  async function uploadBlob(blob, label) {
+    try {
+      const b64 = await blobToBase64(blob);
+      return await apiCall({
+        action: 'uploadFile',
+        base64: b64,
+        mime: blob.type || 'application/octet-stream',
+        etiket: label || 'dosya',
+        ogrenci_kullanici_adi: getEffectiveUser()?.kullanici_adi
+      });
+    } catch (err) {
+      return { ok: false, error: 'Dosya hazırlanamadı: ' + err.message };
+    }
+  }
+
+  async function fetchUploadedUrl(fileId) {
+    if (uploadedUrlCache[fileId]) return { ok: true, ...uploadedUrlCache[fileId] };
+    const res = await apiCall({ action: 'getUploadedFile', file_id: fileId });
+    if (!res.ok) return res;
+    const blob = base64ToBlob(res.base64, res.mimeType);
+    const entry = { url: URL.createObjectURL(blob), mimeType: res.mimeType, ad: res.ad };
+    uploadedUrlCache[fileId] = entry;
+    return { ok: true, ...entry };
+  }
+
+  /** Tembel yüklenen dosya kutusu: "Dinle / Göster" düğmesine basılınca Drive'dan çekilir. */
+  function renderUploadedFileHtml(fileId, kind, label) {
+    if (!fileId) return '';
+    const id = escapeAttr(fileId);
+    const lbl = escapeHtml(label || (kind === 'audio' ? 'Ses kaydı' : 'Dosya'));
+    const icon = kind === 'audio' ? '▶ Kaydı dinle' : (kind === 'pdf' ? '📄 PDF aç' : '🖼 Görüntüle');
+    return `<div class="up-file" data-file-id="${id}" data-kind="${escapeAttr(kind || 'audio')}">
+      <button type="button" class="btn-secondary btn-sm up-file-btn" onclick="App.loadUploadedFile(this)">${icon}</button>
+      <small class="up-file-label">${lbl}</small>
+      <span class="print-only">[${lbl} — Drive'da kayıtlı]</span>
+    </div>`;
+  }
+
+  async function loadUploadedFile(btn) {
+    const host = btn.closest('.up-file');
+    if (!host) return;
+    const fileId = host.dataset.fileId;
+    const kind = host.dataset.kind;
+    const old = btn.textContent;
+    btn.disabled = true; btn.textContent = 'Yükleniyor…';
+    const res = await fetchUploadedUrl(fileId);
+    btn.disabled = false;
+    if (!res.ok) { btn.textContent = old; return showToast(res.error || 'Dosya alınamadı.'); }
+
+    if (kind === 'audio') {
+      host.insertAdjacentHTML('afterbegin', `<audio controls autoplay src="${escapeAttr(res.url)}" style="width:100%; margin-bottom:6px;"></audio>`);
+      btn.remove();
+    } else if (kind === 'image') {
+      host.insertAdjacentHTML('afterbegin', `<a href="${escapeAttr(res.url)}" target="_blank" rel="noopener"><img class="up-img" src="${escapeAttr(res.url)}" alt="Yüklenen görsel" /></a>`);
+      btn.remove();
+    } else {
+      window.open(res.url, '_blank', 'noopener');
+      btn.textContent = old;
+    }
+  }
+
   async function refreshAll() {
     if (!state.apiUrl || !state.currentUser) return;
 
@@ -631,12 +869,17 @@ const App = (() => {
 
   async function apiCall(payload) {
     try {
+      const body = NO_TOKEN_ACTIONS.has(payload.action) ? payload : { ...payload, token: state.token };
       const res = await fetch(state.apiUrl, {
         method: 'POST',
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify(payload)
+        body: JSON.stringify(body)
       });
-      return await res.json();
+      const data = await res.json();
+      if (data && data.oturum_gecersiz && state.currentUser) {
+        sessionExpired('Oturumunuz sona erdi, lütfen yeniden giriş yapın.');
+      }
+      return data;
     } catch (err) {
       return { ok: false, error: 'Bağlantı hatası: ' + err.message };
     }
@@ -672,6 +915,11 @@ const App = (() => {
     switchAuthMode,
     submitLogin,
     submitCodeRegister,
+    togglePasswordVisibility,
+    openPasswordModal,
+    closePasswordModal,
+    submitPasswordChange,
+    passwordProblem,
     logout,
     getEffectiveUser,
     isEffectiveAdmin,
@@ -690,6 +938,10 @@ const App = (() => {
     MEDIA_SEP,
     hydrateDriveAudioPlayers,
     showDriveEmbed,
+    uploadBlob,
+    fetchUploadedUrl,
+    renderUploadedFileHtml,
+    loadUploadedFile,
     refreshAll,
     apiCall,
     sha256,

@@ -1,846 +1,1063 @@
 /* ==========================================================================
-   Bana İngilizce Lazım LMS — Öğrenci Paneli Modülleri (student.js)
+   Bana İngilizce Lazım LMS — Öğrenci Paneli (student.js)
+   Çalışma Masam · Testler · Hata Defterim · Flash Kartlar (aralıklı tekrar) ·
+   Ödevler (yazı editörü, ses kaydı, dosya ekleme) · Ders Notları
    ========================================================================== */
 
 const StudentModule = (() => {
-  let activeTest = null;
-  let timerInterval = null;
-  let remainingSeconds = 0;
-
-  let vocabIndex = 0;
   let vocabFlipped = false;
+  let vocabMode = 'due';          // due | all
+  let vocabShuffle = true;
+  let vocabSession = null;        // { queue:[term...], pos, stats:{ok,again}, items:{term:item} }
   let activeAskRefId = '';
+  let errFilter = { topic: '', skill: '', onlyOpen: true };
+  let errPractice = {};           // key -> { picked, revealed }
+  const hw = {};                  // odev_id -> { audio, files, uploading }
+  let hwRecorder = null, hwRecStream = null, hwRecChunks = [], hwRecStart = 0, hwRecTimer = null, hwRecId = '';
+  const HW_MAX_REC = 300;
+  const blobStore = {};
 
-  const speakingAnswers = {};
-  const assignmentAudioAnswers = {};
+  // ---------- yardımcılar ----------
+  const esc = s => String(s === undefined || s === null ? '' : s).replace(/[&<>"']/g, c => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  }[c]));
+  const escAttr = s => esc(s).replace(/`/g, '&#96;');
+  const lc = v => String(v === undefined || v === null ? '' : v).trim().toLowerCase();
+  const parse = (raw, fb) => {
+    if (raw && typeof raw === 'object') return raw;
+    try { const v = JSON.parse(raw || ''); return v === null || v === undefined ? fb : v; } catch { return fb; }
+  };
+  const uname = () => lc(App.getEffectiveUser()?.kullanici_adi) || 'guest';
+  const mmss = sec => { const s = Math.max(0, Math.round(sec)); return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; };
+  const wordCount = t => String(t || '').trim().split(/\s+/).filter(Boolean).length;
+  const pad = n => String(n).padStart(2, '0');
+  const dayStr = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  const todayStr = () => dayStr(new Date());
+  const addDays = (str, n) => { const d = new Date(str + 'T12:00:00'); d.setDate(d.getDate() + n); return dayStr(d); };
+  const lsGet = (k, fb) => parse(localStorage.getItem(k), fb);
+  const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* dolu */ } };
+  const toDate = v => {
+    if (!v) return null;
+    const str = String(v).trim();
+    const d = new Date(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(str) ? str.replace(' ', 'T') : str);
+    return isNaN(d.getTime()) ? null : d;
+  };
 
-  let mediaRecorder = null;
-  let recordedChunks = [];
-
+  let sessionInit = false;
   function renderAll() {
+    if (!sessionInit) { sessionInit = true; autoSubmitExpiredRuns(); }
     renderWorkspace();
     renderTestsList();
+    renderErrors();
     renderVocabFlashcards();
     renderAssignments();
     renderNotes();
   }
 
-  function getLearnedVocabSet() {
-    const eff = App.getEffectiveUser();
-    const key = `bil_learned_vocab_${eff?.kullanici_adi || 'guest'}`;
-    try {
-      return new Set(JSON.parse(localStorage.getItem(key) || '[]'));
-    } catch {
-      return new Set();
-    }
+  function onLogout() {
+    sessionInit = false;
+    vocabSession = null;
+    if (typeof TestRunner !== 'undefined') TestRunner.onLogout();
   }
 
-  function saveLearnedVocabSet(setObj) {
-    const eff = App.getEffectiveUser();
-    const key = `bil_learned_vocab_${eff?.kullanici_adi || 'guest'}`;
-    localStorage.setItem(key, JSON.stringify([...setObj]));
-  }
-
+  // ---------- veri seçicileri ----------
   function isPlacementAssignment(a) {
-    try {
-      const meta = JSON.parse(a?.soru_veya_icerik_json || '{}');
-      if (meta.test_category === 'practice') return false;
-      if (meta.test_category === 'placement') return true;
-    } catch {
-      // devam
-    }
-    const mod = String(a?.modul || '').toLowerCase();
-    const title = String(a?.baslik || '').toLowerCase();
+    const meta = parse(a?.soru_veya_icerik_json, {});
+    if (meta.test_category === 'practice') return false;
+    if (meta.test_category === 'placement') return true;
+    const mod = lc(a?.modul), title = lc(a?.baslik);
     return mod.includes('seviye tespit') || title.includes('seviye tespit') || title.includes('placement');
   }
 
-  function renderWorkspace() {
-    const effUser = App.getEffectiveUser();
-    const myAssignments = getMyAssignments();
-    const myNotes = getMyNotes();
-
-    const completedCount = myAssignments.filter(a => a.durum === 'tamamlandi').length;
-    const pendingCount = myAssignments.length - completedCount;
-
-    const kpis = document.getElementById('stuWorkspaceKpis');
-    if (kpis) {
-      kpis.innerHTML = `
-        <div class="card kpi-colorful">
-          <div class="stat-val" style="font-size:1.35rem;">@${escapeHtml(effUser?.kullanici_adi || '')}</div>
-          <div class="stat-lbl">Kullanıcı Adım</div>
-        </div>
-        <div class="card kpi-colorful">
-          <div class="stat-val" style="font-size:1.45rem;">${escapeHtml(effUser?.hedef_sinav || '-')}</div>
-          <div class="stat-lbl">Hedef Sınavım</div>
-        </div>
-        <div class="card kpi-colorful">
-          <div class="stat-val">${pendingCount}</div>
-          <div class="stat-lbl">Bekleyen Görev</div>
-        </div>
-        <div class="card kpi-colorful">
-          <div class="stat-val">${completedCount}</div>
-          <div class="stat-lbl">Tamamlanan Görev</div>
-        </div>
-      `;
-    }
-
-    const tasksBox = document.getElementById('stuNextTasks');
-    if (tasksBox) {
-      tasksBox.innerHTML = myAssignments.length
-        ? myAssignments.slice(-4).reverse().map(a => `
-            <div style="padding:9px 0; border-bottom:1px solid var(--border);">
-              <strong>${escapeHtml(a.baslik)}</strong>
-              <span class="badge">${escapeHtml(a.modul)}</span>
-              <span class="badge">${escapeHtml(a.durum === 'tamamlandi' ? 'Tamamlandı' : 'Bekliyor')}</span>
-            </div>
-          `).join('')
-        : `<p style="color:var(--muted); margin:0;">Henüz atanmış göreviniz bulunmuyor.</p>`;
-    }
-
-    const notesBox = document.getElementById('stuLatestNotes');
-    if (notesBox) {
-      notesBox.innerHTML = myNotes.length
-        ? myNotes.slice(-3).reverse().map(n => `
-            <div style="padding:9px 0; border-bottom:1px solid var(--border);">
-              <strong>${escapeHtml(n.konu_basligi)}</strong>
-              <small style="color:var(--muted); display:block;">${escapeHtml(n.ders_tarihi || '')}</small>
-            </div>
-          `).join('')
-        : `<p style="color:var(--muted); margin:0;">Henüz paylaşılan ders notu yok.</p>`;
-    }
+  function isTestAssignment(a) {
+    const meta = parse(a?.soru_veya_icerik_json, {});
+    return Array.isArray(meta.question_ids) && meta.question_ids.length > 0;
   }
 
   function getMyAssignments() {
     const eff = App.getEffectiveUser();
     if (!eff) return [];
-    const uname = String(eff.kullanici_adi || '').toLowerCase();
-    const grp = String(eff.grup_sinif || '').toLowerCase();
-
+    const u = lc(eff.kullanici_adi), g = lc(eff.grup_sinif);
     return App.state.assignments.filter(a => {
-      const target = String(a.hedef_kullanici_veya_grup || '').toLowerCase();
-      return target === 'tumu' || target === uname || (grp && target === grp);
+      const target = lc(a.hedef_kullanici_veya_grup);
+      return target === 'tumu' || target === u || (g && target === g);
     });
   }
 
   function getMyNotes() {
     const eff = App.getEffectiveUser();
     if (!eff) return [];
-    const uname = String(eff.kullanici_adi || '').toLowerCase();
-    const grp = String(eff.grup_sinif || '').toLowerCase();
-
+    const u = lc(eff.kullanici_adi), g = lc(eff.grup_sinif);
     return App.state.notes.filter(n => {
-      const targetStu = String(n.ogrenci_kullanici_adi || '').toLowerCase();
-      const targetGrp = String(n.grup_sinif || '').toLowerCase();
-      return targetGrp === 'tumu' || targetStu === uname || (grp && targetGrp === grp);
+      const stu = lc(n.ogrenci_kullanici_adi), grp = lc(n.grup_sinif);
+      return grp === 'tumu' || stu === u || (g && grp === g);
     });
   }
 
+  function isDone(a) { return lc(a.durum) === 'tamamlandi'; }
+
+  /** Öğrencinin tamamladığı testlerin cevapları (soru bazında zenginleştirilmiş). */
+  function completedAttempts(includePlacement) {
+    const u = uname();
+    return getMyAssignments()
+      .filter(a => lc(a.hedef_kullanici_veya_grup) === u && isDone(a) && isTestAssignment(a))
+      .filter(a => includePlacement || !isPlacementAssignment(a))
+      .map(a => {
+        const p = parse(a.ogrenci_cevabi_json, {});
+        const answers = (Array.isArray(p.answers) ? p.answers : []).map(it => {
+          const q = App.state.questions.find(x => x.soru_id === it.soru_id) || {};
+          return Object.assign({}, it, {
+            konu: it.konu || String(q.seviye_konu || '').split(' - ').slice(1).join(' - ').trim() || q.kazanim || '',
+            aciklama: q.aciklama || '',
+            options: parse(q.secenekler_json, [])
+          });
+        });
+        const graded = answers.filter(x => x.is_correct === true || x.is_correct === false);
+        const ok = answers.filter(x => x.is_correct === true).length;
+        return {
+          a, answers, graded: graded.length, ok,
+          pct: graded.length ? Math.round(ok / graded.length * 100) : null,
+          date: toDate(p.submitted_at) || toDate(a.guncelleme_tarihi) || new Date(0)
+        };
+      })
+      .sort((x, y) => x.date - y.date);
+  }
+
+  // ---------- çalışma günleri / seri ----------
+  function markActive() {
+    const k = `bil_days_${uname()}`;
+    const days = new Set(lsGet(k, []));
+    days.add(todayStr());
+    lsSet(k, [...days].sort().slice(-400));
+  }
+
+  function activeDays() {
+    const set = new Set(lsGet(`bil_days_${uname()}`, []));
+    const u = uname();
+    App.state.assignments.forEach(a => {
+      if (lc(a.hedef_kullanici_veya_grup) === u && isDone(a)) {
+        const d = toDate(a.guncelleme_tarihi);
+        if (d) set.add(dayStr(d));
+      }
+    });
+    return set;
+  }
+
+  function computeStreak() {
+    const days = activeDays();
+    let cursor = todayStr();
+    const activeToday = days.has(cursor);
+    if (!activeToday) cursor = addDays(cursor, -1);
+    let n = 0;
+    while (days.has(cursor)) { n++; cursor = addDays(cursor, -1); }
+    return { n, activeToday };
+  }
+
+  // ---------- ÇALIŞMA MASAM ----------
+  function srsStats() {
+    const items = extractVocabItems();
+    const srs = lsGet(`bil_srs_${uname()}`, {});
+    migrateLearned(items, srs);
+    const today = todayStr();
+    let fresh = 0, due = 0, learned = 0;
+    items.forEach(it => {
+      const r = srs[lc(it.term)];
+      if (!r) fresh++;
+      else if (r.d <= today) due++;
+      if (r && r.b >= 4) learned++;
+    });
+    return { total: items.length, fresh, due, learned };
+  }
+
+  function errorItems() {
+    const prog = lsGet(`bil_err_${uname()}`, {});
+    const items = [];
+    completedAttempts(false).forEach(att => {
+      att.answers.forEach(it => {
+        if (it.is_correct !== false) return;
+        const key = `${att.a.odev_id}:${it.soru_id}`;
+        items.push({
+          key, topic: it.konu || 'Genel', skill: it.beceri || 'Genel', stem: it.soru_kok || '',
+          mine: it.cevap || '', correct: it.dogru_cevap || '', explanation: it.aciklama || '',
+          options: it.options || [], testTitle: att.a.baslik, date: att.date,
+          mastered: Boolean(prog[key]?.mastered), okCount: prog[key]?.ok || 0
+        });
+      });
+    });
+    return items;
+  }
+
+  function weakTopics() {
+    const map = new Map();
+    completedAttempts(false).forEach(att => att.answers.forEach(it => {
+      if (it.is_correct !== true && it.is_correct !== false) return;
+      const k = it.konu || '';
+      if (!k) return;
+      if (!map.has(k)) map.set(k, { topic: k, ok: 0, total: 0 });
+      const g = map.get(k);
+      g.total++;
+      if (it.is_correct) g.ok++;
+    }));
+    return [...map.values()].map(g => Object.assign(g, { pct: Math.round(g.ok / g.total * 100) }))
+      .filter(g => g.pct < 80).sort((a, b) => a.pct - b.pct).slice(0, 4);
+  }
+
+  function renderWorkspace() {
+    const eff = App.getEffectiveUser();
+    const mine = getMyAssignments();
+    const tests = mine.filter(isTestAssignment);
+    const hws = mine.filter(a => !isTestAssignment(a));
+    const doneAll = mine.filter(isDone).length;
+    const streak = computeStreak();
+    const sv = srsStats();
+    const attempts = completedAttempts(false);
+    const avg = attempts.filter(x => x.pct !== null);
+    const avgPct = avg.length ? Math.round(avg.reduce((t, x) => t + x.pct, 0) / avg.length) : null;
+    const progPct = mine.length ? Math.round(doneAll / mine.length * 100) : 0;
+
+    const hero = document.getElementById('stuWorkspaceKpis');
+    if (hero) {
+      const hour = new Date().getHours();
+      const greet = hour < 6 ? 'İyi geceler' : hour < 12 ? 'Günaydın' : hour < 18 ? 'İyi günler' : 'İyi akşamlar';
+      const first = String(eff?.ad_soyad || '').split(' ')[0] || '';
+      hero.className = '';
+      hero.innerHTML = `
+        <div class="ws-hero">
+          <div>
+            <div class="ws-hello">${esc(greet)}${first ? ', ' + esc(first) : ''} 👋</div>
+            <div class="ws-sub">${esc(eff?.hedef_sinav || '')} · @${esc(eff?.kullanici_adi || '')}</div>
+          </div>
+          <div class="ws-stats">
+            <div class="ws-stat"><div class="ws-num">🔥 ${streak.n}</div><div class="ws-lbl">${streak.n ? 'günlük seri' : 'seri başlat'}</div></div>
+            <div class="ws-stat"><div class="ws-num">${progPct}%</div><div class="ws-lbl">görev ilerlemesi (${doneAll}/${mine.length})</div></div>
+            <div class="ws-stat"><div class="ws-num">${avgPct === null ? '—' : '%' + avgPct}</div><div class="ws-lbl">test ortalaması</div></div>
+            <div class="ws-stat"><div class="ws-num">${sv.learned}/${sv.total}</div><div class="ws-lbl">öğrenilen kelime</div></div>
+          </div>
+          <div class="ws-progress"><div style="width:${progPct}%"></div></div>
+          ${streak.activeToday ? '' : `<div class="ws-nudge">${streak.n ? `Serini korumak için bugün bir şey çalış — ${streak.n} gündür devam ediyorsun!` : 'Bugün ilk adımı at: bir flash kart turu bile seri başlatır.'}</div>`}
+        </div>`;
+    }
+
+    // Bugün ne yapmalıyım
+    const todo = [];
+    tests.filter(a => !isDone(a)).forEach(a => {
+      const info = TestRunner.savedInfo(a.odev_id);
+      const meta = parse(a.soru_veya_icerik_json, {});
+      if (info) {
+        todo.push({ icon: '⏳', title: `Yarım kalan test: ${a.baslik}`, sub: info.expired ? 'Süre doldu — cevaplarınız teslim edilecek' : `Kalan süre ${mmss(info.remaining)} · ${info.answered} soru cevaplı`, btn: info.expired ? 'Teslim Et' : 'Devam Et', act: `StudentModule.startAssignedTest('${escAttr(a.odev_id)}')`, hot: true });
+      } else {
+        todo.push({ icon: '📝', title: a.baslik, sub: `${(meta.question_ids || []).length} soru · ${Number(meta.duration_min) || 30} dk`, btn: 'Başla', act: `StudentModule.startAssignedTest('${escAttr(a.odev_id)}')` });
+      }
+    });
+    hws.filter(a => !isDone(a)).slice(0, 3).forEach(a => {
+      todo.push({ icon: '✍️', title: a.baslik, sub: `${a.modul || 'Ödev'} · teslim bekliyor`, btn: 'Aç', act: `App.openPanel('panel-stu-assignments')` });
+    });
+    if (sv.due + Math.min(sv.fresh, 10) > 0) {
+      todo.push({ icon: '🃏', title: `Flash kart tekrarı: ${sv.due} tekrar${sv.fresh ? ` + ${Math.min(sv.fresh, 10)} yeni` : ''} kelime`, sub: 'Aralıklı tekrar ile kalıcı öğren', btn: 'Çalış', act: `StudentModule.openVocab()` });
+    }
+    const errOpen = errorItems().filter(x => !x.mastered).length;
+    if (errOpen) {
+      todo.push({ icon: '📓', title: `Hata defterinde ${errOpen} soru seni bekliyor`, sub: 'Yanlışlarını tekrar çözerek kalıcı hale getir', btn: 'Tekrar Et', act: `StudentModule.openErrors('')` });
+    }
+    const unreadFb = App.state.notifications.filter(n => n.tip === 'geri_bildirim' && lc(n.okundu_mu) !== 'evet').length;
+    if (unreadFb) {
+      todo.push({ icon: '💬', title: `${unreadFb} yeni öğretmen yorumu`, sub: 'Hocanın notlarını oku', btn: 'Gör', act: `App.openPanel('panel-stu-assignments')`, hot: true });
+    }
+
+    const tasksBox = document.getElementById('stuNextTasks');
+    if (tasksBox) {
+      tasksBox.innerHTML = todo.length ? todo.map(t => `
+        <div class="ws-todo ${t.hot ? 'hot' : ''}">
+          <div class="ws-todo-icon">${t.icon}</div>
+          <div class="ws-todo-main"><strong>${esc(t.title)}</strong><small>${esc(t.sub)}</small></div>
+          <button type="button" class="btn-primary btn-sm" onclick="${t.act}">${esc(t.btn)}</button>
+        </div>`).join('')
+        : `<div class="ws-empty">🎉 Bugünlük yapılacak işin kalmadı. Yine de bir flash kart turu hiç fena olmaz!</div>`;
+    }
+
+    // Hocadan mesajlar
+    const msgBox = document.getElementById('stuTeacherMsgs');
+    if (msgBox) {
+      const msgs = App.state.notifications.filter(n => ['hocaya_soru', 'geri_bildirim', 'yeni_odev', 'ders_notu'].includes(n.tip))
+        .slice().reverse().slice(0, 5);
+      const fbs = mine.filter(a => lc(a.onay_durumu) === 'onaylandi' && a.ogretmen_geri_bildirim).slice(-2).reverse();
+      const iconOf = { hocaya_soru: '💬', geri_bildirim: '📝', yeni_odev: '📌', ders_notu: '📚' };
+      msgBox.innerHTML = (fbs.length || msgs.length) ? `
+        ${fbs.map(a => `<div class="ws-msg fb"><div class="ws-msg-h">📝 ${esc(a.baslik)} — hocanın yorumu</div><div>${esc(String(a.ogretmen_geri_bildirim).slice(0, 220))}${String(a.ogretmen_geri_bildirim).length > 220 ? '…' : ''}</div></div>`).join('')}
+        ${msgs.map(n => `<div class="ws-msg ${lc(n.okundu_mu) !== 'evet' ? 'unread' : ''}"><div class="ws-msg-h">${iconOf[n.tip] || '🔔'} ${esc(n.baslik)} <small>${esc(n.tarih || '')}</small></div><div>${esc(String(n.mesaj || '').slice(0, 160))}</div></div>`).join('')}`
+        : `<p class="ws-muted">Henüz hocandan bir mesaj yok. Takıldığın yerde "💬 Hocaya Sor" ile yazabilirsin.</p>`;
+    }
+
+    // Zayıf konular
+    const weakBox = document.getElementById('stuWeakTopics');
+    if (weakBox) {
+      const weak = weakTopics();
+      weakBox.innerHTML = weak.length ? weak.map(w => `
+        <div class="ws-weak">
+          <div class="ws-weak-top"><strong>${esc(w.topic)}</strong><span>${w.ok}/${w.total} doğru · %${w.pct}</span></div>
+          <div class="ws-bar"><div style="width:${Math.max(4, w.pct)}%"></div></div>
+          <div class="ws-weak-tip">${w.pct < 50 ? 'Önce ders notlarında bu konuyu tekrar et, sonra hatalarını çöz.' : 'Hata defterindeki sorulara bir daha göz at.'}
+            <button type="button" class="btn-secondary btn-sm" onclick="StudentModule.openErrors('${escAttr(w.topic)}')">Bu konuyu tekrar et →</button></div>
+        </div>`).join('')
+        : `<p class="ws-muted">${attempts.length ? 'Harika! Şu an belirgin bir zayıf konun görünmüyor.' : 'İlk testini bitirdiğinde zayıf konuların burada görünecek.'}</p>`;
+    }
+
+    const notesBox = document.getElementById('stuLatestNotes');
+    if (notesBox) {
+      const myNotes = getMyNotes();
+      notesBox.innerHTML = myNotes.length
+        ? myNotes.slice(-3).reverse().map(n => `
+            <div style="padding:9px 0; border-bottom:1px solid var(--border);">
+              <strong>${esc(n.konu_basligi)}</strong>
+              <small style="color:var(--muted); display:block;">${esc(n.ders_tarihi || '')}</small>
+            </div>`).join('')
+        : `<p class="ws-muted">Henüz paylaşılan ders notu yok.</p>`;
+    }
+  }
+
+  // ---------- TESTLER ----------
   function renderTestsList() {
     const box = document.getElementById('stuTestList');
     if (!box) return;
-
-    const assignedTests = getMyAssignments().filter(a => {
-      try {
-        const parsed = JSON.parse(a.soru_veya_icerik_json || '{}');
-        return Array.isArray(parsed.question_ids) && parsed.question_ids.length > 0;
-      } catch {
-        return false;
-      }
-    });
-
-    if (!assignedTests.length) {
-      box.innerHTML = `
-        <div class="card">
-          <h3>Seviye Tespit & Practice Testler</h3>
-          <p style="color:var(--muted); margin:0;">Size atanmış aktif bir çevrimiçi test veya seviye tespit sınavı bulunmuyor.</p>
-        </div>
-      `;
+    const assigned = getMyAssignments().filter(isTestAssignment);
+    if (!assigned.length) {
+      box.innerHTML = `<div class="card"><h3>Seviye Tespit & Practice Testler</h3>
+        <p style="color:var(--muted); margin:0;">Size atanmış aktif bir çevrimiçi test veya seviye tespit sınavı bulunmuyor.</p></div>`;
       return;
     }
 
-    box.innerHTML = assignedTests.map(t => {
-      let meta = {};
-      try { meta = JSON.parse(t.soru_veya_icerik_json || '{}'); } catch { meta = {}; }
+    box.innerHTML = assigned.map(t => {
+      const meta = parse(t.soru_veya_icerik_json, {});
       const duration = Number(meta.duration_min) || 30;
       const qCount = (meta.question_ids || []).length;
-      const isDone = String(t.durum || '').toLowerCase() === 'tamamlandi';
+      const done = isDone(t);
       const placement = isPlacementAssignment(t);
+      const info = !done ? TestRunner.savedInfo(t.odev_id) : null;
+      const p = done ? parse(t.ogrenci_cevabi_json, {}) : {};
+      const score = done && !placement ? t.puan : '';
+
+      let action;
+      if (done) {
+        action = placement
+          ? `<button type="button" class="btn-secondary btn-sm" disabled>🔒 Sınav Tamamlandı</button>`
+          : `<button type="button" class="btn-accent btn-sm" onclick="StudentModule.showSavedPracticeReport('${escAttr(t.odev_id)}')">📊 Detaylı Rapor</button>`;
+      } else if (info) {
+        action = `<button type="button" class="btn-primary btn-sm" onclick="StudentModule.startAssignedTest('${escAttr(t.odev_id)}')">${info.expired ? 'Süresi Doldu — Teslim Et' : `▶ Devam Et (${mmss(info.remaining)})`}</button>`;
+      } else {
+        action = `<button type="button" class="btn-primary btn-sm" onclick="StudentModule.startAssignedTest('${escAttr(t.odev_id)}')">${placement ? 'Seviye Tespite Başla' : 'Practice Teste Başla'}</button>`;
+      }
 
       return `
         <div class="card">
           <div class="row-flex" style="justify-content:space-between;">
-            <div>
-              <strong>${escapeHtml(t.baslik)}</strong>
+            <div class="row-flex">
+              <strong>${esc(t.baslik)}</strong>
               <span class="badge">${placement ? 'Seviye Tespit' : 'Practice Test'}</span>
-              <span class="badge">${escapeHtml(t.sinav_turu)}</span>
+              <span class="badge">${esc(t.sinav_turu)}</span>
               <span class="badge">${qCount} Soru</span>
               <span class="badge">${duration} Dakika</span>
-              <span class="badge">${isDone ? 'Bitirildi' : 'Bekliyor'}</span>
+              <span class="badge">${done ? 'Bitirildi' : (info ? 'Devam Ediyor' : 'Bekliyor')}</span>
+              ${score ? `<span class="badge">Skor: ${esc(score)}</span>` : ''}
             </div>
             <div class="row-flex">
-              <button type="button" class="btn-secondary btn-sm" onclick="StudentModule.openAskTeacherModal('${escapeAttr(t.baslik)}', '${escapeAttr(t.odev_id)}')">
-                💬 Hocaya Soru Sor
-              </button>
-              ${isDone
-                ? `<button type="button" class="btn-secondary btn-sm" disabled>🔒 ${placement ? 'Sınav Tamamlandı' : 'Test Bitirildi'}</button>`
-                : `<button type="button" class="btn-primary btn-sm" onclick="StudentModule.startAssignedTest('${escapeAttr(t.odev_id)}')">${placement ? 'Seviye Tespite Başla' : 'Practice Teste Başla'}</button>`
-              }
+              <button type="button" class="btn-secondary btn-sm" onclick="StudentModule.openAskTeacherModal('${escAttr(t.baslik)}', '${escAttr(t.odev_id)}')">💬 Hocaya Sor</button>
+              ${action}
             </div>
           </div>
-          ${meta.prompt ? `<p style="margin:8px 0 0; color:var(--muted);">${escapeHtml(meta.prompt)}</p>` : ''}
-          ${isDone && placement ? `
-            <div style="margin-top:10px; padding:10px 12px; border-radius:10px; background:var(--surface-sunk); border:1px solid var(--border); font-size:0.88rem; color:var(--muted);">
-              ✅ Seviye tespit sınavınız tamamlandı ve değerlendirilmek üzere eğitmeninize iletildi.
-            </div>
-          ` : ''}
-          ${isDone && !placement ? `
-            <div style="margin-top:10px;">
-              <button type="button" class="btn-accent btn-sm" onclick="StudentModule.showSavedPracticeReport('${escapeAttr(t.odev_id)}')">
-                📊 Detaylı Sonuç Raporunu Gör
-              </button>
-            </div>
-          ` : ''}
-        </div>
-      `;
+          ${meta.prompt ? `<p style="margin:8px 0 0; color:var(--muted);">${esc(meta.prompt)}</p>` : ''}
+          ${info ? `<div class="ws-resume">Bu testi yarıda bıraktınız. Cevaplarınız saklandı; süre bitiş saatine göre işliyor.</div>` : ''}
+          ${done && placement ? `<div class="ws-resume">✅ Seviye tespit sınavınız tamamlandı ve değerlendirilmek üzere eğitmeninize iletildi.${p.time_up ? ' (Süre dolduğu için otomatik teslim edildi.)' : ''}</div>` : ''}
+        </div>`;
     }).join('');
-  }
-
-  function showSavedPracticeReport(odevId) {
-    const t = App.state.assignments.find(a => a.odev_id === odevId);
-    if (!t || isPlacementAssignment(t)) return;
-
-    let parsed = {};
-      try { parsed = JSON.parse(t.ogrenci_cevabi_json || '{}'); } catch { parsed = {}; }
-    const answers = Array.isArray(parsed.answers) ? parsed.answers : [];
-    renderPracticeReportBox(t.baslik, answers);
-  }
-
-  function renderPracticeReportBox(title, answers) {
-    const resultBox = document.getElementById('runnerResultBox');
-    if (!resultBox || !answers.length) return;
-
-    const gradable = answers.filter(x => x.is_correct === true || x.is_correct === false);
-    const correct = answers.filter(x => x.is_correct === true).length;
-    const pct = gradable.length ? Math.round((correct / gradable.length) * 100) : 0;
-
-    resultBox.innerHTML = `
-      <div class="card" style="border-top:4px solid var(--primary);">
-        <div class="row-flex" style="justify-content:space-between; margin-bottom:10px;">
-          <h3 style="margin:0;">📊 Practice Test Sonuç Raporu: ${escapeHtml(title)}</h3>
-          ${gradable.length ? `<span class="badge" style="font-size:0.9rem;">Skor: %${pct} (${correct}/${gradable.length} Doğru)</span>` : ''}
-        </div>
-        ${answers.map((item, idx) => {
-          const qObj = App.state.questions.find(q => q.soru_id === item.soru_id);
-          const statusLabel = item.is_correct === true
-            ? '✅ Doğru'
-            : (item.is_correct === false ? '❌ Yanlış' : '📝 Kaydedildi');
-          return `
-            <div style="padding:12px; border-radius:12px; border:1px solid var(--border); margin-bottom:10px; background:var(--surface-sunk);">
-              <div class="row-flex" style="justify-content:space-between;">
-                <strong>Soru ${item.soru_no || (idx + 1)} · ${escapeHtml(item.beceri || '')}</strong>
-                <span class="badge">${statusLabel}</span>
-              </div>
-              ${item.soru_kok ? `<p style="margin:6px 0;">${escapeHtml(item.soru_kok)}</p>` : ''}
-              <div style="font-size:0.88rem;"><strong>Sizin Yanıtınız:</strong> ${escapeHtml(item.cevap || '-')}</div>
-              ${item.dogru_cevap ? `<div style="font-size:0.88rem; color:#0f766e;"><strong>Doğru Yanıt:</strong> ${escapeHtml(item.dogru_cevap)}</div>` : ''}
-              ${qObj?.aciklama ? `<div style="margin-top:6px; padding:8px 10px; border-radius:8px; background:#fff; border:1px solid var(--border); font-size:0.84rem;"><strong>Çözüm Açıklaması:</strong> ${escapeHtml(qObj.aciklama)}</div>` : ''}
-            </div>
-          `;
-        }).join('')}
-      </div>
-    `;
-    resultBox.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
   function startAssignedTest(odevId) {
     const assignment = App.state.assignments.find(a => a.odev_id === odevId);
     if (!assignment) return;
-    if (String(assignment.durum || '').toLowerCase() === 'tamamlandi') {
-      return App.showToast('Bu sınav zaten tamamlanmış.');
-    }
-
-    let meta = {};
-    try { meta = JSON.parse(assignment.soru_veya_icerik_json || '{}'); } catch { meta = {}; }
-
-    const qIds = meta.question_ids || [];
-    const questions = qIds.map(id => App.state.questions.find(q => q.soru_id === id)).filter(Boolean);
-
-    if (!questions.length) {
-      return App.showToast('Bu teste ait soru bulunamadı.');
-    }
-
-    activeTest = { assignment, questions, submitting: false, startedAt: Date.now(), limitMin: Number(meta.duration_min) || 30 };
-    remainingSeconds = (Number(meta.duration_min) || 30) * 60;
-
-    const submitBtn = document.getElementById('runnerSubmitBtn');
-    if (submitBtn) {
-      submitBtn.disabled = false;
-      submitBtn.textContent = 'Testi Bitir';
-    }
-
-    document.getElementById('stuActiveRunner').style.display = 'block';
-    document.getElementById('runnerTitle').textContent = assignment.baslik;
-    document.getElementById('runnerResultBox').innerHTML = '';
-
-    renderRunnerQuestions();
-    startTimer();
+    if (isDone(assignment)) return App.showToast('Bu sınav zaten tamamlanmış.');
+    if (TestRunner.isActive()) return App.showToast('Devam eden bir testiniz var.');
+    App.openPanel('panel-stu-tests');
+    markActive();
+    TestRunner.start(assignment, isPlacementAssignment(assignment));
   }
 
-  function startTimer() {
-    if (timerInterval) clearInterval(timerInterval);
-    updateTimerLabel();
-    timerInterval = setInterval(() => {
-      remainingSeconds--;
-      updateTimerLabel();
-      if (remainingSeconds <= 0) {
-        clearInterval(timerInterval);
-        App.showToast('Süre doldu, sınavınız bitiriliyor.');
-        submitActiveTest();
-      }
-    }, 1000);
+  /** Giriş yapıldığında süresi dolmuş yarım testler kayıtlı cevaplarla teslim edilir. */
+  function autoSubmitExpiredRuns() {
+    if (App.isEffectiveAdmin()) return;
+    const expired = getMyAssignments().filter(a => isTestAssignment(a) && !isDone(a))
+      .find(a => { const i = TestRunner.savedInfo(a.odev_id); return i && i.expired; });
+    if (expired && !TestRunner.isActive()) {
+      App.openPanel('panel-stu-tests');
+      TestRunner.start(expired, isPlacementAssignment(expired));
+    }
   }
 
-  function updateTimerLabel() {
-    const el = document.getElementById('runnerTimer');
-    if (!el) return;
-    const mins = Math.floor(Math.max(0, remainingSeconds) / 60);
-    const secs = Math.max(0, remainingSeconds) % 60;
-    el.textContent = `Kalan Süre: ${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
-  }
-
-  function renderRunnerQuestions() {
-    const body = document.getElementById('runnerQuestionsBody');
-    if (!body || !activeTest) return;
-
-    body.innerHTML = activeTest.questions.map((q, idx) => {
-      let opts = [];
-      try { opts = JSON.parse(q.secenekler_json || '[]'); } catch { opts = []; }
-
-      const isSpeaking = String(q.beceri || '').toLowerCase().includes('speaking') ||
-        String(q.soru_tipi || '').toLowerCase().includes('speaking') ||
-        String(q.soru_tipi || '').toLowerCase().includes('konuşma');
-
-      const savedAudio = speakingAnswers[q.soru_id];
-
-      return `
-        <div class="quiz-question-card">
-          <div class="row-flex" style="justify-content:space-between; margin-bottom:6px;">
-            <div class="row-flex">
-              <strong>Soru ${idx + 1}.</strong>
-              <span class="badge">${escapeHtml(q.beceri)}</span>
-            </div>
-            <button type="button" class="btn-secondary btn-sm" onclick="StudentModule.openAskTeacherModal('Soru ${idx + 1} (${escapeAttr(activeTest.assignment.baslik)})', '${escapeAttr(q.soru_id)}')">
-              💬 Hocaya Sor
-            </button>
-          </div>
-
-          ${App.renderMediaPlayerHtml(q.ust_metin_veya_ses, false)}
-          <p class="quiz-question-stem">${escapeHtml(q.soru_kok || '')}</p>
-
-          ${opts.length ? `
-            <div class="options-list">
-              ${opts.map((o, oIdx) => `
-                <label class="option-item">
-                  <input type="radio" name="q_${escapeAttr(q.soru_id)}" value="${escapeAttr(o)}" id="opt_${idx}_${oIdx}" />
-                  <span class="option-letter">${String.fromCharCode(65 + oIdx)}</span>
-                  <span class="option-text">${escapeHtml(o)}</span>
-                </label>
-              `).join('')}
-            </div>
-          ` : ''}
-
-          ${isSpeaking ? `
-            <div style="margin-top:10px; padding:12px; border-radius:10px; background:var(--surface-sunk); border:1px solid var(--border);">
-              <div class="row-flex">
-                <button type="button" class="btn-accent btn-sm" onclick="StudentModule.toggleRecordAudio('question', '${escapeAttr(q.soru_id)}', this)">
-                  🎙️ Sesimi Kaydet
-                </button>
-                <label class="btn-secondary btn-sm" style="cursor:pointer; margin:0;">
-                  📁 MP3 / Ses Dosyası Ekle
-                  <input type="file" accept="audio/*" style="display:none;" onchange="StudentModule.handleAudioFileUpload(event, 'question', '${escapeAttr(q.soru_id)}')" />
-                </label>
-              </div>
-              <div id="q-audio-preview-${escapeAttr(q.soru_id)}" style="margin-top:8px;">
-                ${savedAudio ? `${App.renderMediaPlayerHtml(savedAudio.dataUrl, true)}<small style="color:var(--muted);">Eklenen: ${escapeHtml(savedAudio.label)}</small>` : `<small style="color:var(--muted);">Henüz ses kaydı veya MP3 eklenmedi.</small>`}
-              </div>
-              <textarea id="q-txt-${escapeAttr(q.soru_id)}" rows="2" placeholder="İsterseniz kısa konuşma notu / transkript ekleyebilirsiniz..." style="margin-top:8px;"></textarea>
-            </div>
-          ` : `
-            ${!opts.length ? `<textarea id="q-txt-${escapeAttr(q.soru_id)}" rows="3" placeholder="Yanıtınızı buraya yazın..."></textarea>` : ''}
-          `}
-        </div>
-      `;
+  function comparisonHtml(odevId) {
+    const atts = completedAttempts(false).filter(x => x.pct !== null);
+    const idx = atts.findIndex(x => String(x.a.odev_id) === String(odevId));
+    if (idx < 1) return '';
+    const cur = atts[idx], prev = atts[idx - 1];
+    const d = cur.pct - prev.pct;
+    const skillMap = att => {
+      const m = new Map();
+      att.answers.forEach(it => {
+        if (it.is_correct !== true && it.is_correct !== false) return;
+        const k = it.beceri || 'Genel';
+        if (!m.has(k)) m.set(k, { ok: 0, n: 0 });
+        const g = m.get(k); g.n++; if (it.is_correct) g.ok++;
+      });
+      return m;
+    };
+    const cm = skillMap(cur), pm = skillMap(prev);
+    const rows = [...cm.entries()].filter(([k]) => pm.has(k)).map(([k, v]) => {
+      const a = Math.round(v.ok / v.n * 100), b = Math.round(pm.get(k).ok / pm.get(k).n * 100);
+      const dd = a - b;
+      return `<span class="cmp-chip ${dd > 0 ? 'up' : dd < 0 ? 'down' : ''}">${esc(k)}: %${b} → %${a} ${dd > 0 ? '▲' : dd < 0 ? '▼' : '＝'}</span>`;
     }).join('');
-
-    App.hydrateDriveAudioPlayers(body);
+    return `
+      <div class="cmp-box">
+        <strong>Önceki testle karşılaştırma</strong>
+        <div>${esc(prev.a.baslik)}: <b>%${prev.pct}</b> → ${esc(cur.a.baslik)}: <b>%${cur.pct}</b>
+          <span class="cmp-delta ${d > 0 ? 'up' : d < 0 ? 'down' : ''}">${d > 0 ? '▲ +' + d : d < 0 ? '▼ ' + d : '＝ değişmedi'} puan</span></div>
+        <div class="row-flex" style="margin-top:6px;">${rows}</div>
+      </div>`;
   }
 
-  async function toggleRecordAudio(scope, targetId, btnEl) {
-    if (mediaRecorder && mediaRecorder.state === 'recording') {
-      mediaRecorder.stop();
-      if (btnEl) btnEl.textContent = '🎙️ Sesimi Kaydet';
+  function showSavedPracticeReport(odevId) {
+    const t = App.state.assignments.find(a => a.odev_id === odevId);
+    if (!t || isPlacementAssignment(t)) return;
+    App.openPanel('panel-stu-tests');
+    const ok = ReportModule.renderInline(odevId, 'runnerResultBox', 'student');
+    if (!ok) return;
+    markActive();
+    const cmp = comparisonHtml(odevId);
+    const box = document.getElementById('runnerResultBox');
+    if (cmp && box) box.insertAdjacentHTML('afterbegin', cmp);
+    const wrong = parse(t.ogrenci_cevabi_json, {}).answers?.filter(a => a.is_correct === false).length || 0;
+    if (wrong && box) {
+      box.insertAdjacentHTML('afterbegin', `<div class="cmp-box" style="border-color:#c7d2fe; background:#eef2ff;">📓 <strong>${wrong} yanlış</strong> sorun otomatik olarak <b>Hata Defterim</b>'e eklendi.
+        <button type="button" class="btn-primary btn-sm" onclick="StudentModule.openErrors('')">Hata Defterini Aç</button></div>`);
+    }
+  }
+
+  // ---------- HATA DEFTERİM ----------
+  function openErrors(topic) {
+    errFilter = { topic: topic || '', skill: '', onlyOpen: true };
+    App.openPanel('panel-stu-errors');
+    renderErrors();
+  }
+
+  function setErrFilter(key, val) {
+    errFilter[key] = key === 'onlyOpen' ? Boolean(val) : val;
+    renderErrors();
+  }
+
+  function saveErrProg(key, fn) {
+    const k = `bil_err_${uname()}`;
+    const prog = lsGet(k, {});
+    prog[key] = fn(prog[key] || { ok: 0, mastered: false });
+    lsSet(k, prog);
+  }
+
+  function errPick(key, optIdx) {
+    const it = errorItems().find(x => x.key === key);
+    if (!it) return;
+    const val = it.options[optIdx];
+    const right = lc(val) === lc(it.correct.split(' | ')[0]) || it.correct.split(' | ').some(c => lc(c) === lc(val));
+    errPractice[key] = { picked: val, right };
+    saveErrProg(key, p => { const ok = right ? (p.ok || 0) + 1 : 0; return { ok, mastered: p.mastered || ok >= 2 }; });
+    markActive();
+    renderErrors();
+  }
+
+  function errReveal(key) {
+    errPractice[key] = { revealed: true };
+    renderErrors();
+  }
+
+  function errMark(key, mastered) {
+    saveErrProg(key, p => ({ ok: p.ok || 0, mastered }));
+    markActive();
+    delete errPractice[key];
+    renderErrors();
+    renderWorkspace();
+  }
+
+  function errReset(key) {
+    delete errPractice[key];
+    renderErrors();
+  }
+
+  function renderErrors() {
+    const root = document.getElementById('stuErrorsRoot');
+    if (!root) return;
+    const all = errorItems();
+    if (!all.length) {
+      root.innerHTML = `<div class="card"><h3>📓 Hata Defterim</h3>
+        <p class="ws-muted" style="margin:0;">Practice testlerde yanlış yaptığın sorular burada otomatik toplanır. Henüz kayıtlı bir hatan yok — harika!</p></div>`;
       return;
     }
+    const topics = [...new Set(all.map(x => x.topic))].sort();
+    const skills = [...new Set(all.map(x => x.skill))].sort();
+    let list = all.filter(x => (!errFilter.topic || x.topic === errFilter.topic) && (!errFilter.skill || x.skill === errFilter.skill) && (!errFilter.onlyOpen || !x.mastered));
+    const open = all.filter(x => !x.mastered).length;
 
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      return App.showToast('Tarayıcı ses kaydını desteklemiyor; telefonunuzdan MP3 ekleyebilirsiniz.');
-    }
-
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      recordedChunks = [];
-      mediaRecorder = new MediaRecorder(stream);
-
-      mediaRecorder.ondataavailable = e => {
-        if (e.data.size > 0) recordedChunks.push(e.data);
-      };
-
-      mediaRecorder.onstop = () => {
-        stream.getTracks().forEach(t => t.stop());
-        const blob = new Blob(recordedChunks, { type: mediaRecorder.mimeType || 'audio/webm' });
-        const reader = new FileReader();
-        reader.onload = () => {
-          const dataUrl = reader.result;
-          const label = `Mikrofon Kaydı (${Math.round(blob.size / 1024)} KB)`;
-          storeAudioSelection(scope, targetId, dataUrl, label);
-          App.showToast('Ses kaydı alındı.');
-        };
-        reader.readAsDataURL(blob);
-      };
-
-      mediaRecorder.start();
-      if (btnEl) btnEl.textContent = '⏹ Kaydı Durdur';
-      App.showToast('Ses kaydı başladı...');
-    } catch {
-      App.showToast('Mikrofon izni verilmedi. İsterseniz MP3 dosyası ekleyebilirsiniz.');
-    }
-  }
-
-  function handleAudioFileUpload(event, scope, targetId) {
-    const file = event.target.files?.[0];
-    if (!file) return;
-
-    if (file.size > 6 * 1024 * 1024) {
-      return App.showToast('Ses dosyası 6 MB altında olmalıdır.');
-    }
-
-    const reader = new FileReader();
-    reader.onload = () => {
-      storeAudioSelection(scope, targetId, reader.result, file.name);
-      App.showToast(`"${file.name}" ses dosyası eklendi.`);
-    };
-    reader.readAsDataURL(file);
-  }
-
-  function storeAudioSelection(scope, targetId, dataUrl, label) {
-    if (scope === 'question') {
-      speakingAnswers[targetId] = { dataUrl, label };
-      const box = document.getElementById(`q-audio-preview-${targetId}`);
-      if (box) {
-        box.innerHTML = `${App.renderMediaPlayerHtml(dataUrl, true)}<small style="color:var(--muted);">Eklenen: ${escapeHtml(label)}</small>`;
-      }
-    } else if (scope === 'assignment') {
-      assignmentAudioAnswers[targetId] = { dataUrl, label };
-      const box = document.getElementById(`asn-audio-preview-${targetId}`);
-      if (box) {
-        box.innerHTML = `${App.renderMediaPlayerHtml(dataUrl, true)}<small style="color:var(--muted);">Eklenen: ${escapeHtml(label)}</small>`;
-      }
-    }
-  }
-
-  async function submitActiveTest() {
-    if (!activeTest || activeTest.submitting) return;
-    activeTest.submitting = true;
-    if (timerInterval) clearInterval(timerInterval);
-
-    const submitBtn = document.getElementById('runnerSubmitBtn');
-    if (submitBtn) {
-      submitBtn.disabled = true;
-      submitBtn.textContent = 'Kaydediliyor...';
-    }
-
-    const placement = isPlacementAssignment(activeTest.assignment);
-    const finishedTitle = activeTest.assignment.baslik;
-
-    let correctCount = 0;
-    let gradableCount = 0;
-    const answers = [];
-
-    activeTest.questions.forEach((q, qIdx) => {
-      let correctList = [];
-      try { correctList = JSON.parse(q.dogru_cevap_json || '[]'); } catch { correctList = []; }
-
-      const checkedRadio = document.querySelector(`input[name="q_${CSS.escape(q.soru_id)}"]:checked`);
-      const textInput = document.getElementById(`q-txt-${q.soru_id}`);
-      const audioObj = speakingAnswers[q.soru_id];
-
-      const chosenVal = checkedRadio
-        ? checkedRadio.value
-        : (textInput ? textInput.value.trim() : '');
-
-      let isCorrect = null;
-      if (correctList.length > 0) {
-        gradableCount++;
-        isCorrect = Boolean(chosenVal && correctList.some(c => String(c).trim().toLowerCase() === chosenVal.toLowerCase()));
-        if (isCorrect) correctCount++;
-      }
-
-      answers.push({
-        soru_no: qIdx + 1,
-        soru_id: q.soru_id,
-        beceri: q.beceri,
-        konu: (String(q.seviye_konu || '').split(' - ').slice(1).join(' - ').trim()) || q.kazanim || '',
-        seviye: String(q.seviye_konu || '').split(' - ')[0].trim(),
-        soru_kok: q.soru_kok || '',
-        cevap: chosenVal || '(Boş bırakıldı)',
-        dogru_cevap: correctList.join(' | '),
-        is_correct: isCorrect,
-        has_audio: Boolean(audioObj?.dataUrl),
-        audio_label: audioObj?.label || ''
-      });
-    });
-
-    const pct = gradableCount ? Math.round((correctCount / gradableCount) * 100) : 0;
-    const internalScoreSummary = gradableCount ? `%${pct} (${correctCount}/${gradableCount})` : 'Bitirildi';
-
-    const effUser = App.getEffectiveUser();
-    const res = await App.apiCall({
-      action: 'submitAssignment',
-      odev_id: activeTest.assignment.odev_id,
-      ogrenci_kullanici_adi: effUser.kullanici_adi,
-      puan: internalScoreSummary,
-      ogrenci_cevabi_json: {
-        response_text: `${answers.length} soru yanıtlandı.`,
-        answers,
-        submitted_at: new Date().toISOString(),
-        duration_sec: Math.max(0, Math.round((Date.now() - (activeTest.startedAt || Date.now())) / 1000)),
-        time_limit_min: activeTest.limitMin || 0
-      }
-    });
-
-    if (!res.ok) {
-      activeTest.submitting = false;
-      if (submitBtn) {
-        submitBtn.disabled = false;
-        submitBtn.textContent = 'Testi Bitir';
-      }
-      return App.showToast(res.error || 'Sınav gönderilemedi.');
-    }
-
-    document.getElementById('stuActiveRunner').style.display = 'none';
-    activeTest = null;
-
-    await App.refreshAll();
-
-    if (placement) {
-      document.getElementById('runnerResultBox').innerHTML = `
-        <div class="card" style="background:var(--success-bg); border-color:var(--success-border);">
-          <h3 style="margin-top:0;">✅ Seviye Tespit Sınavınız Tamamlandı</h3>
-          <p style="margin:0;">Yanıtlarınız başarıyla eğitmeninize gönderildi ve sınav kilitlendi.</p>
+    root.innerHTML = `
+      <div class="card">
+        <div class="row-flex" style="justify-content:space-between;">
+          <h3 style="margin:0;">📓 Hata Defterim</h3>
+          <span class="badge">${open} açık · ${all.length - open} öğrenildi</span>
         </div>
-      `;
-      App.showToast('Seviye tespit sınavı tamamlandı ve eğitmeninize iletildi.');
-    } else {
-      renderPracticeReportBox(finishedTitle, answers);
-      App.showToast('Practice test tamamlandı! Detaylı raporunuz aşağıda.');
-    }
+        <p class="ws-muted">Yanlış yaptığın sorular. Önce kendin çöz, sonra cevabı gör. Bir soruyu 2 kez doğru yaparsan "öğrenildi" sayılır.</p>
+        <div class="row-flex" style="margin-top:10px;">
+          <select onchange="StudentModule.setErrFilter('topic', this.value)" style="width:auto;">
+            <option value="">Tüm konular</option>${topics.map(t => `<option value="${escAttr(t)}" ${errFilter.topic === t ? 'selected' : ''}>${esc(t)}</option>`).join('')}
+          </select>
+          <select onchange="StudentModule.setErrFilter('skill', this.value)" style="width:auto;">
+            <option value="">Tüm beceriler</option>${skills.map(t => `<option value="${escAttr(t)}" ${errFilter.skill === t ? 'selected' : ''}>${esc(t)}</option>`).join('')}
+          </select>
+          <label class="check-line" style="margin:0;"><input type="checkbox" ${errFilter.onlyOpen ? 'checked' : ''} onchange="StudentModule.setErrFilter('onlyOpen', this.checked)" /> Yalnızca öğrenilmemişler</label>
+        </div>
+      </div>
+      ${list.length ? list.map(errCardHtml).join('') : `<div class="card"><p class="ws-muted" style="margin:0;">Bu filtreye uyan açık hata yok. 🎉</p></div>`}`;
   }
+
+  function errCardHtml(it) {
+    const st = errPractice[it.key];
+    const k = escAttr(it.key);
+    let body;
+    if (st && (st.picked !== undefined || st.revealed)) {
+      body = `
+        ${st.picked !== undefined ? `<div class="err-result ${st.right ? 'ok' : 'bad'}">${st.right ? '✅ Doğru!' : '❌ Yanlış'} — Seçtiğin: ${esc(st.picked)}</div>` : ''}
+        <div class="err-correct"><b>Doğru cevap:</b> ${esc(it.correct)}</div>
+        ${it.explanation ? `<div class="err-expl"><b>Açıklama:</b> ${esc(it.explanation)}</div>` : ''}
+        <div class="row-flex" style="margin-top:8px;">
+          ${st.picked === undefined ? `<button type="button" class="btn-primary btn-sm" onclick="StudentModule.errMark('${k}', true)">Biliyordum ✓</button><button type="button" class="btn-secondary btn-sm" onclick="StudentModule.errReset('${k}')">Bilmiyordum</button>` : `<button type="button" class="btn-secondary btn-sm" onclick="StudentModule.errReset('${k}')">Tekrar dene</button>`}
+          <button type="button" class="btn-secondary btn-sm" onclick="StudentModule.errMark('${k}', ${!it.mastered})">${it.mastered ? 'Tekrar listesine al' : 'Öğrendim olarak işaretle'}</button>
+        </div>`;
+    } else if (it.options.length) {
+      body = `<div class="options-list">${it.options.map((o, i) => `
+        <button type="button" class="option-item err-opt" onclick="StudentModule.errPick('${k}', ${i})"><span class="option-letter">${String.fromCharCode(65 + i)}</span><span class="option-text">${esc(o)}</span></button>`).join('')}</div>
+        <button type="button" class="btn-secondary btn-sm" style="margin-top:8px;" onclick="StudentModule.errReveal('${k}')">Cevabı göster</button>`;
+    } else {
+      body = `<div class="err-mine">Önceki cevabın: ${esc(it.mine)}</div><button type="button" class="btn-primary btn-sm" onclick="StudentModule.errReveal('${k}')">Cevabı göster</button>`;
+    }
+    return `
+      <div class="card err-card ${it.mastered ? 'mastered' : ''}">
+        <div class="row-flex" style="justify-content:space-between;">
+          <div class="row-flex"><span class="badge">${esc(it.skill)}</span><span class="badge">${esc(it.topic)}</span>${it.mastered ? '<span class="badge">✅ Öğrenildi</span>' : ''}</div>
+          <small class="ws-muted">${esc(it.testTitle)}</small>
+        </div>
+        <p class="quiz-question-stem" style="margin:10px 0;">${esc(it.stem)}</p>
+        ${body}
+      </div>`;
+  }
+
+  // ---------- FLASH KARTLAR (aralıklı tekrar) ----------
+  const BOX_DAYS = [0, 1, 2, 4, 8, 16];
 
   function extractVocabItems() {
-    const items = [];
-    const seen = new Set();
-
+    const items = [], seen = new Set();
     getMyNotes().forEach(n => {
-      let arr = [];
-      try {
-        arr = JSON.parse(n.ek_kelimeler_json || '[]');
-      } catch {
-        arr = String(n.ek_kelimeler_json || '').split(',').map(s => s.trim()).filter(Boolean);
-      }
-
-      arr.forEach(rawItem => {
-        const clean = String(rawItem || '').trim();
+      let arr = parse(n.ek_kelimeler_json, null);
+      if (!Array.isArray(arr)) arr = String(n.ek_kelimeler_json || '').split(',').map(s => s.trim()).filter(Boolean);
+      arr.forEach(raw => {
+        const clean = String(raw || '').trim();
         if (!clean) return;
         const parts = clean.split(':');
         const term = parts[0].trim();
         const meaning = parts.slice(1).join(':').trim();
-        const key = term.toLowerCase();
-        if (seen.has(key)) return;
+        const key = lc(term);
+        if (!term || seen.has(key)) return;
         seen.add(key);
-
-        items.push({
-          term,
-          meaning: meaning || 'Bu kelimenin anlamını hatırlamaya çalışın ve cümle içinde kullanın.',
-          noteTitle: n.konu_basligi || 'Ders Notu'
-        });
+        items.push({ term, meaning: meaning || 'Anlamını hatırlamaya çalış ve bir cümle içinde kullan.', noteTitle: n.konu_basligi || 'Ders Notu' });
       });
     });
-
     return items;
+  }
+
+  function loadSrs() { return lsGet(`bil_srs_${uname()}`, {}); }
+  function saveSrs(s) { lsSet(`bil_srs_${uname()}`, s); }
+
+  /** Eski "öğrendim" listesindeki kelimeleri 3. kutuya taşır. */
+  function migrateLearned(items, srs) {
+    const legacy = lsGet(`bil_learned_vocab_${uname()}`, []);
+    if (!Array.isArray(legacy) || !legacy.length || srs.__migrated) return;
+    legacy.forEach(k => { if (!srs[k]) srs[k] = { b: 3, d: addDays(todayStr(), 4), n: 1 }; });
+    srs.__migrated = true;
+    saveSrs(srs);
+  }
+
+  function openVocab() {
+    vocabSession = null;
+    App.openPanel('panel-stu-vocab');
+    renderVocabFlashcards();
+  }
+
+  function buildSession() {
+    const items = extractVocabItems();
+    const srs = loadSrs();
+    migrateLearned(items, srs);
+    const today = todayStr();
+    const byTerm = {};
+    items.forEach(i => { byTerm[lc(i.term)] = i; });
+    let queue;
+    if (vocabMode === 'all') {
+      queue = items.map(i => lc(i.term));
+    } else {
+      const due = items.filter(i => srs[lc(i.term)] && srs[lc(i.term)].d <= today).map(i => lc(i.term));
+      const fresh = items.filter(i => !srs[lc(i.term)]).slice(0, 10).map(i => lc(i.term));
+      queue = due.concat(fresh);
+    }
+    if (vocabShuffle) queue.sort(() => Math.random() - 0.5);
+    vocabSession = { queue, pos: 0, ok: 0, again: 0, items: byTerm, total: queue.length };
+    vocabFlipped = false;
+  }
+
+  function setVocabMode(mode) { vocabMode = mode; vocabSession = null; renderVocabFlashcards(); }
+  function toggleVocabShuffle() { vocabShuffle = !vocabShuffle; vocabSession = null; renderVocabFlashcards(); }
+  function restartVocab() { vocabSession = null; renderVocabFlashcards(); }
+
+  function speakTerm(term) {
+    if (!('speechSynthesis' in window)) return App.showToast('Tarayıcınız sesli okumayı desteklemiyor.');
+    window.speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(term);
+    u.lang = 'en-US'; u.rate = 0.9;
+    window.speechSynthesis.speak(u);
+  }
+
+  function flipVocabCard() { vocabFlipped = !vocabFlipped; renderVocabFlashcards(); }
+
+  function gradeVocab(known) {
+    if (!vocabSession || vocabSession.pos >= vocabSession.queue.length) return;
+    const key = vocabSession.queue[vocabSession.pos];
+    const srs = loadSrs();
+    const r = srs[key] || { b: 0, d: todayStr(), n: 0 };
+    r.n = (r.n || 0) + 1;
+    if (known) {
+      r.b = Math.min(5, (r.b || 0) + 1);
+      r.d = addDays(todayStr(), BOX_DAYS[r.b]);
+      vocabSession.ok++;
+    } else {
+      r.b = 1;
+      r.d = todayStr();
+      vocabSession.again++;
+      // Yanlış bilinen kart aynı oturumda 4 kart sonra tekrar gelir
+      vocabSession.queue.splice(Math.min(vocabSession.queue.length, vocabSession.pos + 5), 0, key);
+    }
+    srs[key] = r;
+    saveSrs(srs);
+    markActive();
+    vocabSession.pos++;
+    vocabFlipped = false;
+    renderVocabFlashcards();
   }
 
   function renderVocabFlashcards() {
     const box = document.getElementById('stuVocabCard');
-    const progBadge = document.getElementById('stuVocabProgressBadge');
+    const badge = document.getElementById('stuVocabProgressBadge');
     if (!box) return;
-
     const items = extractVocabItems();
-    const learnedSet = getLearnedVocabSet();
-
     if (!items.length) {
-      if (progBadge) progBadge.textContent = '0 / 0 Öğrenildi';
-      box.innerHTML = `<p style="color:var(--muted); margin:0;">Henüz ders notlarından eklenmiş kelime kartı bulunmuyor.</p>`;
+      if (badge) badge.textContent = '0 / 0 Öğrenildi';
+      box.innerHTML = `<p class="ws-muted" style="margin:0;">Henüz ders notlarından eklenmiş kelime kartı bulunmuyor.</p>`;
+      return;
+    }
+    const st = srsStats();
+    if (badge) badge.textContent = `${st.learned} / ${st.total} Öğrenildi`;
+    if (!vocabSession) buildSession();
+    const s = vocabSession;
+
+    const toolbar = `
+      <div class="fc-bar">
+        <div class="fc-stats"><span>🆕 ${st.fresh} yeni</span><span>🔁 ${st.due} tekrar</span><span>✅ ${st.learned} öğrenildi</span></div>
+        <div class="row-flex">
+          <button type="button" class="${vocabMode === 'due' ? 'btn-primary' : 'btn-secondary'} btn-sm" onclick="StudentModule.setVocabMode('due')">Bugünkü tekrar</button>
+          <button type="button" class="${vocabMode === 'all' ? 'btn-primary' : 'btn-secondary'} btn-sm" onclick="StudentModule.setVocabMode('all')">Tüm kartlar</button>
+          <button type="button" class="${vocabShuffle ? 'btn-accent' : 'btn-secondary'} btn-sm" onclick="StudentModule.toggleVocabShuffle()">🔀 Karıştır</button>
+        </div>
+      </div>`;
+
+    if (!s.queue.length) {
+      box.innerHTML = `${toolbar}<div class="fc-done"><div style="font-size:2rem;">🎉</div><strong>Bugünlük tekrar edecek kart yok!</strong>
+        <p class="ws-muted">Yeni kart eklenince veya tekrar zamanı gelince burada görünür. Dilersen tüm kartları çalışabilirsin.</p>
+        <button type="button" class="btn-primary btn-sm" onclick="StudentModule.setVocabMode('all')">Tüm kartları çalış</button></div>`;
+      return;
+    }
+    if (s.pos >= s.queue.length) {
+      box.innerHTML = `${toolbar}<div class="fc-done"><div style="font-size:2rem;">🏁</div><strong>Tur tamamlandı!</strong>
+        <p>✓ ${s.ok} bildin · ✕ ${s.again} tekrar gerekecek</p>
+        <button type="button" class="btn-primary btn-sm" onclick="StudentModule.restartVocab()">Yeni tur</button></div>`;
       return;
     }
 
-    if (vocabIndex >= items.length) vocabIndex = 0;
-    if (vocabIndex < 0) vocabIndex = items.length - 1;
-
-    const learnedCount = items.filter(x => learnedSet.has(x.term.toLowerCase())).length;
-    if (progBadge) progBadge.textContent = `${learnedCount} / ${items.length} Öğrenildi`;
-
-    const current = items[vocabIndex];
-    const isLearned = learnedSet.has(current.term.toLowerCase());
-
+    const key = s.queue[s.pos];
+    const cur = s.items[key];
+    const rec = loadSrs()[key];
+    const pct = Math.round((s.pos / s.queue.length) * 100);
     box.innerHTML = `
-      <div class="flashcard-stage">
-        <div class="row-flex" style="justify-content:space-between; margin-bottom:10px;">
-          <span class="badge">Kart ${vocabIndex + 1} / ${items.length}</span>
-          <span class="badge">Kaynak: ${escapeHtml(current.noteTitle)}</span>
-          ${isLearned ? `<span class="badge">✅ Öğrenildi</span>` : `<span class="badge">🔄 Tekrar Listesi</span>`}
-        </div>
-
-        <div class="flashcard-box" onclick="StudentModule.flipVocabCard()">
-          <div class="flashcard-word">${escapeHtml(current.term)}</div>
-          ${vocabFlipped
-            ? `<div class="flashcard-meaning">${escapeHtml(current.meaning)}</div>`
-            : `<div style="margin-top:12px; font-size:0.84rem; color:var(--muted);">Anlamı / notu görmek için karta dokunun</div>`
-          }
-        </div>
-
-        <div class="row-flex" style="justify-content:center; margin-top:14px;">
-          <button type="button" class="btn-secondary btn-sm" onclick="StudentModule.prevVocabCard()">← Önceki</button>
-          <button type="button" class="btn-accent btn-sm" onclick="StudentModule.flipVocabCard()">🔄 Kartı Çevir</button>
-          <button type="button" class="${isLearned ? 'btn-secondary' : 'btn-primary'} btn-sm" onclick="StudentModule.toggleVocabLearned('${escapeAttr(current.term)}')">
-            ${isLearned ? 'Tekrara Al' : '✅ Öğrendim'}
-          </button>
-          <button type="button" class="btn-secondary btn-sm" onclick="StudentModule.nextVocabCard()">Sonraki →</button>
-        </div>
-
-        <div class="row-flex" style="justify-content:center; margin-top:16px;">
-          ${items.map((it, idx) => `
-            <button type="button" class="${idx === vocabIndex ? 'btn-primary' : 'btn-secondary'} btn-sm" onclick="StudentModule.jumpVocabCard(${idx})">
-              ${learnedSet.has(it.term.toLowerCase()) ? '✅ ' : ''}${escapeHtml(it.term)}
-            </button>
-          `).join('')}
-        </div>
+      ${toolbar}
+      <div class="fc-progress"><div style="width:${pct}%"></div></div>
+      <div class="fc-meta"><span>Kart ${s.pos + 1} / ${s.queue.length}</span><span>${rec ? `Kutu ${rec.b}/5` : 'Yeni kart'} · ${esc(cur.noteTitle)}</span></div>
+      <div class="flashcard-box fc-card ${vocabFlipped ? 'flipped' : ''}" onclick="StudentModule.flipVocabCard()">
+        <div class="flashcard-word">${esc(cur.term)}</div>
+        <button type="button" class="fc-speak" title="Sesli oku" onclick="event.stopPropagation(); StudentModule.speakTerm('${escAttr(cur.term)}')">🔊</button>
+        ${vocabFlipped ? `<div class="flashcard-meaning">${esc(cur.meaning)}</div>` : `<div class="fc-hint">Anlamı görmek için karta dokun (Boşluk tuşu)</div>`}
       </div>
-    `;
+      ${vocabFlipped ? `
+        <div class="row-flex" style="justify-content:center; margin-top:14px;">
+          <button type="button" class="btn-secondary" onclick="StudentModule.gradeVocab(false)">✕ Bilmiyordum <small>(←)</small></button>
+          <button type="button" class="btn-primary" onclick="StudentModule.gradeVocab(true)">✓ Biliyordum <small>(→)</small></button>
+        </div>` : `
+        <div class="row-flex" style="justify-content:center; margin-top:14px;">
+          <button type="button" class="btn-accent" onclick="StudentModule.flipVocabCard()">🔄 Kartı Çevir</button>
+        </div>`}`;
   }
 
-  function flipVocabCard() {
-    vocabFlipped = !vocabFlipped;
-    renderVocabFlashcards();
+  document.addEventListener('keydown', e => {
+    const panel = document.getElementById('panel-stu-vocab');
+    if (!panel || !panel.classList.contains('active')) return;
+    if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
+    if (!vocabSession || vocabSession.pos >= vocabSession.queue.length) return;
+    if (e.code === 'Space') { e.preventDefault(); flipVocabCard(); }
+    else if (vocabFlipped && e.key === 'ArrowRight') gradeVocab(true);
+    else if (vocabFlipped && e.key === 'ArrowLeft') gradeVocab(false);
+  });
+
+  // ---------- ÖDEVLER ----------
+  const draftKey = id => `bil_draft_${uname()}_${id}`;
+
+  function hwState(id) {
+    if (!hw[id]) {
+      hw[id] = { audio: null, files: [] };
+      const a = App.state.assignments.find(x => x.odev_id === id);
+      const p = parse(a?.ogrenci_cevabi_json, {});
+      if (p.audio_file_id) hw[id].audio = { file_id: p.audio_file_id, dur: p.audio_sure_sn || 0, label: p.audio_label || 'Önceki kaydınız' };
+      if (Array.isArray(p.ekler)) hw[id].files = p.ekler.map(x => Object.assign({}, x));
+    }
+    return hw[id];
   }
 
-  function nextVocabCard() {
-    vocabIndex++;
-    vocabFlipped = false;
-    renderVocabFlashcards();
+  function motivation(a) {
+    const s = String(a.puan || '');
+    const m = s.match(/(\d+(?:[.,]\d+)?)/);
+    if (!m) return { icon: '💬', text: 'Öğretmenin değerlendirmesi hazır. Notları dikkatle oku ve sorun olursa hocana yaz.' };
+    const n = Number(m[1].replace(',', '.'));
+    const pct = /%/.test(s) || n > 10 ? n : n * 10;
+    if (pct >= 85) return { icon: '🎉', text: 'Harika iş çıkardın! Böyle devam et.' };
+    if (pct >= 60) return { icon: '💪', text: 'İyi gidiyorsun. Küçük düzeltmelerle çok daha iyi olacak.' };
+    return { icon: '🌱', text: 'Zorlandığın yerler gelişimin başladığı yerdir. Notlara bak ve tekrar dene.' };
   }
 
-  function prevVocabCard() {
-    vocabIndex--;
-    vocabFlipped = false;
-    renderVocabFlashcards();
+  function feedbackHtml(a) {
+    const approved = lc(a.onay_durumu) === 'onaylandi';
+    const submitted = isDone(a);
+    const steps = [
+      ['Teslim edildi', submitted],
+      ['Hoca inceliyor', submitted && !approved],
+      ['Geri bildirim geldi', approved]
+    ];
+    const stepper = `<div class="fb-steps">${steps.map(([l, on], i) => `<span class="fb-step ${on ? 'on' : ''} ${i === 0 && submitted ? 'done' : ''} ${i === 1 && approved ? 'done' : ''}">${i + 1}. ${l}</span>`).join('')}</div>`;
+    if (!submitted) return '';
+    if (!(approved && (a.ogretmen_geri_bildirim || a.puan))) return stepper;
+    const mo = motivation(a);
+    return `
+      ${stepper}
+      <div class="fb-card">
+        <div class="fb-top"><div class="fb-icon">${mo.icon}</div><div><strong>${esc(mo.text)}</strong>${a.puan ? `<div class="fb-score">Puan: ${esc(String(a.puan))}</div>` : ''}</div></div>
+        ${a.ogretmen_geri_bildirim ? `<div class="fb-text"><b>Öğretmenin yorumu</b><div>${esc(a.ogretmen_geri_bildirim).replace(/\n/g, '<br>')}</div></div>` : ''}
+        ${renderTeacherQuestionNotes(a)}
+      </div>`;
   }
 
-  function jumpVocabCard(idx) {
-    vocabIndex = idx;
-    vocabFlipped = false;
-    renderVocabFlashcards();
-  }
-
-  function toggleVocabLearned(term) {
-    const setObj = getLearnedVocabSet();
-    const key = String(term || '').toLowerCase();
-    if (setObj.has(key)) setObj.delete(key);
-    else setObj.add(key);
-    saveLearnedVocabSet(setObj);
-    renderVocabFlashcards();
-  }
-
-  function renderAssignments() {
+  function renderAssignments(force) {
     const box = document.getElementById('stuAssignmentsList');
     if (!box) return;
+    const ae = document.activeElement;
+    if (!force && ae && box.contains(ae) && (ae.tagName === 'TEXTAREA' || ae.tagName === 'INPUT')) return;
 
-    const list = getMyAssignments().filter(a => {
-      try {
-        const parsed = JSON.parse(a.soru_veya_icerik_json || '{}');
-        return !(Array.isArray(parsed.question_ids) && parsed.question_ids.length > 0);
-      } catch {
-        return true;
-      }
-    });
-
+    const list = getMyAssignments().filter(a => !isTestAssignment(a));
     if (!list.length) {
-      box.innerHTML = `<div class="card"><p style="color:var(--muted); margin:0;">Henüz ödeviniz bulunmuyor.</p></div>`;
+      box.innerHTML = `<div class="card"><p class="ws-muted" style="margin:0;">Henüz ödeviniz bulunmuyor.</p></div>`;
       return;
     }
 
     box.innerHTML = list.slice().reverse().map(a => {
-      let promptText = '';
-      try { promptText = JSON.parse(a.soru_veya_icerik_json).prompt || a.soru_veya_icerik_json; }
-      catch { promptText = a.soru_veya_icerik_json || ''; }
+      const meta = parse(a.soru_veya_icerik_json, null);
+      const promptText = meta && typeof meta === 'object' ? (meta.prompt || '') : String(a.soru_veya_icerik_json || '');
+      const prev = parse(a.ogrenci_cevabi_json, {});
+      const draft = localStorage.getItem(draftKey(a.odev_id));
+      const text = draft !== null ? draft : (prev.response_text || '');
+      const speaking = lc(a.modul).includes('speaking') || (meta && meta.audio === true);
+      const st = hwState(a.odev_id);
+      const id = escAttr(a.odev_id);
+      const done = isDone(a);
 
-      let prevText = '';
-      let prevAudio = '';
-      try {
-        const parsed = JSON.parse(a.ogrenci_cevabi_json || '{}');
-        prevText = parsed.response_text || '';
-        prevAudio = parsed.audio_data_url || '';
-      } catch {
-        prevText = a.ogrenci_cevabi_json || '';
-      }
-
-      const isSpeakingTask = String(a.modul || '').toLowerCase().includes('speaking');
+      const audioBlock = speaking ? `
+        <div class="rec-box">
+          <div class="row-flex">
+            <button type="button" id="hwRecBtn-${id}" class="btn-accent btn-sm" onclick="StudentModule.hwToggleRecord('${id}')">${st.audio ? '🔁 Yeniden Kaydet' : '🎙️ Kaydı Başlat'}</button>
+            <span id="hwRecTimer-${id}" class="rec-timer">00:00</span>
+            <label class="btn-secondary btn-sm" style="cursor:pointer; margin:0;">📁 Ses Dosyası Ekle
+              <input type="file" accept="audio/*" style="display:none;" onchange="StudentModule.hwAttachAudio(event, '${id}')" />
+            </label>
+          </div>
+          <div id="hwAudio-${id}" style="margin-top:8px;">${hwAudioHtml(a.odev_id)}</div>
+        </div>` : '';
 
       return `
-        <div class="card">
+        <div class="card hw-card" data-hw="${id}">
           <div class="row-flex" style="justify-content:space-between;">
             <div class="row-flex">
-              <strong>${escapeHtml(a.baslik)}</strong>
-              <span class="badge">${escapeHtml(a.modul)}</span>
-              <span class="badge">${escapeHtml(a.durum === 'tamamlandi' ? 'Tamamlandı' : 'Bekliyor')}</span>
+              <strong>${esc(a.baslik)}</strong>
+              <span class="badge">${esc(a.modul)}</span>
+              <span class="badge">${done ? 'Teslim edildi' : 'Bekliyor'}</span>
             </div>
-            <button type="button" class="btn-secondary btn-sm" onclick="StudentModule.openAskTeacherModal('${escapeAttr(a.baslik)}', '${escapeAttr(a.odev_id)}')">
-              💬 Hocaya Soru Sor
-            </button>
+            <button type="button" class="btn-secondary btn-sm" onclick="StudentModule.openAskTeacherModal('${escAttr(a.baslik)}', '${id}')">💬 Hocaya Sor</button>
           </div>
-          <p style="margin:8px 0;">${escapeHtml(promptText)}</p>
-
-          ${isSpeakingTask ? `
-            <div class="row-flex" style="margin:10px 0;">
-              <button type="button" class="btn-accent btn-sm" onclick="StudentModule.toggleRecordAudio('assignment', '${escapeAttr(a.odev_id)}', this)">
-                🎙️ Sesimi Kaydet
-              </button>
-              <label class="btn-secondary btn-sm" style="cursor:pointer; margin:0;">
-                📁 MP3 / Ses Dosyası Ekle
-                <input type="file" accept="audio/*" style="display:none;" onchange="StudentModule.handleAudioFileUpload(event, 'assignment', '${escapeAttr(a.odev_id)}')" />
-              </label>
-            </div>
-            <div id="asn-audio-preview-${escapeAttr(a.odev_id)}">
-              ${prevAudio ? App.renderMediaPlayerHtml(prevAudio, true) : ''}
-            </div>
-          ` : ''}
-
+          ${promptText ? `<div class="hw-prompt">${esc(promptText)}</div>` : ''}
+          ${audioBlock}
           <label>Yanıtınız</label>
-          <textarea id="stu-ans-${escapeAttr(a.odev_id)}" rows="3" placeholder="Yanıtınızı buraya yazın...">${escapeHtml(prevText)}</textarea>
-          <div style="margin-top:10px;">
-            <button type="button" class="btn-primary btn-sm" onclick="StudentModule.submitAssignment('${escapeAttr(a.odev_id)}')">
-              Teslim Et
-            </button>
+          <textarea id="stu-ans-${id}" rows="${speaking ? 3 : 8}" placeholder="${speaking ? 'İsterseniz kısa not / transkript yazın...' : 'Yanıtınızı buraya yazın...'}" oninput="StudentModule.hwTyped('${id}', this)">${esc(text)}</textarea>
+          <div class="hw-foot"><span id="hwWc-${id}">${wordCount(text)} kelime</span><span id="hwDraft-${id}" class="ws-muted">${draft !== null ? 'Taslak saklandı' : ''}</span></div>
+          <div class="hw-files" id="hwFiles-${id}">${hwFilesHtml(a.odev_id)}</div>
+          <div class="row-flex" style="margin-top:10px;">
+            <label class="btn-secondary btn-sm" style="cursor:pointer; margin:0;">📎 Fotoğraf / PDF Ekle
+              <input type="file" accept="image/*,application/pdf" style="display:none;" onchange="StudentModule.hwAttachFile(event, '${id}')" />
+            </label>
+            <button type="button" class="btn-primary btn-sm" onclick="StudentModule.submitAssignment('${id}')">${done ? 'Tekrar Teslim Et' : 'Teslim Et'}</button>
           </div>
-
-          ${a.onay_durumu === 'onaylandi' && (a.ogretmen_geri_bildirim || a.puan) ? `
-            <div style="margin-top:12px; padding:10px 12px; border-radius:10px; background:var(--success-bg); border:1px solid var(--success-border);">
-              <div><strong>Öğretmen Geri Bildirimi:</strong> ${escapeHtml(a.ogretmen_geri_bildirim || '')}</div>
-              ${a.puan ? `<div style="margin-top:4px;"><strong>Puan:</strong> ${escapeHtml(String(a.puan))}</div>` : ''}
-              ${renderTeacherQuestionNotes(a)}
-            </div>
-          ` : ''}
-        </div>
-      `;
+          ${feedbackHtml(a)}
+        </div>`;
     }).join('');
   }
 
+  function hwAudioHtml(id) {
+    const st = hwState(id);
+    const au = st.audio;
+    if (!au) return '<small class="ws-muted">Henüz ses kaydı eklenmedi. Kaydettikten sonra dinleyip beğenmezsen yeniden kaydedebilirsin.</small>';
+    const player = au.local ? `<audio controls src="${escAttr(au.local)}" style="width:100%;"></audio>` : App.renderUploadedFileHtml(au.file_id, 'audio', 'Kaydınız');
+    let status = '';
+    if (au.uploading) status = '<span class="rec-status up">☁ Yükleniyor…</span>';
+    else if (au.file_id) status = '<span class="rec-status ok">☁ Kaydedildi</span>';
+    else if (au.error) status = `<span class="rec-status err">⚠ Yüklenemedi <button type="button" class="btn-secondary btn-sm" onclick="StudentModule.hwRetry('${escAttr(id)}')">Tekrar dene</button></span>`;
+    return `${player}<div class="rec-meta">${status}<span>⏱ ${mmss(au.dur || 0)}</span><span>${esc(au.label || '')}</span></div>`;
+  }
+
+  function hwFilesHtml(id) {
+    const st = hwState(id);
+    if (!st.files.length) return '';
+    return st.files.map((f, i) => `
+      <div class="hw-file">
+        <span>${f.mime === 'application/pdf' ? '📄' : '🖼'} ${esc(f.ad || 'dosya')}${f.uploading ? ' — yükleniyor…' : ''}${f.error ? ' — ⚠ yüklenemedi' : ''}</span>
+        ${f.file_id ? App.renderUploadedFileHtml(f.file_id, f.mime === 'application/pdf' ? 'pdf' : 'image', f.ad) : ''}
+        <button type="button" class="btn-secondary btn-sm" onclick="StudentModule.hwRemoveFile('${escAttr(id)}', ${i})">Kaldır</button>
+      </div>`).join('');
+  }
+
+  function hwRefresh(id) {
+    const a = document.getElementById(`hwAudio-${id}`);
+    if (a) { a.innerHTML = hwAudioHtml(id); App.hydrateDriveAudioPlayers(a); }
+    const f = document.getElementById(`hwFiles-${id}`);
+    if (f) f.innerHTML = hwFilesHtml(id);
+    const b = document.getElementById(`hwRecBtn-${id}`);
+    if (b && !(hwRecorder && hwRecorder.state === 'recording' && hwRecId === id)) b.textContent = hwState(id).audio ? '🔁 Yeniden Kaydet' : '🎙️ Kaydı Başlat';
+  }
+
+  let draftTimers = {};
+  function hwTyped(id, el) {
+    const wc = document.getElementById(`hwWc-${id}`);
+    if (wc) wc.textContent = `${wordCount(el.value)} kelime`;
+    clearTimeout(draftTimers[id]);
+    draftTimers[id] = setTimeout(() => {
+      try { localStorage.setItem(draftKey(id), el.value); } catch { /* dolu */ }
+      const lbl = document.getElementById(`hwDraft-${id}`);
+      const d = new Date();
+      if (lbl) lbl.textContent = `Taslak otomatik saklandı ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    }, 500);
+  }
+
+  async function hwToggleRecord(id) {
+    if (hwRecorder && hwRecorder.state === 'recording') return hwStopRec();
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder) {
+      return App.showToast('Tarayıcınız ses kaydını desteklemiyor; "Ses Dosyası Ekle" ile yükleyebilirsiniz.');
+    }
+    try { hwRecStream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
+    catch { return App.showToast('Mikrofon izni verilmedi. Tarayıcı ayarlarından izin verin.'); }
+    hwRecId = id; hwRecChunks = [];
+    const list = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4'];
+    const mime = (MediaRecorder.isTypeSupported && list.find(t => MediaRecorder.isTypeSupported(t))) || '';
+    hwRecorder = mime ? new MediaRecorder(hwRecStream, { mimeType: mime }) : new MediaRecorder(hwRecStream);
+    hwRecorder.ondataavailable = e => { if (e.data && e.data.size) hwRecChunks.push(e.data); };
+    hwRecorder.onstop = hwOnStopped;
+    hwRecorder.start(1000);
+    hwRecStart = Date.now();
+    const btn = document.getElementById(`hwRecBtn-${id}`);
+    if (btn) btn.textContent = '⏹ Kaydı Bitir';
+    hwRecTimer = setInterval(() => {
+      const sec = (Date.now() - hwRecStart) / 1000;
+      const t = document.getElementById(`hwRecTimer-${id}`);
+      if (t) t.textContent = mmss(sec);
+      if (sec >= HW_MAX_REC) hwStopRec();
+    }, 250);
+  }
+
+  function hwStopRec() { if (hwRecorder && hwRecorder.state === 'recording') hwRecorder.stop(); }
+
+  function hwOnStopped() {
+    clearInterval(hwRecTimer);
+    if (hwRecStream) hwRecStream.getTracks().forEach(t => t.stop());
+    const dur = Math.round((Date.now() - hwRecStart) / 1000);
+    const blob = new Blob(hwRecChunks, { type: (hwRecorder && hwRecorder.mimeType) || 'audio/webm' });
+    const id = hwRecId;
+    hwRecorder = null; hwRecStream = null;
+    const t = document.getElementById(`hwRecTimer-${id}`);
+    if (t) t.textContent = '00:00';
+    if (blob.size < 1200) { App.showToast('Kayıt çok kısa, tekrar deneyin.'); return hwRefresh(id); }
+    hwAcceptAudio(id, blob, dur, 'Mikrofon kaydı');
+  }
+
+  function hwAttachAudio(ev, id) {
+    const f = ev.target.files && ev.target.files[0];
+    if (!f) return;
+    if (f.size > 9 * 1024 * 1024) return App.showToast('Ses dosyası 9 MB altında olmalıdır.');
+    const probe = new Audio();
+    probe.preload = 'metadata';
+    const url = URL.createObjectURL(f);
+    probe.onloadedmetadata = () => hwAcceptAudio(id, f, isFinite(probe.duration) ? Math.round(probe.duration) : 0, f.name);
+    probe.onerror = () => hwAcceptAudio(id, f, 0, f.name);
+    probe.src = url;
+  }
+
+  function hwAcceptAudio(id, blob, dur, label) {
+    const st = hwState(id);
+    if (st.audio?.local) { try { URL.revokeObjectURL(st.audio.local); } catch { /* */ } }
+    blobStore[id] = blob;
+    st.audio = { local: URL.createObjectURL(blob), dur, label, mime: blob.type, uploading: true, file_id: '' };
+    hwRefresh(id);
+    hwUpload(id);
+  }
+
+  async function hwUpload(id) {
+    const st = hwState(id);
+    const au = st.audio, blob = blobStore[id];
+    if (!au || !blob) return;
+    au.uploading = true; au.error = false;
+    const res = await App.uploadBlob(blob, `odev-${id}`);
+    if (!st.audio || st.audio.local !== au.local) return;
+    au.uploading = false;
+    if (res.ok) { au.file_id = res.file_id; au.mime = res.mime || au.mime; delete blobStore[id]; }
+    else { au.error = true; App.showToast(res.error || 'Ses kaydı yüklenemedi.'); }
+    hwRefresh(id);
+  }
+
+  function hwRetry(id) { hwUpload(id); hwRefresh(id); }
+
+  async function hwAttachFile(ev, id) {
+    const f = ev.target.files && ev.target.files[0];
+    ev.target.value = '';
+    if (!f) return;
+    if (f.size > 9 * 1024 * 1024) return App.showToast('Dosya 9 MB altında olmalıdır.');
+    const st = hwState(id);
+    if (st.files.length >= 5) return App.showToast('En fazla 5 dosya ekleyebilirsiniz.');
+    const entry = { ad: f.name, mime: f.type, uploading: true, file_id: '' };
+    st.files.push(entry);
+    hwRefresh(id);
+    const res = await App.uploadBlob(f, `odev-${id}`);
+    entry.uploading = false;
+    if (res.ok) { entry.file_id = res.file_id; entry.mime = res.mime || entry.mime; }
+    else { entry.error = true; App.showToast(res.error || 'Dosya yüklenemedi.'); }
+    hwRefresh(id);
+  }
+
+  function hwRemoveFile(id, idx) {
+    hwState(id).files.splice(idx, 1);
+    hwRefresh(id);
+  }
+
   function renderTeacherQuestionNotes(a) {
-    let notes = {};
-    try { notes = JSON.parse(a.ogretmen_soru_notlari_json || '{}'); } catch { notes = {}; }
-    const ids = Object.keys(notes);
+    const notes = parse(a.ogretmen_soru_notlari_json, {});
+    const scores = parse(a.ogretmen_soru_puanlari_json, {});
+    const ids = [...new Set(Object.keys(notes).concat(Object.keys(scores)))];
     if (!ids.length) return '';
-
-    let answers = [];
-    try { answers = JSON.parse(a.ogrenci_cevabi_json || '{}').answers || []; } catch { answers = []; }
-
+    const answers = parse(a.ogrenci_cevabi_json, {}).answers || [];
     const rows = ids.map(id => {
       const item = answers.find(x => x.soru_id === id) || {};
       const label = item.soru_no ? `Soru ${item.soru_no}` : 'Soru';
       return `
-        <div style="margin-top:8px; padding:8px 10px; border-radius:10px; background:#fff; border:1px solid var(--success-border);">
-          <div style="font-size:0.78rem; font-weight:800; color:var(--primary-dark);">${escapeHtml(label)}${item.soru_kok ? ' · ' + escapeHtml(String(item.soru_kok).slice(0, 70)) : ''}</div>
-          <div style="margin-top:3px; white-space:pre-wrap;">${escapeHtml(notes[id])}</div>
+        <div class="fb-q">
+          <div class="fb-q-h">${esc(label)}${item.soru_kok ? ' · ' + esc(String(item.soru_kok).slice(0, 70)) : ''}${scores[id] ? ` <span class="fb-q-score">Puan: ${esc(scores[id])}</span>` : ''}</div>
+          ${notes[id] ? `<div style="white-space:pre-wrap;">${esc(notes[id])}</div>` : ''}
         </div>`;
     }).join('');
-
-    return `<div style="margin-top:10px;"><strong>Soru Notları:</strong>${rows}</div>`;
+    return `<div style="margin-top:10px;"><b>Soru Notları</b>${rows}</div>`;
   }
 
   async function submitAssignment(odevId) {
-    const effUser = App.getEffectiveUser();
+    const eff = App.getEffectiveUser();
     const text = document.getElementById(`stu-ans-${odevId}`)?.value.trim() || '';
-    const audioObj = assignmentAudioAnswers[odevId];
+    const st = hwState(odevId);
+    const au = st.audio;
 
-    let audioDataUrl = audioObj?.dataUrl || '';
-    const audioLabel = audioObj?.label || '';
+    if (au && au.uploading) return App.showToast('Ses kaydınız hâlâ yükleniyor, birkaç saniye bekleyin.');
+    if (au && !au.file_id && au.error) return App.showToast('Ses kaydı yüklenemedi. "Tekrar dene" ile yeniden gönderin.');
+    if (st.files.some(f => f.uploading)) return App.showToast('Ekler yükleniyor, lütfen bekleyin.');
+    const files = st.files.filter(f => f.file_id).map(f => ({ file_id: f.file_id, ad: f.ad, mime: f.mime }));
 
-    if (!text && !audioDataUrl) {
-      return App.showToast('Lütfen bir yanıt yazın veya ses kaydı/MP3 ekleyin.');
-    }
-
-    if (audioDataUrl.length > 45000) {
-      audioDataUrl = '';
-      App.showToast('Ses dosyası boyutu hücre sınırını aştığı için ses kaydı doğrudan kaydedilemedi.');
+    if (!text && !(au && au.file_id) && !files.length) {
+      return App.showToast('Lütfen bir yanıt yazın, ses kaydedin veya dosya ekleyin.');
     }
 
     const res = await App.apiCall({
       action: 'submitAssignment',
       odev_id: odevId,
-      ogrenci_kullanici_adi: effUser.kullanici_adi,
+      ogrenci_kullanici_adi: eff.kullanici_adi,
       ogrenci_cevabi_json: {
         response_text: text,
-        audio_data_url: audioDataUrl,
-        audio_label: audioLabel
+        kelime: wordCount(text),
+        audio_file_id: au?.file_id || '',
+        audio_sure_sn: au?.dur || 0,
+        audio_label: au?.label || '',
+        ekler: files,
+        submitted_at: new Date().toISOString()
       }
     });
 
     if (!res.ok) return App.showToast(res.error || 'Teslim gönderilemedi.');
-    App.showToast('Ödeviniz öğretmen incelemesine gönderildi.');
+    try { localStorage.removeItem(draftKey(odevId)); } catch { /* */ }
+    markActive();
+    App.showToast('Ödeviniz öğretmen incelemesine gönderildi. 👍');
+    delete hw[odevId];
     await App.refreshAll();
+    renderAssignments(true);
   }
 
+  // ---------- NOTLAR ----------
   function renderNotes() {
     const box = document.getElementById('stuNotesList');
     if (!box) return;
-
     const notes = getMyNotes();
     if (!notes.length) {
-      box.innerHTML = `<div class="card"><p style="color:var(--muted); margin:0;">Henüz ders notu bulunmuyor.</p></div>`;
+      box.innerHTML = `<div class="card"><p class="ws-muted" style="margin:0;">Henüz ders notu bulunmuyor.</p></div>`;
       return;
     }
-
     box.innerHTML = notes.slice().reverse().map(n => `
       <div class="card">
         <div class="row-flex" style="justify-content:space-between;">
-          <div class="row-flex">
-            <strong>${escapeHtml(n.konu_basligi)}</strong>
-            <span class="badge">${escapeHtml(n.ders_tarihi || '')}</span>
-          </div>
-          <button type="button" class="btn-secondary btn-sm" onclick="StudentModule.openAskTeacherModal('Ders Notu: ${escapeAttr(n.konu_basligi)}', '${escapeAttr(n.not_id)}')">
-            💬 Hocaya Soru Sor
-          </button>
+          <div class="row-flex"><strong>${esc(n.konu_basligi)}</strong><span class="badge">${esc(n.ders_tarihi || '')}</span></div>
+          <button type="button" class="btn-secondary btn-sm" onclick="StudentModule.openAskTeacherModal('Ders Notu: ${escAttr(n.konu_basligi)}', '${escAttr(n.not_id)}')">💬 Hocaya Sor</button>
         </div>
-        <p style="margin:8px 0 0; white-space:pre-wrap;">${escapeHtml(n.not_icerigi)}</p>
-      </div>
-    `).join('');
+        <p style="margin:8px 0 0; white-space:pre-wrap;">${esc(n.not_icerigi)}</p>
+      </div>`).join('');
   }
 
+  // ---------- HOCAYA SOR ----------
   function openAskTeacherModal(topic = '', refId = '') {
     activeAskRefId = refId || '';
-    const topicInp = document.getElementById('askTeacherTopic');
-    const msgInp = document.getElementById('askTeacherMessage');
-    if (topicInp) topicInp.value = topic || '';
-    if (msgInp) msgInp.value = '';
+    const t = document.getElementById('askTeacherTopic');
+    const m = document.getElementById('askTeacherMessage');
+    if (t) t.value = topic || '';
+    if (m) m.value = '';
     const modal = document.getElementById('askTeacherModal');
     if (modal) modal.style.display = 'flex';
   }
@@ -851,54 +1068,31 @@ const StudentModule = (() => {
   }
 
   async function submitAskTeacherQuestion() {
-    const effUser = App.getEffectiveUser();
-    if (!effUser) return;
-
+    const eff = App.getEffectiveUser();
+    if (!eff) return;
     const topic = document.getElementById('askTeacherTopic')?.value.trim() || 'Genel Soru';
     const message = document.getElementById('askTeacherMessage')?.value.trim() || '';
-    if (!message) {
-      return App.showToast('Lütfen sormak istediğiniz soruyu yazın.');
-    }
+    if (!message) return App.showToast('Lütfen sormak istediğiniz soruyu yazın.');
 
     const res = await App.apiCall({
       action: 'askTeacherQuestion',
-      ogrenci_kullanici_adi: effUser.kullanici_adi,
-      ogrenci_ad_soyad: effUser.ad_soyad,
+      ogrenci_kullanici_adi: eff.kullanici_adi,
+      ogrenci_ad_soyad: eff.ad_soyad,
       konu: topic,
       soru_metni: message,
       ilgili_id: activeAskRefId
     });
-
     if (!res.ok) return App.showToast(res.error || 'Soru gönderilemedi.');
     closeAskTeacherModal();
     App.showToast('Sorunuz eğitmenin bildirim çanına iletildi.');
   }
 
-  function escapeHtml(s) {
-    return String(s || '').replace(/[&<>"']/g, c => ({
-      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-    }[c]));
-  }
-
-  function escapeAttr(s) {
-    return escapeHtml(s).replace(/`/g, '&#96;');
-  }
-
   return {
-    renderAll,
-    startAssignedTest,
-    submitActiveTest,
-    showSavedPracticeReport,
-    flipVocabCard,
-    nextVocabCard,
-    prevVocabCard,
-    jumpVocabCard,
-    toggleVocabLearned,
-    toggleRecordAudio,
-    handleAudioFileUpload,
-    submitAssignment,
-    openAskTeacherModal,
-    closeAskTeacherModal,
-    submitAskTeacherQuestion
+    renderAll, onLogout,
+    startAssignedTest, showSavedPracticeReport,
+    openErrors, setErrFilter, errPick, errReveal, errMark, errReset,
+    openVocab, flipVocabCard, gradeVocab, setVocabMode, toggleVocabShuffle, restartVocab, speakTerm,
+    hwTyped, hwToggleRecord, hwAttachAudio, hwRetry, hwAttachFile, hwRemoveFile, submitAssignment,
+    openAskTeacherModal, closeAskTeacherModal, submitAskTeacherQuestion
   };
 })();

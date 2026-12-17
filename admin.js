@@ -21,6 +21,7 @@ const AdminModule = (() => {
     if (profileState.username && document.getElementById('panel-adm-student-profile')?.classList.contains('active')) {
       renderStudentProfile();
     }
+    if (typeof AdminUI !== 'undefined') AdminUI.afterRender();
   }
 
   function populateStudentDropdowns() {
@@ -87,6 +88,7 @@ const AdminModule = (() => {
   }
 
   function renderDashboard() {
+    if (typeof AdminUI !== 'undefined') return; // Genel Kontrol artık adminui.js içinde çizilir
     const students = App.state.users.filter(u => u.rol === 'ogrenci');
     const pendingCodes = App.state.inviteCodes.filter(c => c.durum === 'bekliyor').length;
     const pendingReviews = App.state.assignments.filter(a => a.durum === 'tamamlandi' && a.onay_durumu !== 'onaylandi').length;
@@ -323,7 +325,7 @@ const AdminModule = (() => {
   }
 
   async function resetStudentPassword(userId, username) {
-    const newPass = prompt(`${username} için yeni şifre girin (en az 6 karakter):`);
+    const newPass = prompt(`${username} için GEÇİCİ şifre girin (en az 6 karakter). Öğrenci ilk girişte kendi şifresini belirleyecek:`);
     if (!newPass) return;
     if (newPass.length < 6) return App.showToast('Şifre en az 6 karakter olmalıdır.');
 
@@ -335,7 +337,7 @@ const AdminModule = (() => {
     });
 
     if (!res.ok) return App.showToast(res.error || 'Şifre sıfırlanamadı.');
-    App.showToast(`${username} kullanıcısının şifresi güncellendi.`);
+    App.showToast(`${username} için geçici şifre tanımlandı; ilk girişte değiştirmesi istenecek.`);
   }
 
   function estimateCefrFromPct(pct) {
@@ -470,7 +472,7 @@ const AdminModule = (() => {
     row.innerHTML = `
       <span class="badge">${letter})</span>
       <input type="text" class="q-option-input" value="${escapeAttr(value)}" placeholder="${letter} şıkkı..." style="flex:1;" />
-      <button type="button" class="btn-secondary btn-sm" onclick="this.parentElement.remove()">✕</button>
+      <button type="button" class="btn-secondary btn-sm" onclick="AdminUI.wzOptRemove(this)">✕</button>
     `;
     container.appendChild(row);
   }
@@ -925,8 +927,9 @@ const AdminModule = (() => {
   }
 
   function toggleSelectAllPool(checked) {
+    // Yalnızca ekranda görünen (arama/sayfa filtresinden geçen) satırlar
     document.querySelectorAll('.pool-row-check').forEach(cb => {
-      cb.checked = checked;
+      cb.checked = checked && cb.closest('tr').style.display !== 'none';
     });
   }
 
@@ -1111,6 +1114,8 @@ const AdminModule = (() => {
     document.getElementById('stageNoteBody').value = '';
     document.getElementById('stageNoteVocab').value = '';
 
+    try { localStorage.removeItem(STAGE_DRAFT_KEY); } catch { /* sorun değil */ }
+    stageNoteFlash('Not kaydedildi ve öğrenci paneline aktarıldı');
     App.showToast('Canlı ders notu kaydedildi ve öğrenci paneline aktarıldı.');
     await App.refreshAll();
   }
@@ -1189,11 +1194,15 @@ const AdminModule = (() => {
       let parsedAns = null;
       let studentAns = '';
       let audioData = '';
+      let audioFileId = '';
+      let attachments = [];
 
       try {
         parsedAns = JSON.parse(a.ogrenci_cevabi_json);
         studentAns = parsedAns.response_text || parsedAns.note || '';
         audioData = parsedAns.audio_data_url || '';
+        if (parsedAns.audio_file_id) audioFileId = parsedAns.audio_file_id;
+        if (Array.isArray(parsedAns.ekler)) attachments = parsedAns.ekler;
       } catch {
         studentAns = a.ogrenci_cevabi_json || '';
       }
@@ -1201,7 +1210,7 @@ const AdminModule = (() => {
       const reportHtml = parsedAns ? buildPlacementReportHtml(a, parsedAns) : '';
 
       return `
-        <div class="card">
+        <div class="card" data-odev="${escapeAttr(a.odev_id)}">
           <div class="row-flex" style="justify-content:space-between;">
             <div class="row-flex">
               <strong>${escapeHtml(a.baslik)}</strong>
@@ -1218,6 +1227,9 @@ const AdminModule = (() => {
           <div style="padding:10px 12px; border-radius:10px; background:var(--surface-sunk); border:1px solid var(--border);">
             <strong>Öğrenci Yanıtı:</strong> ${escapeHtml(studentAns || 'Henüz teslim yapılmadı')}
             ${audioData ? App.renderMediaPlayerHtml(audioData, true) : ''}
+            ${audioFileId ? `<div style="margin-top:8px;"><span class="pf-k">🎙 Ses kaydı · ${escapeHtml(formatDuration(parsedAns.audio_sure_sn))}</span>${App.renderUploadedFileHtml(audioFileId, 'audio', 'Öğrenci kaydı')}</div>` : ''}
+            ${attachments.length ? `<div style="margin-top:8px;"><span class="pf-k">📎 Ekler</span>${attachments.map(f => App.renderUploadedFileHtml(f.file_id, f.mime === 'application/pdf' ? 'pdf' : 'image', f.ad)).join('')}</div>` : ''}
+            ${parsedAns && Array.isArray(parsedAns.answers) && parsedAns.answers.length ? `<div style="margin-top:8px;"><button type="button" class="btn-primary btn-sm" onclick="ReportModule.open('${escapeAttr(a.odev_id)}', 'admin')">📄 Tam Rapor</button> <button type="button" class="btn-secondary btn-sm" onclick="ReportModule.openAndPrint('${escapeAttr(a.odev_id)}', 'admin')">🖨 PDF</button> <button type="button" class="btn-secondary btn-sm" onclick="AdminModule.openStudentProfile('${escapeAttr(String(a.hedef_kullanici_veya_grup))}')">Öğrenci Profili</button></div>` : ''}
             ${reportHtml}
           </div>
 
@@ -1314,49 +1326,113 @@ const AdminModule = (() => {
     await App.refreshAll();
   }
 
+  /* ======================================================================
+     SAHNE MODU (v5): büyük yazı, odak modu, klavye, soru arama, hızlı not/kelime
+     ====================================================================== */
+  const STAGE_FS_KEY = 'bil_stage_fs';
+  const STAGE_DRAFT_KEY = 'bil_stage_note_draft';
+  let stageFs = 1;            // yazı ölçeği (0 .. 5)
+  let stageFocusOn = false;
+  let stageDraftTimer = null;
+
+  function stageLoadPrefs() {
+    try { const raw = localStorage.getItem(STAGE_FS_KEY); const v = Number(raw); if (raw !== null && v >= 0 && v <= 5) stageFs = v; } catch { /* sorun değil */ }
+  }
+  function stageApplyFont() {
+    const ov = document.getElementById('stageOverlay');
+    if (ov) ov.style.setProperty('--stage-fs', String([1.0, 1.15, 1.35, 1.6, 1.9, 2.3][stageFs]));
+  }
+
   function openStageMode(examFilter = '') {
     stageQuestions = examFilter
       ? App.state.questions.filter(q => q.sinav_turu === examFilter)
       : [...App.state.questions];
     stageIndex = 0;
     stageAnswerVisible = false;
+    stageLoadPrefs();
+    stageApplyFont();
 
     const sel = document.getElementById('stageExamFilter');
     if (sel) sel.value = examFilter;
+    const si = document.getElementById('stageSearch');
+    if (si) si.value = '';
+    stageSearch('');
 
-    document.getElementById('stageOverlay')?.classList.add('active');
+    const ov = document.getElementById('stageOverlay');
+    ov?.classList.add('active');
+    ov?.classList.toggle('focus', stageFocusOn);
+    stageRestoreDraft();
     renderStageBoard();
   }
 
   function closeStageMode() {
+    stageSaveDraft();
     document.getElementById('stageOverlay')?.classList.remove('active');
   }
 
-  function nextStageQuestion() {
-    if (!stageQuestions.length) return;
-    stageIndex = (stageIndex + 1) % stageQuestions.length;
-    stageAnswerVisible = false;
-    renderStageBoard();
-  }
+  function stageIsOpen() { return document.getElementById('stageOverlay')?.classList.contains('active'); }
 
-  function prevStageQuestion() {
+  function stageGo(i) {
     if (!stageQuestions.length) return;
-    stageIndex = (stageIndex - 1 + stageQuestions.length) % stageQuestions.length;
+    stageIndex = ((i % stageQuestions.length) + stageQuestions.length) % stageQuestions.length;
     stageAnswerVisible = false;
+    stageSearch('');
+    const si = document.getElementById('stageSearch');
+    if (si) si.value = '';
     renderStageBoard();
+    document.getElementById('stageBoardContent')?.scrollTo?.(0, 0);
   }
+  function nextStageQuestion() { stageGo(stageIndex + 1); }
+  function prevStageQuestion() { stageGo(stageIndex - 1); }
 
   function toggleStageAnswer() {
     stageAnswerVisible = !stageAnswerVisible;
     renderStageBoard();
   }
 
+  function stageFont(d) {
+    stageFs = Math.max(0, Math.min(5, stageFs + d));
+    try { localStorage.setItem(STAGE_FS_KEY, String(stageFs)); } catch { /* sorun değil */ }
+    stageApplyFont();
+  }
+
+  function stageFocus() {
+    stageFocusOn = !stageFocusOn;
+    document.getElementById('stageOverlay')?.classList.toggle('focus', stageFocusOn);
+    const b = document.getElementById('stageFocusBtn');
+    if (b) b.classList.toggle('on', stageFocusOn);
+  }
+
+  function stageHelp() {
+    const el = document.getElementById('stageHelp');
+    if (el) el.style.display = el.style.display === 'none' ? 'block' : 'none';
+  }
+
+  function stageSearch(raw) {
+    const box = document.getElementById('stageSearchResults');
+    if (!box) return;
+    const q = String(raw || '').trim().toLocaleLowerCase('tr');
+    if (q.length < 2) { box.classList.remove('open'); box.innerHTML = ''; return; }
+    const hits = [];
+    stageQuestions.forEach((x, i) => {
+      const hay = [x.soru_kok, x.seviye_konu, x.beceri, x.soru_id, x.kazanim].join(' ').toLocaleLowerCase('tr');
+      if (hay.includes(q)) hits.push([i, x]);
+    });
+    box.innerHTML = hits.length
+      ? hits.slice(0, 8).map(([i, x]) => `<button type="button" onclick="AdminModule.stageGo(${i})"><b>${i + 1}.</b> ${escapeHtml(String(x.soru_kok || '(üst içerik)').slice(0, 80))} <small>${escapeHtml(x.beceri || '')}</small></button>`).join('')
+      : '<div class="stage-search-none">Eşleşen soru yok.</div>';
+    box.classList.add('open');
+  }
+
   function renderStageBoard() {
     const board = document.getElementById('stageBoardContent');
     if (!board) return;
 
+    const prog = document.querySelector('#stageProgress span');
+    if (prog) prog.style.width = stageQuestions.length ? `${((stageIndex + 1) / stageQuestions.length) * 100}%` : '0%';
+
     if (!stageQuestions.length) {
-      board.innerHTML = `<p style="color:#94a3b8;">Bu filtre için gösterilecek soru bulunmuyor. Sağ taraftan canlı ders notu almaya devam edebilirsiniz.</p>`;
+      board.innerHTML = `<p style="color:#cbd5e1;">Bu filtre için gösterilecek soru bulunmuyor. Sağ taraftan canlı ders notu almaya devam edebilirsiniz.</p>`;
       return;
     }
 
@@ -1365,49 +1441,176 @@ const AdminModule = (() => {
     let ans = [];
     try { opts = JSON.parse(q.secenekler_json || '[]'); } catch { opts = []; }
     try { ans = JSON.parse(q.dogru_cevap_json || '[]'); } catch { ans = []; }
+    const isAns = o => stageAnswerVisible && ans.map(a => String(a).trim().toLowerCase()).includes(String(o).trim().toLowerCase());
 
     board.innerHTML = `
-      <div class="row-flex" style="justify-content:space-between; margin-bottom:12px;">
+      <div class="stage-qhead">
         <div>
           <span class="badge">${escapeHtml(q.sinav_turu)}</span>
           <span class="badge">${escapeHtml(q.beceri)}</span>
           <span class="badge">${escapeHtml(q.seviye_konu || '')}</span>
         </div>
-        <span class="badge">Soru ${stageIndex + 1} / ${stageQuestions.length}</span>
+        <span class="stage-counter">Soru ${stageIndex + 1} / ${stageQuestions.length}</span>
       </div>
 
-      ${App.renderMediaPlayerHtml(q.ust_metin_veya_ses, false)}
-      <h2 style="margin:12px 0; font-size:1.3rem;">${escapeHtml(q.soru_kok || '')}</h2>
+      <div class="stage-media">${App.renderMediaPlayerHtml(q.ust_metin_veya_ses, false)}</div>
+      <h2 class="stage-stem">${escapeHtml(q.soru_kok || '')}</h2>
 
       ${opts.length ? `
-        <div style="margin:12px 0; display:flex; flex-direction:column; gap:8px;">
+        <div class="stage-opts">
           ${opts.map((o, i) => `
-            <div class="option-item">
+            <div class="option-item stage-opt ${isAns(o) ? 'is-correct' : ''}">
               <strong class="option-letter">${String.fromCharCode(65 + i)}</strong>
               <span>${escapeHtml(o)}</span>
+              ${isAns(o) ? '<em class="stage-tick">✓</em>' : ''}
             </div>
           `).join('')}
         </div>
       ` : ''}
 
       ${stageAnswerVisible ? `
-        <div style="margin-top:14px; padding:12px; border-radius:10px; background:#064e3b; border:1px solid #10b981; color:#ecfdf5;">
+        <div class="stage-answer">
           <div><strong>Doğru Yanıt:</strong> ${escapeHtml(ans.join(' | ') || 'Belirtilmemiş')}</div>
-          ${q.aciklama ? `<div style="margin-top:6px;"><strong>Açıklama:</strong> ${escapeHtml(q.aciklama)}</div>` : ''}
+          ${q.aciklama ? `<div style="margin-top:8px;"><strong>Açıklama:</strong> ${escapeHtml(q.aciklama)}</div>` : ''}
         </div>
       ` : ''}
 
-      <div class="row-flex" style="justify-content:space-between; margin-top:18px;">
-        <button type="button" class="btn-secondary btn-sm" onclick="AdminModule.prevStageQuestion()">← Önceki Soru</button>
-        <button type="button" class="btn-accent btn-sm" onclick="AdminModule.toggleStageAnswer()">
+      <div class="stage-nav">
+        <button type="button" class="btn-secondary" onclick="AdminModule.prevStageQuestion()">← Önceki</button>
+        <button type="button" class="btn-accent" onclick="AdminModule.toggleStageAnswer()">
           ${stageAnswerVisible ? 'Çözümü Gizle' : 'Çözümü Göster'}
         </button>
-        <button type="button" class="btn-primary btn-sm" onclick="AdminModule.nextStageQuestion()">Sonraki Soru →</button>
+        <button type="button" class="btn-primary" onclick="AdminModule.nextStageQuestion()">Sonraki →</button>
       </div>
     `;
 
     App.hydrateDriveAudioPlayers(board);
   }
+
+  // ---- hızlı kelime / not yakalama: soru üzerinde metin seç → tek tık ekle
+  function stageSelBar() {
+    let bar = document.getElementById('stageSelBar');
+    if (!bar) {
+      bar = document.createElement('div');
+      bar.id = 'stageSelBar';
+      bar.className = 'stage-selbar';
+      bar.innerHTML = `<button type="button" data-k="vocab">＋ Kelime</button><button type="button" data-k="note">＋ Nota ekle</button>`;
+      bar.addEventListener('mousedown', e => e.preventDefault());
+      bar.addEventListener('click', e => {
+        const b = e.target.closest('button[data-k]');
+        if (b) stageCapture(b.dataset.k);
+      });
+      document.getElementById('stageOverlay')?.appendChild(bar);
+    }
+    return bar;
+  }
+
+  function stageSelectedText() {
+    const sel = window.getSelection();
+    if (!sel || sel.isCollapsed) return '';
+    const board = document.getElementById('stageBoardContent');
+    if (!board || !board.contains(sel.anchorNode)) return '';
+    return sel.toString().replace(/\s+/g, ' ').trim();
+  }
+
+  function stageUpdateSelBar() {
+    const bar = stageSelBar();
+    const txt = stageSelectedText();
+    if (!txt || txt.length > 200) { bar.classList.remove('show'); return; }
+    const r = window.getSelection().getRangeAt(0).getBoundingClientRect();
+    bar.style.left = `${Math.max(8, Math.min(window.innerWidth - 200, r.left))}px`;
+    bar.style.top = `${Math.max(60, r.top - 48)}px`;
+    bar.querySelector('[data-k="vocab"]').style.display = txt.split(' ').length <= 5 ? '' : 'none';
+    bar.classList.add('show');
+  }
+
+  function stageCapture(kind) {
+    const txt = stageSelectedText();
+    if (!txt) return;
+    if (kind === 'vocab') {
+      const el = document.getElementById('stageNoteVocab');
+      const list = el.value.split(',').map(x => x.trim()).filter(Boolean);
+      const word = txt.replace(/[.,;:!?"“”()]/g, '').trim();
+      if (word && !list.some(x => x.toLowerCase() === word.toLowerCase())) list.push(word);
+      el.value = list.join(', ');
+      stageNoteFlash(`“${word}” kelime listesine eklendi`);
+    } else {
+      const el = document.getElementById('stageNoteBody');
+      el.value = (el.value ? el.value.replace(/\s+$/, '') + '\n' : '') + '• ' + txt;
+      stageNoteFlash('Not alanına eklendi');
+    }
+    window.getSelection().removeAllRanges();
+    document.getElementById('stageSelBar')?.classList.remove('show');
+    stageSaveDraft();
+  }
+
+  function stageNoteFlash(text) {
+    const el = document.getElementById('stageNoteStatus');
+    if (!el) return;
+    el.textContent = '✓ ' + text;
+    el.classList.add('show');
+    clearTimeout(el._t);
+    el._t = setTimeout(() => el.classList.remove('show'), 2600);
+  }
+
+  // ---- not taslağı: kapanırsa/yenilenirse kaybolmaz
+  function stageSaveDraft() {
+    try {
+      const d = {
+        s: document.getElementById('stageNoteStudent')?.value || '',
+        t: document.getElementById('stageNoteTitle')?.value || '',
+        b: document.getElementById('stageNoteBody')?.value || '',
+        v: document.getElementById('stageNoteVocab')?.value || ''
+      };
+      if (d.t || d.b || d.v) localStorage.setItem(STAGE_DRAFT_KEY, JSON.stringify(d));
+      else localStorage.removeItem(STAGE_DRAFT_KEY);
+    } catch { /* sorun değil */ }
+  }
+  function stageRestoreDraft() {
+    try {
+      const d = JSON.parse(localStorage.getItem(STAGE_DRAFT_KEY) || 'null');
+      if (!d) return;
+      const set = (id, v) => { const el = document.getElementById(id); if (el && !el.value) el.value = v || ''; };
+      set('stageNoteTitle', d.t); set('stageNoteBody', d.b); set('stageNoteVocab', d.v);
+      if (d.s) set('stageNoteStudent', d.s);
+      if (d.t || d.b || d.v) stageNoteFlash('Kaydedilmemiş not taslağı geri yüklendi');
+    } catch { /* sorun değil */ }
+  }
+
+  document.addEventListener('input', e => {
+    if (e.target.closest?.('.stage-notes-pane')) {
+      clearTimeout(stageDraftTimer);
+      stageDraftTimer = setTimeout(stageSaveDraft, 400);
+    }
+  });
+  document.addEventListener('mouseup', () => { if (stageIsOpen()) setTimeout(stageUpdateSelBar, 0); });
+  document.addEventListener('keyup', e => { if (stageIsOpen() && e.key.startsWith('Arrow') && e.shiftKey) stageUpdateSelBar(); });
+
+  document.addEventListener('keydown', e => {
+    if (!stageIsOpen()) return;
+    const tag = document.activeElement?.tagName;
+    const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(tag || '');
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); document.getElementById('stageSearch')?.focus(); return; }
+    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); saveStageNote(); return; }
+    if (e.key === 'Escape') {
+      const si = document.getElementById('stageSearch');
+      if (document.getElementById('stageSearchResults')?.classList.contains('open')) { stageSearch(''); if (si) si.value = ''; si?.blur(); }
+      else if (typing) document.activeElement.blur();
+      else closeStageMode();
+      e.stopPropagation();
+      return;
+    }
+    if (typing) return;
+    if (e.key === 'ArrowRight' || e.key === 'PageDown') { e.preventDefault(); nextStageQuestion(); }
+    else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); prevStageQuestion(); }
+    else if (e.key === ' ' || e.key.toLowerCase() === 's') { e.preventDefault(); toggleStageAnswer(); }
+    else if (e.key.toLowerCase() === 'f') { stageFocus(); }
+    else if (e.key === '+' || e.key === '=') stageFont(1);
+    else if (e.key === '-') stageFont(-1);
+  });
+  document.addEventListener('click', e => {
+    if (stageIsOpen() && !e.target.closest('.stage-search-wrap')) document.getElementById('stageSearchResults')?.classList.remove('open');
+  });
 
   /* ======================================================================
      ÖĞRENCİ PROFİLİ & TEST DETAYI
@@ -1542,6 +1745,9 @@ const AdminModule = (() => {
         durationSec: Number(parsed.duration_sec) || 0,
         limitMin: Number(parsed.time_limit_min) || Number(parseJson(row.soru_veya_icerik_json, {}).duration_min) || 0,
         notes: parseJson(row.ogretmen_soru_notlari_json, {}),
+        scores: parseJson(row.ogretmen_soru_puanlari_json, {}),
+        startedAt: toDate(parsed.started_at),
+        timeUp: parsed.time_up === true,
         general: row.ogretmen_geri_bildirim || '',
         shared: lcs(row.onay_durumu) === 'onaylandi',
         responseText: parsed.response_text || '',
@@ -1673,8 +1879,27 @@ const AdminModule = (() => {
       </div>`;
   }
 
-  function renderQuestionRow(attemptId, item, note) {
+  function renderQuestionRow(attemptId, item, note, score) {
     const labelMap = { correct: '✓ Doğru', wrong: '✕ Yanlış', blank: '○ Boş', review: '✎ İnceleme' };
+    const given = String(item.cevap || '');
+    const longText = given.length > 100 || /writing|yazma/i.test(item.beceri || '');
+    let answerHtml;
+    if (item.audio_file_id) {
+      answerHtml = `<div class="pf-audio"><span class="pf-k">🎙 Ses kaydı · ${escapeHtml(formatDuration(item.audio_sure_sn))}</span>${App.renderUploadedFileHtml(item.audio_file_id, 'audio', `Soru ${item.soru_no} kaydı`)}</div>
+        ${given && !given.startsWith('(Ses') ? `<div class="pf-written"><span class="pf-k">Not / transkript</span>${escapeHtml(given)}</div>` : ''}`;
+    } else if (item.audio_yuklenemedi) {
+      answerHtml = `<div class="pf-warn">⚠ Öğrenci ses kaydı almış ama dosya yüklenememiş (${escapeHtml(formatDuration(item.audio_sure_sn))}).</div>`;
+    } else if (longText) {
+      answerHtml = `<div class="pf-written"><span class="pf-k">Öğrencinin yazdığı · ${item.kelime || String(given).trim().split(/\s+/).filter(Boolean).length} kelime</span>${escapeHtml(given).replace(/\n/g, '<br>')}</div>`;
+    } else {
+      answerHtml = `<div><span class="pf-k">Öğrenci</span> ${escapeHtml(given || '—')}</div>`;
+    }
+    const extras = [];
+    if (item.sure_sn) extras.push(`⏱ ${formatDuration(item.sure_sn)}`);
+    if (item.isaretli) extras.push('🚩 işaretledi');
+    if (item.degisiklik) extras.push(`✎ ${item.degisiklik}× değiştirdi`);
+    if (item.dinleme) extras.push(`🎧 ${item.dinleme} dinleme`);
+    const needsScore = item.is_correct !== true && item.is_correct !== false;
     return `
       <div class="pf-q pf-q-${item.status}">
         <div class="pf-q-head">
@@ -1688,11 +1913,17 @@ const AdminModule = (() => {
         </div>
         ${item.soru_kok ? `<div class="pf-q-stem">${escapeHtml(item.soru_kok)}</div>` : ''}
         <div class="pf-q-answers">
-          <div><span class="pf-k">Öğrenci</span> ${escapeHtml(item.cevap || '—')}</div>
+          ${answerHtml}
           ${item.dogru_cevap ? `<div><span class="pf-k">Doğru</span> ${escapeHtml(item.dogru_cevap)}</div>` : ''}
         </div>
+        ${extras.length ? `<div class="pf-extras">${extras.map(escapeHtml).join(' · ')}</div>` : ''}
         ${item.aciklama ? `<details class="pf-expl"><summary>Çözüm notu</summary><div>${escapeHtml(item.aciklama)}</div></details>` : ''}
-        <textarea class="pf-note" data-qid="${escapeAttr(item.soru_id || '')}" rows="1" placeholder="Bu soru için öğrenciye not yazın...">${escapeHtml(note || '')}</textarea>
+        <div class="pf-note-row">
+          <textarea class="pf-note" data-qid="${escapeAttr(item.soru_id || '')}" rows="1" placeholder="Bu soru için öğrenciye not yazın...">${escapeHtml(note || '')}</textarea>
+          <label class="pf-score-wrap" title="${needsScore ? 'Yazılı / konuşma cevabı için öğretmen puanı' : 'İsteğe bağlı öğretmen puanı'}">Puan
+            <input type="text" inputmode="decimal" class="pf-score-in" data-qid="${escapeAttr(item.soru_id || '')}" value="${escapeAttr(score || '')}" placeholder="${needsScore ? '0-100' : '—'}" />
+          </label>
+        </div>
       </div>`;
   }
 
@@ -1718,6 +1949,8 @@ const AdminModule = (() => {
       ['review', `İnceleme (${counts.review})`]
     ].map(([k, label]) => `<button type="button" class="${filter === k ? 'btn-primary' : 'btn-secondary'} btn-sm" onclick="AdminModule.setAttemptFilter('${escapeAttr(a.odevId)}','${k}')">${label}</button>`).join('');
 
+    const startEnd = a.startedAt && a.submittedAt
+      ? `${a.startedAt.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })} → ${a.submittedAt.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })}` : '';
     const timeNote = a.durationSec && a.limitMin
       ? `${formatDuration(a.durationSec)} / ${a.limitMin} dk`
       : (a.durationSec ? formatDuration(a.durationSec) : (a.limitMin ? `Süre kaydı yok (${a.limitMin} dk sınav)` : '—'));
@@ -1733,7 +1966,8 @@ const AdminModule = (() => {
             </div>
             <div class="pf-meta">
               <span>📅 ${escapeHtml(formatDate(a.submittedAt))}</span>
-              <span>⏱ ${escapeHtml(timeNote)}</span>
+              <span>⏱ ${escapeHtml(timeNote)}${startEnd ? ' (' + escapeHtml(startEnd) + ')' : ''}</span>
+              ${a.timeUp ? '<span>⚠ süre dolunca otomatik teslim</span>' : ''}
               <span>${a.answers.length} soru</span>
             </div>
           </div>
@@ -1744,15 +1978,17 @@ const AdminModule = (() => {
           </div>
         </div>
         <div class="row-flex" style="margin-top:10px;">${skillBadges}</div>
-        <div style="margin-top:12px;">
+        <div class="row-flex" style="margin-top:12px;">
           <button type="button" class="${open ? 'btn-secondary' : 'btn-accent'} btn-sm" onclick="AdminModule.toggleProfileAttempt('${escapeAttr(a.odevId)}')">
             ${open ? '▲ Analizi Gizle' : '▼ Soru Soru Analiz'}
           </button>
+          <button type="button" class="btn-primary btn-sm" onclick="ReportModule.open('${escapeAttr(a.odevId)}', 'admin')">📄 Tam Rapor</button>
+          <button type="button" class="btn-secondary btn-sm" onclick="ReportModule.openAndPrint('${escapeAttr(a.odevId)}', 'admin')">🖨 PDF</button>
         </div>
         ${open ? `
           <div class="pf-attempt-body" data-attempt-body="${escapeAttr(a.odevId)}">
             <div class="row-flex" style="margin:14px 0 10px;">${chips}</div>
-            ${filtered.length ? filtered.map(i => renderQuestionRow(a.odevId, i, a.notes[i.soru_id])).join('') : '<p class="pf-muted">Bu filtreye uyan soru yok.</p>'}
+            ${filtered.length ? filtered.map(i => renderQuestionRow(a.odevId, i, a.notes[i.soru_id], a.scores[i.soru_id])).join('') : '<p class="pf-muted">Bu filtreye uyan soru yok.</p>'}
             <div class="pf-comment-box">
               <label style="margin-top:0;">Genel Öğretmen Yorumu</label>
               <textarea class="pf-general" rows="3" placeholder="Bu test için genel değerlendirmenizi yazın...">${escapeHtml(a.general)}</textarea>
@@ -1911,10 +2147,24 @@ const AdminModule = (() => {
       });
     }
 
+    const scores = {};
+    body.querySelectorAll('input.pf-score-in').forEach(inp => {
+      const v = inp.value.trim().replace(',', '.');
+      if (inp.dataset.qid && v) scores[inp.dataset.qid] = v;
+    });
+    if (attempt) {
+      const visibleScores = new Set(Array.from(body.querySelectorAll('input.pf-score-in')).map(i => i.dataset.qid));
+      Object.keys(attempt.scores || {}).forEach(qid => {
+        if (!visibleScores.has(qid) && attempt.scores[qid]) scores[qid] = attempt.scores[qid];
+      });
+    }
+    const bad = Object.values(scores).find(v => !/^\d{1,3}(\.\d{1,2})?$/.test(v));
+    if (bad !== undefined) return App.showToast(`"${bad}" geçerli bir puan değil. 0-100 arası sayı girin.`);
+
     const general = body.querySelector('textarea.pf-general')?.value.trim() || '';
     const share = Boolean(body.querySelector('.pf-share-input')?.checked);
 
-    if (share && !general && !Object.keys(notes).length) {
+    if (share && !general && !Object.keys(notes).length && !Object.keys(scores).length) {
       return App.showToast('Göndermek için en az bir yorum yazın.');
     }
 
@@ -1923,6 +2173,7 @@ const AdminModule = (() => {
       odev_id: odevId,
       genel_yorum: general,
       soru_notlari: notes,
+      soru_puanlari: scores,
       paylas: share
     });
 
@@ -2006,7 +2257,12 @@ const AdminModule = (() => {
     closeStageMode,
     nextStageQuestion,
     prevStageQuestion,
-    toggleStageAnswer
+    toggleStageAnswer,
+    stageGo,
+    stageSearch,
+    stageFont,
+    stageFocus,
+    stageHelp
   };
 })();
 
