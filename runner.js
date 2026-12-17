@@ -625,6 +625,7 @@ const TestRunner = (() => {
         <p style="margin:0 0 8px;">Kalan süre: <strong>${mmss(remainingSec())}</strong> · Cevaplanan: <strong>${run.questions.length - blank.length}</strong> / ${run.questions.length}</p>
         ${blank.length ? `<div class="run-confirm-row"><strong>Boş sorular (${blank.length}):</strong> <div class="run-map">${chips(blank)}</div></div>` : ''}
         ${flagged.length ? `<div class="run-confirm-row"><strong>İşaretli sorular (${flagged.length}):</strong> <div class="run-map">${chips(flagged)}</div></div>` : ''}
+        ${Object.values(run.audio).some(a => a.error) ? '<p class="rec-status err" style="color:#b91c1c;font-weight:700;">⚠ Bir ses kaydınız yüklenemedi! Geri dönüp “Tekrar dene”ye basın; aksi halde hocanız kaydınızı göremez.</p>' : ''}
         ${uploading ? '<p class="rec-status up">☁ Ses kaydınız hâlâ yükleniyor; teslim sırasında beklenecek.</p>' : ''}
         <p style="color:var(--muted); font-size:0.85rem;">Teslimden sonra cevaplarınızı değiştiremezsiniz.</p>
         <div class="row-flex" style="justify-content:flex-end;">

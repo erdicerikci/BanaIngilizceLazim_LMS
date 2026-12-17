@@ -232,6 +232,8 @@ const ReportModule = (() => {
           ${App.renderUploadedFileHtml(a.audio_file_id, 'audio', `Soru ${a.soru_no} kaydı`)}
         </div>
         ${given && !given.startsWith('(Ses') ? `<div class="rp-written"><div class="rp-k">Not / transkript</div>${esc(given)}</div>` : ''}`;
+    } else if (a.audio_data_url) {
+      answerBlock = `<div class="rp-audio no-print-audio"><div class="rp-k">Ses kaydı (eski sistem)</div>${App.renderMediaPlayerHtml(a.audio_data_url, true)}</div>`;
     } else if (a.audio_yuklenemedi) {
       answerBlock = `<div class="rp-warn">⚠ Öğrenci ses kaydı aldı ancak dosya yüklenemedi (süre ${esc(mmss(a.audio_sure_sn || 0))}).</div>`;
     } else if (isLongText) {

@@ -1343,6 +1343,13 @@ const AdminModule = (() => {
     if (ov) ov.style.setProperty('--stage-fs', String([1.0, 1.15, 1.35, 1.6, 1.9, 2.3][stageFs]));
   }
 
+  async function testDrive() {
+    App.showToast('Drive bağlantısı test ediliyor…');
+    const res = await App.apiCall({ action: 'testDriveUpload' });
+    if (res.ok) App.showToast('✓ ' + res.mesaj);
+    else alert(res.error || 'Test başarısız. Kod.gs güncel sürümü dağıtılmamış olabilir.');
+  }
+
   function openStageMode(examFilter = '') {
     stageQuestions = examFilter
       ? App.state.questions.filter(q => q.sinav_turu === examFilter)
@@ -1887,6 +1894,8 @@ const AdminModule = (() => {
     if (item.audio_file_id) {
       answerHtml = `<div class="pf-audio"><span class="pf-k">🎙 Ses kaydı · ${escapeHtml(formatDuration(item.audio_sure_sn))}</span>${App.renderUploadedFileHtml(item.audio_file_id, 'audio', `Soru ${item.soru_no} kaydı`)}</div>
         ${given && !given.startsWith('(Ses') ? `<div class="pf-written"><span class="pf-k">Not / transkript</span>${escapeHtml(given)}</div>` : ''}`;
+    } else if (item.audio_data_url) {
+      answerHtml = `<div class="pf-audio"><span class="pf-k">🎙 Ses kaydı (eski sistem)</span>${App.renderMediaPlayerHtml(item.audio_data_url, true)}</div>`;
     } else if (item.audio_yuklenemedi) {
       answerHtml = `<div class="pf-warn">⚠ Öğrenci ses kaydı almış ama dosya yüklenememiş (${escapeHtml(formatDuration(item.audio_sure_sn))}).</div>`;
     } else if (longText) {
@@ -2253,6 +2262,7 @@ const AdminModule = (() => {
     triggerAiDraft,
     approveReview,
     saveSettings,
+    testDrive,
     openStageMode,
     closeStageMode,
     nextStageQuestion,
