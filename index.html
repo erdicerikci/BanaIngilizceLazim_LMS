@@ -404,8 +404,9 @@
 
           <div class="card">
             <div class="row-flex" style="justify-content:space-between;">
-              <h3 style="margin:0;">Kayıtlı Soru Havuzu</h3>
+              <h3 style="margin:0;">Kayıtlı Soru Havuzu <span id="poolCountBadge" class="badge" style="vertical-align:middle;"></span></h3>
               <div class="row-flex">
+                <button type="button" class="btn-accent btn-sm" onclick="AdminModule.openMediaEditorForSelected()">🎧 Seçililere Medya Ekle</button>
                 <button type="button" class="btn-danger btn-sm" onclick="AdminModule.deleteSelectedQuestions()">Seçilenleri Sil</button>
                 <select id="poolFilterExam" style="width:auto; min-width:170px;" onchange="AdminModule.renderQuestionsPool()">
                   <option value="">Tüm Sınavlar</option>
@@ -419,6 +420,15 @@
                   <option value="YÖKDİL">YÖKDİL</option>
                   <option value="YDT">YDT</option>
                   <option value="Diğer">Diğer</option>
+                </select>
+                <select id="poolFilterMedia" style="width:auto; min-width:170px;" onchange="AdminModule.renderQuestionsPool()">
+                  <option value="">Tüm Medya Durumları</option>
+                  <option value="none">Medyası Olmayanlar</option>
+                  <option value="any">Medyası Olanlar</option>
+                  <option value="audio">🎧 Ses</option>
+                  <option value="image">🖼️ Görsel</option>
+                  <option value="video">🎬 Video</option>
+                  <option value="text">📄 Metin</option>
                 </select>
                 <select id="poolFilterSkill" style="width:auto; min-width:170px;" onchange="AdminModule.renderQuestionsPool()">
                   <option value="">Tüm Beceriler</option>
@@ -670,6 +680,45 @@
       <div class="row-flex" style="justify-content:flex-end; margin-top:14px;">
         <button type="button" class="btn-secondary btn-sm" onclick="StudentModule.closeAskTeacherModal()">Vazgeç</button>
         <button type="button" class="btn-primary btn-sm" onclick="StudentModule.submitAskTeacherQuestion()">Soruyu Gönder</button>
+      </div>
+    </div>
+  </div>
+
+
+  <!-- ==================== SORU MEDYA EDİTÖRÜ ==================== -->
+  <div id="mediaEditorModal" class="modal-backdrop" style="display:none;" onclick="if(event.target===this) AdminModule.closeMediaEditor()">
+    <div class="modal-card modal-wide">
+      <div class="row-flex" style="justify-content:space-between; margin-bottom:6px;">
+        <h3 style="margin:0;">🎧 Soru Medyası</h3>
+        <button type="button" class="btn-secondary btn-sm" onclick="AdminModule.closeMediaEditor()">✕</button>
+      </div>
+      <p id="meSubtitle" class="pf-muted" style="margin:0 0 12px;"></p>
+
+      <div id="meModeBox" style="display:none;" class="me-mode">
+        <label class="me-radio"><input type="radio" name="meMode" value="ekle" checked onchange="AdminModule.meSetMode('ekle')" /> <span><strong>Mevcut medyaya ekle</strong><small>Seçili soruların kendi medyası korunur, aşağıdakiler sonuna eklenir.</small></span></label>
+        <label class="me-radio"><input type="radio" name="meMode" value="degistir" onchange="AdminModule.meSetMode('degistir')" /> <span><strong>Mevcut medyanın yerine koy</strong><small>Seçili soruların eski medyası silinir. Liste boşsa medya tamamen kaldırılır.</small></span></label>
+      </div>
+
+      <div class="me-section-title" id="meListTitle">Medya listesi</div>
+      <div id="meItems"></div>
+
+      <div class="me-section-title">Yeni medya ekle</div>
+      <div class="row-flex" style="margin-bottom:8px;">
+        <button type="button" class="btn-primary btn-sm me-kind-btn" data-kind="Okuma Parçası" onclick="AdminModule.meSelectKind('Okuma Parçası')">📄 Metin</button>
+        <button type="button" class="btn-secondary btn-sm me-kind-btn" data-kind="Görsel Bağlantısı (URL)" onclick="AdminModule.meSelectKind('Görsel Bağlantısı (URL)')">🖼️ Görsel</button>
+        <button type="button" class="btn-secondary btn-sm me-kind-btn" data-kind="Video Bağlantısı (URL)" onclick="AdminModule.meSelectKind('Video Bağlantısı (URL)')">🎬 Video</button>
+        <button type="button" class="btn-secondary btn-sm me-kind-btn" data-kind="Ses Bağlantısı (Drive/URL)" onclick="AdminModule.meSelectKind('Ses Bağlantısı (Drive/URL)')">🎧 MP3 / Ses</button>
+      </div>
+      <label for="meDraft" id="meDraftLabel" style="margin-top:0;">Metin / Okuma Parçası</label>
+      <textarea id="meDraft" rows="3" placeholder="Okuma parçasını veya yönerge metnini yazın..." oninput="AdminModule.meDraftChanged()"></textarea>
+      <div id="meDraftPreview"></div>
+      <div style="margin-top:10px;">
+        <button type="button" class="btn-accent btn-sm" onclick="AdminModule.meAddItem()">＋ Listeye Ekle</button>
+      </div>
+
+      <div class="row-flex" style="justify-content:flex-end; margin-top:18px; padding-top:14px; border-top:1px dashed var(--border);">
+        <button type="button" class="btn-secondary" onclick="AdminModule.closeMediaEditor()">Vazgeç</button>
+        <button type="button" class="btn-primary" id="meSaveBtn" onclick="AdminModule.saveMediaEditor()">💾 Kaydet</button>
       </div>
     </div>
   </div>

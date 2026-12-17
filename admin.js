@@ -601,20 +601,290 @@ const AdminModule = (() => {
       if (!res.ok) return App.showToast(res.error || 'Toplu aktarım başarısız.');
 
       document.getElementById('jsonPasteBox').value = '';
-      App.showToast(`${res.count || list.length} soru havuza aktarıldı.`);
+      App.showToast(`${res.count || list.length} soru havuza aktarıldı. Medya eklemek için listeden seçip "Medya" butonunu kullanın.`);
       await App.refreshAll();
+      const mf = document.getElementById('poolFilterMedia');
+      if (mf) { mf.value = 'none'; renderQuestionsPool(); }
+      document.getElementById('poolTableBody')?.closest('.card')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     } catch (err) {
       App.showToast('JSON hatası: ' + err.message);
     }
   }
 
+  /* ======================================================================
+     SORU MEDYA EDİTÖRÜ (JSON ile eklenmiş sorulara ses/görsel/video/metin ekleme)
+     ====================================================================== */
+  const MEDIA_TYPE_INFO = {
+    audio: { icon: '🎧', label: 'Ses' },
+    image: { icon: '🖼️', label: 'Görsel' },
+    video: { icon: '🎬', label: 'Video' },
+    link: { icon: '🔗', label: 'Bağlantı' },
+    text: { icon: '📄', label: 'Metin' }
+  };
+
+  const mediaEditor = { ids: [], items: [], mode: 'degistir', kind: 'Okuma Parçası' };
+
+  function mediaTypesOfQuestion(q) {
+    return App.splitMedia(q.ust_metin_veya_ses).map(part => App.mediaTypeOf(part));
+  }
+
+  function mediaChipsHtml(q) {
+    const parts = App.splitMedia(q.ust_metin_veya_ses);
+    if (!parts.length) return '<span class="me-chip me-chip-empty">Medya yok</span>';
+    return parts.map(part => {
+      const type = App.mediaTypeOf(part);
+      const info = MEDIA_TYPE_INFO[type] || MEDIA_TYPE_INFO.text;
+      const content = App.mediaContentOf(part);
+      const short = type === 'text' ? content.replace(/\s+/g, ' ').slice(0, 42) + (content.length > 42 ? '…' : '') : '';
+      return `<span class="me-chip me-chip-${type}" title="${escapeAttr(content.slice(0, 300))}">${info.icon} ${info.label}${short ? ': ' + escapeHtml(short) : ''}</span>`;
+    }).join('');
+  }
+
+  function openMediaEditor(ids) {
+    const list = (ids || []).filter(Boolean);
+    if (!list.length) return App.showToast('Önce en az bir soru seçin.');
+
+    mediaEditor.ids = list;
+    mediaEditor.kind = 'Okuma Parçası';
+    const single = list.length === 1;
+
+    if (single) {
+      const q = App.state.questions.find(x => x.soru_id === list[0]);
+      mediaEditor.items = App.splitMedia(q?.ust_metin_veya_ses);
+      mediaEditor.mode = 'degistir';
+    } else {
+      mediaEditor.items = [];
+      mediaEditor.mode = 'ekle';
+    }
+
+    const q0 = single ? App.state.questions.find(x => x.soru_id === list[0]) : null;
+    document.getElementById('meSubtitle').textContent = single
+      ? `${list[0]} · ${(q0?.soru_kok || '(Üst içerik sorusu)').slice(0, 90)}`
+      : `${list.length} soruya aynı medya uygulanacak (ör. ortak bir okuma metni veya dinleme kaydı).`;
+    document.getElementById('meListTitle').textContent = single ? 'Bu sorunun medyası' : 'Eklenecek medya';
+    document.getElementById('meModeBox').style.display = single ? 'none' : 'grid';
+    const radios = document.querySelectorAll('input[name="meMode"]');
+    radios.forEach(r => { r.checked = r.value === mediaEditor.mode; });
+
+    document.getElementById('meDraft').value = '';
+    document.getElementById('meDraftPreview').innerHTML = '';
+    meSelectKind('Okuma Parçası');
+    renderMediaEditorItems();
+    updateMediaEditorSaveLabel();
+    document.getElementById('mediaEditorModal').style.display = 'flex';
+  }
+
+  function openMediaEditorForSelected() {
+    const ids = Array.from(document.querySelectorAll('.pool-row-check:checked')).map(cb => cb.value);
+    openMediaEditor(ids);
+  }
+
+  function closeMediaEditor() {
+    const modal = document.getElementById('mediaEditorModal');
+    if (modal) modal.style.display = 'none';
+    // Açık ses oynatıcılarını durdur
+    modal?.querySelectorAll('audio, video').forEach(el => { try { el.pause(); } catch { /* yoksay */ } });
+    const items = document.getElementById('meItems');
+    if (items) items.innerHTML = '';
+  }
+
+  function meSelectKind(kind) {
+    mediaEditor.kind = kind;
+    document.querySelectorAll('.me-kind-btn').forEach(btn => {
+      btn.className = (btn.dataset.kind === kind ? 'btn-primary' : 'btn-secondary') + ' btn-sm me-kind-btn';
+    });
+    const lbl = document.getElementById('meDraftLabel');
+    const ta = document.getElementById('meDraft');
+    if (kind.includes('Ses')) {
+      lbl.textContent = 'Ses / MP3 Bağlantısı (Google Drive veya doğrudan MP3 URL)';
+      ta.placeholder = 'Google Drive paylaşım bağlantısı veya MP3 URL yapıştırın...';
+    } else if (kind.includes('Görsel')) {
+      lbl.textContent = 'Görsel Bağlantısı (Google Drive görsel linki veya resim URL)';
+      ta.placeholder = 'Görsel URL yapıştırın (https://...)';
+    } else if (kind.includes('Video')) {
+      lbl.textContent = 'Video Bağlantısı (YouTube, Google Drive video veya MP4 URL)';
+      ta.placeholder = 'Video URL yapıştırın (YouTube veya Drive video linki)';
+    } else {
+      lbl.textContent = 'Metin / Okuma Parçası';
+      ta.placeholder = 'Okuma parçasını veya yönerge metnini yazın...';
+    }
+    meDraftChanged();
+  }
+
+  function formatDraftMedia() {
+    const raw = document.getElementById('meDraft')?.value.trim() || '';
+    if (!raw) return '';
+    return raw.startsWith('[') ? raw : `[${mediaEditor.kind}] ${raw}`;
+  }
+
+  function meDraftChanged() {
+    const box = document.getElementById('meDraftPreview');
+    if (!box) return;
+    const formatted = formatDraftMedia();
+    box.innerHTML = formatted ? App.renderMediaPlayerHtml(formatted, true) : '';
+  }
+
+  function meAddItem() {
+    const formatted = formatDraftMedia();
+    if (!formatted) return App.showToast('Önce bir bağlantı veya metin girin.');
+
+    // Ses / görsel / video bir bağlantı olmalı; metin serbest
+    const kindName = (formatted.match(/^\[([^\]]+)\]/) || [])[1] || '';
+    if (/ses|görsel|video/i.test(kindName) && !/^https?:\/\//i.test(App.mediaContentOf(formatted))) {
+      return App.showToast('Geçerli bir bağlantı girin (https:// ile başlamalı).');
+    }
+    if (formatted.includes(App.MEDIA_SEP.trim())) return App.showToast('Metin içinde "<<<MEDYA>>>" ifadesi kullanılamaz.');
+
+    if (mediaEditor.items.includes(formatted)) return App.showToast('Bu medya listede zaten var.');
+    mediaEditor.items.push(formatted);
+    document.getElementById('meDraft').value = '';
+    document.getElementById('meDraftPreview').innerHTML = '';
+    renderMediaEditorItems();
+    updateMediaEditorSaveLabel();
+  }
+
+  function meRemoveItem(index) {
+    mediaEditor.items.splice(index, 1);
+    renderMediaEditorItems();
+    updateMediaEditorSaveLabel();
+  }
+
+  function meMoveItem(index, dir) {
+    const j = index + dir;
+    if (j < 0 || j >= mediaEditor.items.length) return;
+    const arr = mediaEditor.items;
+    [arr[index], arr[j]] = [arr[j], arr[index]];
+    renderMediaEditorItems();
+  }
+
+  function meSetMode(mode) {
+    mediaEditor.mode = mode;
+    updateMediaEditorSaveLabel();
+  }
+
+  function renderMediaEditorItems() {
+    const box = document.getElementById('meItems');
+    if (!box) return;
+    const single = mediaEditor.ids.length === 1;
+
+    if (!mediaEditor.items.length) {
+      box.innerHTML = `<p class="pf-muted" style="margin:0 0 12px;">${single ? 'Bu sorunun henüz medyası yok.' : 'Henüz eklenecek medya yok.'} Aşağıdan ekleyin.</p>`;
+      return;
+    }
+
+    box.innerHTML = mediaEditor.items.map((item, i) => {
+      const type = App.mediaTypeOf(item);
+      const info = MEDIA_TYPE_INFO[type] || MEDIA_TYPE_INFO.text;
+      return `
+        <div class="me-item">
+          <div class="me-item-head">
+            <span class="me-chip me-chip-${type}">${info.icon} ${info.label}</span>
+            <div class="row-flex" style="gap:4px;">
+              <button type="button" class="btn-secondary btn-sm" ${i === 0 ? 'disabled' : ''} onclick="AdminModule.meMoveItem(${i}, -1)" aria-label="Yukarı taşı">▲</button>
+              <button type="button" class="btn-secondary btn-sm" ${i === mediaEditor.items.length - 1 ? 'disabled' : ''} onclick="AdminModule.meMoveItem(${i}, 1)" aria-label="Aşağı taşı">▼</button>
+              <button type="button" class="btn-danger btn-sm" onclick="AdminModule.meRemoveItem(${i})">Kaldır</button>
+            </div>
+          </div>
+          ${App.renderMediaPlayerHtml(item, true)}
+        </div>`;
+    }).join('');
+  }
+
+  function updateMediaEditorSaveLabel() {
+    const btn = document.getElementById('meSaveBtn');
+    if (!btn) return;
+    const n = mediaEditor.ids.length;
+    btn.textContent = n === 1 ? '💾 Kaydet' : `💾 ${n} Soruya Uygula`;
+  }
+
+  async function saveMediaEditor() {
+    const ids = mediaEditor.ids.slice();
+    const single = ids.length === 1;
+    const mode = single ? 'degistir' : mediaEditor.mode;
+
+    // Bekleyen taslak varsa kullanıcı "Listeye Ekle"yi unutmuş olabilir
+    if (document.getElementById('meDraft')?.value.trim()) {
+      return App.showToast('Yazdığınız medya henüz listeye eklenmedi. "＋ Listeye Ekle"ye basın veya alanı temizleyin.');
+    }
+
+    if (!mediaEditor.items.length) {
+      if (mode === 'ekle') return App.showToast('Eklenecek medya yok.');
+      const msg = single
+        ? 'Bu sorunun tüm medyası kaldırılacak. Devam edilsin mi?'
+        : `${ids.length} sorunun mevcut medyası tamamen silinecek. Devam edilsin mi?`;
+      if (!confirm(msg)) return;
+    } else if (mode === 'degistir' && !single) {
+      if (!confirm(`${ids.length} sorunun mevcut medyası silinip yerine bu liste konulacak. Devam edilsin mi?`)) return;
+    }
+
+    const btn = document.getElementById('meSaveBtn');
+    if (btn) { btn.disabled = true; btn.textContent = 'Kaydediliyor…'; }
+
+    const res = await App.apiCall({
+      action: 'updateQuestionsMedia',
+      soru_idler: ids,
+      mod: mode,
+      medya: App.joinMedia(mediaEditor.items)
+    });
+
+    if (btn) btn.disabled = false;
+    updateMediaEditorSaveLabel();
+    if (!res.ok) return App.showToast(res.error || 'Medya kaydedilemedi.');
+
+    const missing = (res.bulunamayan || []).length;
+    App.showToast(`${res.guncellenen} sorunun medyası güncellendi.${missing ? ` (${missing} soru bulunamadı)` : ''}`);
+    closeMediaEditor();
+    await App.refreshAll();
+  }
+
+  function mediaSummaryText(raw) {
+    const parts = App.splitMedia(raw);
+    if (!parts.length) return '';
+    return parts.map(part => {
+      const type = App.mediaTypeOf(part);
+      const info = MEDIA_TYPE_INFO[type] || MEDIA_TYPE_INFO.text;
+      return type === 'text' ? App.mediaContentOf(part).replace(/\s+/g, ' ').slice(0, 80) : `${info.icon} ${info.label}`;
+    }).join(' · ');
+  }
+
+  /** Yazdırılabilir kâğıtta: metinler olduğu gibi, ses/görsel/video için kısa not + bağlantı. */
+  function paperMediaHtml(raw) {
+    const parts = App.splitMedia(raw);
+    return parts.map(part => {
+      const type = App.mediaTypeOf(part);
+      const content = App.mediaContentOf(part);
+      if (type === 'text') {
+        return `<div style="margin:6px 0; padding:8px; background:#f8fafc; border-radius:6px; white-space:pre-wrap;">${escapeHtml(content)}</div>`;
+      }
+      const info = MEDIA_TYPE_INFO[type] || MEDIA_TYPE_INFO.link;
+      if (type === 'image') {
+        const id = extractDriveId(content);
+        const src = id ? `https://drive.google.com/thumbnail?id=${id}&sz=w900` : content;
+        return `<div style="margin:6px 0;"><img src="${escapeAttr(src)}" alt="" style="max-width:100%; max-height:260px;" /></div>`;
+      }
+      return `<div style="margin:6px 0; font-size:0.85rem; color:#475569;">${info.icon} ${info.label}: ${escapeHtml(content)}</div>`;
+    }).join('');
+  }
+
+  function extractDriveId(url) {
+    const m = String(url).match(/\/d\/([a-zA-Z0-9_-]{10,})/) || String(url).match(/[?&]id=([a-zA-Z0-9_-]{10,})/);
+    return m ? m[1] : '';
+  }
+
   function getFilteredPoolQuestions() {
     const examFilter = document.getElementById('poolFilterExam')?.value || '';
     const skillFilter = document.getElementById('poolFilterSkill')?.value || '';
+    const mediaFilter = document.getElementById('poolFilterMedia')?.value || '';
 
     return App.state.questions.filter(q => {
       if (examFilter && q.sinav_turu !== examFilter) return false;
       if (skillFilter && q.beceri !== skillFilter) return false;
+      if (mediaFilter) {
+        const types = mediaTypesOfQuestion(q);
+        if (mediaFilter === 'none' && types.length) return false;
+        if (mediaFilter === 'any' && !types.length) return false;
+        if (['audio', 'image', 'video', 'text'].includes(mediaFilter) && !types.includes(mediaFilter)) return false;
+      }
       return true;
     });
   }
@@ -624,8 +894,13 @@ const AdminModule = (() => {
     if (!tbody) return;
 
     const list = getFilteredPoolQuestions();
+    const countBadge = document.getElementById('poolCountBadge');
+    if (countBadge) {
+      const total = App.state.questions.length;
+      countBadge.textContent = list.length === total ? `${total} soru` : `${list.length} / ${total} soru`;
+    }
     if (!list.length) {
-      tbody.innerHTML = `<tr><td colspan="6" style="color:var(--muted);">Kayıtlı soru bulunmuyor.</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="6" style="color:var(--muted);">Bu filtreye uyan soru bulunmuyor.</td></tr>`;
       return;
     }
 
@@ -637,10 +912,13 @@ const AdminModule = (() => {
         <td><span class="badge">${escapeHtml(q.beceri)}</span></td>
         <td>
           <div><strong>${escapeHtml(q.soru_kok || '(Üst İçerik Sorusu)')}</strong></div>
-          ${q.ust_metin_veya_ses ? App.renderMediaPlayerHtml(q.ust_metin_veya_ses, true) : ''}
+          <div class="me-chips">${mediaChipsHtml(q)}</div>
         </td>
         <td>
-          <button type="button" class="btn-danger btn-sm" onclick="AdminModule.deleteSingleQuestion('${escapeAttr(q.soru_id)}')">Sil</button>
+          <div class="row-flex" style="flex-wrap:nowrap;">
+            <button type="button" class="btn-accent btn-sm" onclick="AdminModule.openMediaEditor(['${escapeAttr(q.soru_id)}'])">🎧 Medya</button>
+            <button type="button" class="btn-danger btn-sm" onclick="AdminModule.deleteSingleQuestion('${escapeAttr(q.soru_id)}')">Sil</button>
+          </div>
         </td>
       </tr>
     `).join('');
@@ -684,7 +962,7 @@ const AdminModule = (() => {
     box.innerHTML = App.state.questions.map((q, i) => `
       <label class="option-item">
         <input type="checkbox" class="exam-q-check" value="${escapeAttr(q.soru_id)}" />
-        <span><strong>${i + 1}.</strong> [${escapeHtml(q.sinav_turu)} · ${escapeHtml(q.beceri)}] ${escapeHtml(q.soru_kok || q.ust_metin_veya_ses || '')}</span>
+        <span><strong>${i + 1}.</strong> [${escapeHtml(q.sinav_turu)} · ${escapeHtml(q.beceri)}] ${escapeHtml(q.soru_kok || mediaSummaryText(q.ust_metin_veya_ses))}</span>
       </label>
     `).join('');
   }
@@ -751,7 +1029,7 @@ const AdminModule = (() => {
           return `
             <div style="margin-bottom:16px;">
               <strong>Soru ${idx + 1}.</strong> <span>[${escapeHtml(q.beceri)}]</span>
-              ${q.ust_metin_veya_ses ? `<div style="margin:6px 0; padding:8px; background:#f8fafc; border-radius:6px;">${escapeHtml(q.ust_metin_veya_ses)}</div>` : ''}
+              ${paperMediaHtml(q.ust_metin_veya_ses)}
               <div style="margin:6px 0;">${escapeHtml(q.soru_kok || '')}</div>
               ${opts.map((o, i) => `<div style="margin-left:14px;">${String.fromCharCode(65 + i)}) ${escapeHtml(o)}</div>`).join('')}
             </div>
@@ -1704,6 +1982,16 @@ const AdminModule = (() => {
     toggleSelectAllPool,
     deleteSingleQuestion,
     deleteSelectedQuestions,
+    openMediaEditor,
+    openMediaEditorForSelected,
+    closeMediaEditor,
+    meSelectKind,
+    meDraftChanged,
+    meAddItem,
+    meRemoveItem,
+    meMoveItem,
+    meSetMode,
+    saveMediaEditor,
     assignOnlineExamFromSelection,
     buildPrintableExamSheet,
     renderNoteFlashcardPreview,

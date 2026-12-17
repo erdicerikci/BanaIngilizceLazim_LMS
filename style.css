@@ -1106,3 +1106,25 @@ body.theme-student .pf-comment-box { background: linear-gradient(135deg, #ecfdf5
 .menu-sub { justify-content: flex-start; text-align: left; }
 .menu-parent { justify-content: space-between; }
 .pf-delta.flat { background: #f1f5f9; color: #475569; border: 1px solid #cbd5e1; }
+
+/* ==========================================================================
+   SORU MEDYA EDİTÖRÜ
+   ========================================================================== */
+.modal-card.modal-wide { width: min(760px, 94vw); max-width: 760px; max-height: 90vh; overflow-y: auto; }
+.me-section-title { margin: 16px 0 8px; font-size: 0.78rem; font-weight: 900; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.me-mode { display: grid; gap: 8px; margin: 4px 0 6px; }
+.me-radio { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border: 2px solid var(--border); border-radius: 12px; cursor: pointer; margin: 0; font-weight: 600; background: #fff; }
+.me-radio:hover { border-color: #a5b4fc; }
+.me-radio:has(input:checked) { border-color: var(--primary); background: rgba(99, 102, 241, 0.06); }
+.me-radio input { margin-top: 3px; flex-shrink: 0; }
+.me-radio small { display: block; color: var(--muted); font-weight: 500; margin-top: 2px; }
+.me-item { padding: 10px 12px; margin-bottom: 10px; border-radius: 14px; background: var(--surface-sunk); border: 1px solid var(--border); }
+.me-item-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+.me-item .audio-card { margin-bottom: 0; }
+.me-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.me-chip { display: inline-flex; align-items: center; gap: 4px; padding: 3px 10px; border-radius: 999px; font-size: 0.76rem; font-weight: 800; border: 1px solid var(--border); background: #f1f5f9; color: #334155; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.me-chip-audio { background: #eef2ff; border-color: #c7d2fe; color: #3730a3; }
+.me-chip-image { background: #ecfeff; border-color: #a5f3fc; color: #0e7490; }
+.me-chip-video { background: #fdf2f8; border-color: #fbcfe8; color: #9d174d; }
+.me-chip-text { background: #f0fdf4; border-color: #bbf7d0; color: #166534; }
+.me-chip-empty { background: transparent; border-style: dashed; color: var(--muted); font-weight: 700; }

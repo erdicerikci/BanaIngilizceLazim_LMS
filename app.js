@@ -446,7 +446,49 @@ const App = (() => {
     `;
   }
 
+  // Bir sorada birden fazla medya (ör. okuma metni + ses) bu ayraçla tutulur.
+  const MEDIA_SEP = '\n<<<MEDYA>>>\n';
+
+  function splitMedia(rawValue) {
+    return String(rawValue || '')
+      .split(MEDIA_SEP)
+      .map(x => x.trim())
+      .filter(Boolean);
+  }
+
+  function joinMedia(parts) {
+    return (parts || []).map(x => String(x || '').trim()).filter(Boolean).join(MEDIA_SEP);
+  }
+
+  /** Bir medya parçasının türü: audio | image | video | link | text */
+  function mediaTypeOf(part) {
+    const str = String(part || '').trim();
+    if (!str) return 'text';
+    if (str.startsWith('data:audio/')) return 'audio';
+    const match = str.match(/^\[([^\]]+)\]\s*(.*)$/s);
+    const kind = (match ? match[1] : '').toLowerCase();
+    const content = match ? match[2].trim() : str;
+    if (!/^https?:\/\//i.test(content)) return 'text';
+    if (kind.includes('görsel') || /\.(png|jpe?g|webp|gif)(\?|$)/i.test(content)) return 'image';
+    if (kind.includes('ses') || kind.includes('dinleme') || /\.(mp3|wav|ogg|m4a|aac)(\?|$)/i.test(content)) return 'audio';
+    if (kind.includes('video') || extractYoutubeId(content) || /\.(mp4|webm)(\?|$)/i.test(content)) return 'video';
+    return 'link';
+  }
+
+  function mediaContentOf(part) {
+    const m = String(part || '').trim().match(/^\[([^\]]+)\]\s*(.*)$/s);
+    return m ? m[2].trim() : String(part || '').trim();
+  }
+
   function renderMediaPlayerHtml(rawValue, compact = false) {
+    const parts = splitMedia(rawValue);
+    if (parts.length > 1) {
+      return parts.map(part => renderSingleMediaHtml(part, compact)).join('');
+    }
+    return renderSingleMediaHtml(parts[0] || '', compact);
+  }
+
+  function renderSingleMediaHtml(rawValue, compact = false) {
     const str = String(rawValue || '').trim();
     if (!str) return '';
 
@@ -641,6 +683,11 @@ const App = (() => {
     markAllNotificationsRead,
     replyStudentQuestionPrompt,
     renderMediaPlayerHtml,
+    splitMedia,
+    joinMedia,
+    mediaTypeOf,
+    mediaContentOf,
+    MEDIA_SEP,
     hydrateDriveAudioPlayers,
     showDriveEmbed,
     refreshAll,
