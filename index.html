@@ -273,13 +273,19 @@
 
           <div class="card">
             <div class="row-flex" style="justify-content:space-between;">
-              <h3 style="margin:0;">Öğrenci Sınav, Seviye Tespit & Görev Detayı</h3>
-              <select id="detailStudentSelect" style="width:auto; min-width:220px;" onchange="AdminModule.renderStudentDetailBreakdown()">
+              <h3 style="margin:0;">Öğrenci Profili &amp; Test Detayı</h3>
+              <select id="detailStudentSelect" style="width:auto; min-width:220px;" onchange="AdminModule.openStudentProfile(this.value)">
                 <option value="">-- Öğrenci Seçin --</option>
               </select>
             </div>
-            <div id="studentDetailBreakdown" style="margin-top:14px;"></div>
+            <p style="margin:10px 0 0;">Bir öğrenci seçin; testleri, soru soru analizi, beceri özeti ve yorum alanı tek sayfada açılır.</p>
+            <div id="studentDetailBreakdown"></div>
           </div>
+        </section>
+
+        <!-- ==================== ÖĞRENCİ PROFİLİ ==================== -->
+        <section id="panel-adm-student-profile" class="panel">
+          <div id="studentProfileRoot"></div>
         </section>
 
         <section id="panel-adm-pool" class="panel">

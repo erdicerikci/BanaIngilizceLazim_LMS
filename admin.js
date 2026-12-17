@@ -18,6 +18,9 @@ const AdminModule = (() => {
     renderNoteFlashcardPreview();
     renderAdminAssignments();
     populateSettingsForm();
+    if (profileState.username && document.getElementById('panel-adm-student-profile')?.classList.contains('active')) {
+      renderStudentProfile();
+    }
   }
 
   function populateStudentDropdowns() {
@@ -221,7 +224,7 @@ const AdminModule = (() => {
     if (quickDelBody) {
       quickDelBody.innerHTML = students.length ? students.map(s => `
         <tr>
-          <td><strong>${escapeHtml(s.ad_soyad)}</strong></td>
+          <td><button type="button" class="pf-link" onclick="AdminModule.openStudentProfile('${escapeAttr(s.kullanici_adi)}')">${escapeHtml(s.ad_soyad)}</button></td>
           <td><code>${escapeHtml(s.kullanici_adi)}</code></td>
           <td>${escapeHtml(s.hedef_sinav)}</td>
           <td><span class="badge">${escapeHtml(s.grup_sinif || 'Bireysel')}</span></td>
@@ -247,6 +250,9 @@ const AdminModule = (() => {
           <td><span class="badge">${escapeHtml(s.durum || 'aktif')}</span></td>
           <td>
             <div class="row-flex">
+              <button type="button" class="btn-accent btn-sm" onclick="AdminModule.openStudentProfile('${escapeAttr(s.kullanici_adi)}')">
+                📊 Profil
+              </button>
               <button type="button" class="btn-primary btn-sm" onclick="AdminModule.updateStudentExam('${escapeAttr(s.id)}', '${escapeAttr(s.ad_soyad)}')">
                 Sınavı Kaydet
               </button>
@@ -283,7 +289,7 @@ const AdminModule = (() => {
         return `
           <div style="margin-bottom:12px;">
             <div style="display:flex; justify-content:space-between; font-size:0.88rem; margin-bottom:4px;">
-              <span><strong>${escapeHtml(s.ad_soyad)}</strong> (@${escapeHtml(s.kullanici_adi)}) · <em>${escapeHtml(s.hedef_sinav)}</em></span>
+              <span><button type="button" class="pf-link" onclick="AdminModule.openStudentProfile('${escapeAttr(s.kullanici_adi)}')"><strong>${escapeHtml(s.ad_soyad)}</strong></button> (@${escapeHtml(s.kullanici_adi)}) · <em>${escapeHtml(s.hedef_sinav)}</em></span>
               <span>${done}/${stuAssignments.length} (%${pct})</span>
             </div>
             <div style="height:10px; background:var(--surface-sunk); border-radius:999px; overflow:hidden; border:1px solid var(--border);">
@@ -404,48 +410,9 @@ const AdminModule = (() => {
   }
 
   function renderStudentDetailBreakdown() {
+    // Eski satır içi detay yerine artık ayrı "Öğrenci Profili" sayfası kullanılıyor.
     const box = document.getElementById('studentDetailBreakdown');
-    const username = document.getElementById('detailStudentSelect')?.value || '';
-    if (!box) return;
-
-    if (!username) {
-      box.innerHTML = `<p style="color:var(--muted); margin:0;">Detayını görmek için yukarıdan bir öğrenci seçin.</p>`;
-      return;
-    }
-
-    const stu = App.state.users.find(u => u.kullanici_adi === username);
-    const items = App.state.assignments.filter(a => {
-      const t = String(a.hedef_kullanici_veya_grup || '').toLowerCase();
-      return t === 'tumu' || t === username.toLowerCase() || (stu?.grup_sinif && t === String(stu.grup_sinif).toLowerCase());
-    });
-
-    if (!items.length) {
-      box.innerHTML = `<p style="color:var(--muted); margin:0;">Bu öğrenci için kayıtlı görev veya seviye tespit verisi yok.</p>`;
-      return;
-    }
-
-    box.innerHTML = items.map(a => {
-      let parsed = {};
-      try { parsed = JSON.parse(a.ogrenci_cevabi_json || '{}'); } catch { parsed = {}; }
-      const answers = Array.isArray(parsed.answers) ? parsed.answers : [];
-
-      return `
-        <div style="padding:12px; border:1px solid var(--border); border-radius:10px; margin-bottom:10px; background:var(--surface-sunk);">
-          <div class="row-flex" style="justify-content:space-between;">
-            <strong>${escapeHtml(a.baslik)}</strong>
-            <div>
-              <span class="badge">${escapeHtml(a.modul)}</span>
-              <span class="badge">${escapeHtml(a.durum)}</span>
-              ${a.puan ? `<span class="badge">Puan: ${escapeHtml(String(a.puan))}</span>` : ''}
-            </div>
-          </div>
-          ${answers.length
-            ? buildPlacementReportHtml(a, parsed)
-            : `<div style="margin-top:6px; font-size:0.86rem; color:var(--muted);">Yanıt: ${escapeHtml(parsed.response_text || a.ogrenci_cevabi_json || 'Henüz yok')}</div>`
-          }
-        </div>
-      `;
-    }).join('');
+    if (box) box.innerHTML = '';
   }
 
   function selectMediaKind(kind) {
@@ -1164,6 +1131,528 @@ const AdminModule = (() => {
     App.hydrateDriveAudioPlayers(board);
   }
 
+  /* ======================================================================
+     ÖĞRENCİ PROFİLİ & TEST DETAYI
+     ====================================================================== */
+  const profileState = {
+    username: '',
+    tab: 'overview',          // overview | tests | tasks
+    open: {},                 // odev_id -> açık mı
+    filter: {}                // odev_id -> all | wrong | blank | review
+  };
+
+  const lcs = v => String(v === undefined || v === null ? '' : v).trim().toLowerCase();
+
+  function parseJson(raw, fallback) {
+    if (raw && typeof raw === 'object') return raw;
+    try {
+      const v = JSON.parse(raw || '');
+      return v === null || v === undefined ? fallback : v;
+    } catch { return fallback; }
+  }
+
+  function formatDuration(sec) {
+    const n = Number(sec);
+    if (!isFinite(n) || n <= 0) return '—';
+    const m = Math.floor(n / 60);
+    const s = n % 60;
+    if (m === 0) return `${s} sn`;
+    return s ? `${m} dk ${s} sn` : `${m} dk`;
+  }
+
+  function toDate(v) {
+    if (!v) return null;
+    const str = String(v).trim();
+    const d = new Date(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(str) ? str.replace(' ', 'T') : str);
+    return isNaN(d.getTime()) ? null : d;
+  }
+
+  function formatDate(d) {
+    if (!d) return '—';
+    return d.toLocaleDateString('tr-TR', { day: '2-digit', month: 'short', year: 'numeric' }) + ' ' +
+      d.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
+  }
+
+  function formatShortDate(d) {
+    return d ? d.toLocaleDateString('tr-TR', { day: '2-digit', month: '2-digit' }) : '';
+  }
+
+  function isTestRow(row, parsedAns) {
+    const meta = parseJson(row.soru_veya_icerik_json, {});
+    return Array.isArray(meta.question_ids) || Array.isArray(parsedAns.answers);
+  }
+
+  function isPlacementRow(row) {
+    // Öğrenci tarafındaki isPlacementAssignment ile aynı kural
+    const meta = parseJson(row.soru_veya_icerik_json, {});
+    if (meta.test_category === 'practice') return false;
+    if (meta.test_category === 'placement') return true;
+    const m = lcs(row.modul);
+    const title = lcs(row.baslik);
+    return m.includes('seviye tespit') || title.includes('seviye tespit') || title.includes('placement');
+  }
+
+  function splitLevelTopic(raw) {
+    const parts = String(raw || '').split(' - ');
+    return { level: (parts[0] || '').trim(), topic: parts.slice(1).join(' - ').trim() };
+  }
+
+  function answerStatus(item) {
+    const given = String(item.cevap || '').trim();
+    const blank = !given || given.startsWith('(Boş');
+    if (item.is_correct === true) return 'correct';
+    if (item.is_correct === false) return blank ? 'blank' : 'wrong';
+    return 'review';
+  }
+
+  /** Öğrencinin tüm görev/test kayıtlarını tek listede toplar. */
+  function collectStudentWork(stu) {
+    const username = lcs(stu.kullanici_adi);
+    const group = lcs(stu.grup_sinif);
+    const all = App.state.assignments || [];
+
+    const own = all.filter(a => lcs(a.hedef_kullanici_veya_grup) === username);
+    const copiedSources = new Set(own.map(a => String(a.kaynak_odev_id || '')).filter(Boolean));
+
+    // Grup/tümü şablonları: öğrenci henüz kendi kopyasını oluşturmadıysa "bekliyor" sayılır
+    const pendingTemplates = all.filter(a => {
+      const t = lcs(a.hedef_kullanici_veya_grup);
+      if (t === username) return false;
+      const matches = t === 'tumu' || (group && group !== 'bireysel' && t === group);
+      return matches && !copiedSources.has(String(a.odev_id));
+    });
+
+    const build = (row, isTemplate) => {
+      const parsed = isTemplate ? {} : parseJson(row.ogrenci_cevabi_json, {});
+      const answers = Array.isArray(parsed.answers) ? parsed.answers : [];
+      const test = isTestRow(row, parsed);
+      const done = !isTemplate && lcs(row.durum) === 'tamamlandi';
+      const pool = App.state.questions || [];
+
+      const enriched = answers.map((item, idx) => {
+        const q = pool.find(x => x.soru_id === item.soru_id) || {};
+        const lt = splitLevelTopic(q.seviye_konu);
+        return Object.assign({}, item, {
+          soru_no: item.soru_no || (idx + 1),
+          konu: item.konu || lt.topic || q.kazanim || '',
+          seviye: item.seviye || lt.level || '',
+          soru_kok: item.soru_kok || q.soru_kok || '',
+          aciklama: q.aciklama || '',
+          secenekler: parseJson(q.secenekler_json, []),
+          status: answerStatus(item)
+        });
+      });
+
+      const graded = enriched.filter(x => x.is_correct === true || x.is_correct === false);
+      const correct = enriched.filter(x => x.is_correct === true).length;
+      const submittedAt = toDate(parsed.submitted_at) || toDate(row.guncelleme_tarihi);
+
+      return {
+        row,
+        odevId: String(row.odev_id),
+        title: row.baslik || 'Görev',
+        modul: row.modul || '',
+        isTest: test,
+        isPlacement: isPlacementRow(row),
+        isTemplate,
+        done,
+        answers: enriched,
+        graded: graded.length,
+        correct,
+        pct: graded.length ? Math.round((correct / graded.length) * 100) : null,
+        submittedAt,
+        durationSec: Number(parsed.duration_sec) || 0,
+        limitMin: Number(parsed.time_limit_min) || Number(parseJson(row.soru_veya_icerik_json, {}).duration_min) || 0,
+        notes: parseJson(row.ogretmen_soru_notlari_json, {}),
+        general: row.ogretmen_geri_bildirim || '',
+        shared: lcs(row.onay_durumu) === 'onaylandi',
+        responseText: parsed.response_text || '',
+        score: row.puan || ''
+      };
+    };
+
+    const items = own.map(r => build(r, false)).concat(pendingTemplates.map(r => build(r, true)));
+    return items;
+  }
+
+  function initials(name) {
+    return String(name || '?').trim().split(/\s+/).slice(0, 2).map(w => w[0] || '').join('').toUpperCase() || '?';
+  }
+
+  function openStudentProfile(username) {
+    if (!username) return;
+    profileState.username = username;
+    profileState.tab = 'overview';
+    renderStudentProfile();
+    App.openPanel('panel-adm-student-profile');
+  }
+
+  function closeStudentProfile() {
+    App.openPanel('panel-adm-students');
+  }
+
+  function setProfileTab(tab) {
+    profileState.tab = tab;
+    renderStudentProfile();
+  }
+
+  function toggleProfileAttempt(odevId) {
+    profileState.open[odevId] = !profileState.open[odevId];
+    renderStudentProfile();
+  }
+
+  function setAttemptFilter(odevId, filter) {
+    profileState.filter[odevId] = filter;
+    renderStudentProfile();
+  }
+
+  /* ---------- Grafikler (tek seri, tek ton) ---------- */
+  function buildTrendChartHtml(attempts) {
+    const pts = attempts.filter(a => a.pct !== null);
+    if (pts.length < 2) {
+      return `<p class="pf-muted" style="margin:0;">Gelişim grafiği için en az iki puanlanmış test gerekir.</p>`;
+    }
+    const W = 640, H = 200, L = 38, R = 22, T = 18, B = 30;
+    const innerW = W - L - R, innerH = H - T - B;
+    const x = i => L + (pts.length === 1 ? innerW / 2 : (innerW * i) / (pts.length - 1));
+    const y = v => T + innerH - (innerH * v) / 100;
+
+    const grid = [0, 50, 100].map(v => `
+      <line class="pf-grid" x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}"></line>
+      <text class="pf-axis" x="${L - 8}" y="${y(v) + 4}" text-anchor="end">${v}</text>`).join('');
+
+    const path = pts.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(p.pct).toFixed(1)}`).join(' ');
+    const step = Math.ceil(pts.length / 7);
+
+    const dots = pts.map((p, i) => `
+      <circle class="pf-dot" cx="${x(i).toFixed(1)}" cy="${y(p.pct).toFixed(1)}" r="5">
+        <title>${escapeHtml(p.title)} · %${p.pct} (${p.correct}/${p.graded}) · ${escapeHtml(formatDate(p.submittedAt))}</title>
+      </circle>
+      ${i % step === 0 || i === pts.length - 1 ? `<text class="pf-axis" x="${x(i).toFixed(1)}" y="${H - 8}" text-anchor="middle">${escapeHtml(formatShortDate(p.submittedAt))}</text>` : ''}`).join('');
+
+    const last = pts[pts.length - 1];
+    const lastLabel = `<text class="pf-endlabel" x="${Math.min(x(pts.length - 1), W - R - 4).toFixed(1)}" y="${(y(last.pct) - 12).toFixed(1)}" text-anchor="end">%${last.pct}</text>`;
+
+    return `
+      <svg viewBox="0 0 ${W} ${H}" class="pf-chart" role="img" aria-label="Test doğruluk yüzdesinin zamana göre gelişimi">
+        ${grid}
+        <path class="pf-line" d="${path}"></path>
+        ${dots}
+        ${lastLabel}
+      </svg>`;
+  }
+
+  function buildBarListHtml(rows, emptyText) {
+    if (!rows.length) return `<p class="pf-muted" style="margin:0;">${emptyText}</p>`;
+    return rows.map(r => `
+      <div class="pf-bar-row">
+        <div class="pf-bar-head">
+          <span class="pf-bar-name">${escapeHtml(r.name)}</span>
+          <span class="pf-bar-val">${r.ok}/${r.graded} · %${r.pct}</span>
+        </div>
+        <div class="pf-bar-track"><div class="pf-bar-fill" style="width:${r.pct}%"></div></div>
+      </div>`).join('');
+  }
+
+  function aggregateBy(attempts, keyFn) {
+    const map = {};
+    attempts.forEach(a => a.answers.forEach(item => {
+      if (item.is_correct !== true && item.is_correct !== false) return;
+      const key = keyFn(item);
+      if (!key) return;
+      if (!map[key]) map[key] = { name: key, ok: 0, graded: 0 };
+      map[key].graded++;
+      if (item.is_correct === true) map[key].ok++;
+    }));
+    return Object.values(map).map(r => Object.assign(r, { pct: Math.round((r.ok / r.graded) * 100) }));
+  }
+
+  /* ---------- Sekmeler ---------- */
+  function renderOverviewTab(testAttempts) {
+    const skills = aggregateBy(testAttempts, i => i.beceri || 'Genel').sort((a, b) => a.pct - b.pct);
+    const topics = aggregateBy(testAttempts, i => i.konu).sort((a, b) => a.pct - b.pct || b.graded - a.graded).slice(0, 6);
+    const weakOnly = topics.filter(t => t.pct < 100);
+
+    return `
+      <div class="grid-2">
+        <div class="card">
+          <h3>Gelişim Grafiği</h3>
+          <p class="pf-muted">Her testin doğruluk yüzdesi (0–100), teslim sırasına göre.</p>
+          ${buildTrendChartHtml(testAttempts)}
+        </div>
+        <div class="card">
+          <h3>Beceri Özeti</h3>
+          <p class="pf-muted">Tüm testlerdeki doğru oranı. En zayıf beceri en üstte.</p>
+          ${buildBarListHtml(skills, 'Henüz puanlanmış test yok.')}
+        </div>
+      </div>
+      <div class="card">
+        <h3>Zayıf Konular</h3>
+        <p class="pf-muted">Sorulara girilen "Konu" alanına göre, doğru oranı en düşük konular.</p>
+        ${weakOnly.length
+          ? buildBarListHtml(weakOnly, '')
+          : `<p class="pf-muted" style="margin:0;">${testAttempts.length ? 'Konu bilgisi girilmiş sorularda hatası bulunan bir konu yok.' : 'Henüz puanlanmış test yok.'}</p>`}
+      </div>`;
+  }
+
+  function renderQuestionRow(attemptId, item, note) {
+    const labelMap = { correct: '✓ Doğru', wrong: '✕ Yanlış', blank: '○ Boş', review: '✎ İnceleme' };
+    return `
+      <div class="pf-q pf-q-${item.status}">
+        <div class="pf-q-head">
+          <div class="row-flex">
+            <strong>Soru ${escapeHtml(String(item.soru_no))}</strong>
+            ${item.beceri ? `<span class="badge">${escapeHtml(item.beceri)}</span>` : ''}
+            ${item.seviye ? `<span class="badge">${escapeHtml(item.seviye)}</span>` : ''}
+            ${item.konu ? `<span class="badge">${escapeHtml(item.konu)}</span>` : ''}
+          </div>
+          <span class="pf-status pf-status-${item.status}">${labelMap[item.status]}</span>
+        </div>
+        ${item.soru_kok ? `<div class="pf-q-stem">${escapeHtml(item.soru_kok)}</div>` : ''}
+        <div class="pf-q-answers">
+          <div><span class="pf-k">Öğrenci</span> ${escapeHtml(item.cevap || '—')}</div>
+          ${item.dogru_cevap ? `<div><span class="pf-k">Doğru</span> ${escapeHtml(item.dogru_cevap)}</div>` : ''}
+        </div>
+        ${item.aciklama ? `<details class="pf-expl"><summary>Çözüm notu</summary><div>${escapeHtml(item.aciklama)}</div></details>` : ''}
+        <textarea class="pf-note" data-qid="${escapeAttr(item.soru_id || '')}" rows="1" placeholder="Bu soru için öğrenciye not yazın...">${escapeHtml(note || '')}</textarea>
+      </div>`;
+  }
+
+  function renderAttemptCard(a, prev) {
+    const open = !!profileState.open[a.odevId];
+    const filter = profileState.filter[a.odevId] || 'all';
+    const delta = prev && prev.pct !== null && a.pct !== null ? a.pct - prev.pct : null;
+    const deltaHtml = delta === null ? '' : (delta === 0
+      ? '<span class="pf-delta flat">＝ değişmedi</span>'
+      : `<span class="pf-delta ${delta > 0 ? 'up' : 'down'}">${delta > 0 ? '▲ +' : '▼ '}${delta} puan</span>`);
+
+    const counts = { wrong: 0, blank: 0, review: 0 };
+    a.answers.forEach(i => { if (counts[i.status] !== undefined) counts[i.status]++; });
+
+    const skillBadges = aggregateBy([a], i => i.beceri || 'Genel')
+      .map(s => `<span class="badge">${escapeHtml(s.name)}: ${s.ok}/${s.graded}</span>`).join('');
+
+    const filtered = a.answers.filter(i => filter === 'all' || i.status === filter);
+    const chips = [
+      ['all', `Tümü (${a.answers.length})`],
+      ['wrong', `Yanlış (${counts.wrong})`],
+      ['blank', `Boş (${counts.blank})`],
+      ['review', `İnceleme (${counts.review})`]
+    ].map(([k, label]) => `<button type="button" class="${filter === k ? 'btn-primary' : 'btn-secondary'} btn-sm" onclick="AdminModule.setAttemptFilter('${escapeAttr(a.odevId)}','${k}')">${label}</button>`).join('');
+
+    const timeNote = a.durationSec && a.limitMin
+      ? `${formatDuration(a.durationSec)} / ${a.limitMin} dk`
+      : (a.durationSec ? formatDuration(a.durationSec) : (a.limitMin ? `Süre kaydı yok (${a.limitMin} dk sınav)` : '—'));
+
+    return `
+      <div class="card pf-attempt" data-attempt="${escapeAttr(a.odevId)}">
+        <div class="pf-attempt-head">
+          <div>
+            <div class="row-flex">
+              <strong class="pf-attempt-title">${escapeHtml(a.title)}</strong>
+              <span class="badge">${a.isPlacement ? 'Seviye Tespit' : 'Practice Test'}</span>
+              ${a.shared ? '<span class="badge">Yorum paylaşıldı</span>' : ''}
+            </div>
+            <div class="pf-meta">
+              <span>📅 ${escapeHtml(formatDate(a.submittedAt))}</span>
+              <span>⏱ ${escapeHtml(timeNote)}</span>
+              <span>${a.answers.length} soru</span>
+            </div>
+          </div>
+          <div class="pf-attempt-score">
+            <div class="pf-score">${a.pct === null ? '—' : '%' + a.pct}</div>
+            <div class="pf-score-sub">${a.graded ? `${a.correct}/${a.graded} doğru` : 'Puanlanmadı'}</div>
+            ${deltaHtml}
+          </div>
+        </div>
+        <div class="row-flex" style="margin-top:10px;">${skillBadges}</div>
+        <div style="margin-top:12px;">
+          <button type="button" class="${open ? 'btn-secondary' : 'btn-accent'} btn-sm" onclick="AdminModule.toggleProfileAttempt('${escapeAttr(a.odevId)}')">
+            ${open ? '▲ Analizi Gizle' : '▼ Soru Soru Analiz'}
+          </button>
+        </div>
+        ${open ? `
+          <div class="pf-attempt-body" data-attempt-body="${escapeAttr(a.odevId)}">
+            <div class="row-flex" style="margin:14px 0 10px;">${chips}</div>
+            ${filtered.length ? filtered.map(i => renderQuestionRow(a.odevId, i, a.notes[i.soru_id])).join('') : '<p class="pf-muted">Bu filtreye uyan soru yok.</p>'}
+            <div class="pf-comment-box">
+              <label style="margin-top:0;">Genel Öğretmen Yorumu</label>
+              <textarea class="pf-general" rows="3" placeholder="Bu test için genel değerlendirmenizi yazın...">${escapeHtml(a.general)}</textarea>
+              <label class="pf-share"><input type="checkbox" class="pf-share-input" ${a.shared ? 'checked' : ''} />
+                <span>Öğrenciye gönder <small>(bildirim gider; testin puanı öğrencinin Ödevlerim ekranında görünür hale gelir)</small></span>
+              </label>
+              <div style="margin-top:12px;">
+                <button type="button" class="btn-primary" onclick="AdminModule.saveProfileComments('${escapeAttr(a.odevId)}')">💾 Yorumları Kaydet</button>
+              </div>
+            </div>
+          </div>` : ''}
+      </div>`;
+  }
+
+  function renderTestsTab(testAttempts) {
+    if (!testAttempts.length) {
+      return `<div class="card"><p class="pf-muted" style="margin:0;">Bu öğrenci henüz bir test tamamlamamış.</p></div>`;
+    }
+    // Eski → yeni sıralı listede fark hesaplanır, ekranda yeni → eski gösterilir
+    const chrono = testAttempts.slice();
+    return chrono.map((a, idx) => renderAttemptCard(a, chrono[idx - 1])).reverse().join('');
+  }
+
+  function renderTasksTab(otherWork) {
+    if (!otherWork.length) {
+      return `<div class="card"><p class="pf-muted" style="margin:0;">Bekleyen veya teslim edilmiş başka görev yok.</p></div>`;
+    }
+    return otherWork.map(w => {
+      const status = w.done ? (w.shared ? 'Onaylandı' : 'İnceleme bekliyor') : 'Bekliyor';
+      return `
+        <div class="card">
+          <div class="pf-attempt-head">
+            <div>
+              <div class="row-flex">
+                <strong class="pf-attempt-title">${escapeHtml(w.title)}</strong>
+                <span class="badge">${escapeHtml(w.modul)}</span>
+                <span class="badge">${escapeHtml(status)}</span>
+                ${w.isTest ? '<span class="badge">Süreli test</span>' : ''}
+              </div>
+              ${w.done ? `<div class="pf-meta"><span>📅 ${escapeHtml(formatDate(w.submittedAt))}</span>${w.score ? `<span>Puan: ${escapeHtml(String(w.score))}</span>` : ''}</div>` : ''}
+            </div>
+            ${w.done ? `<button type="button" class="btn-secondary btn-sm" onclick="App.openPanel('panel-adm-assignments')">İncele &amp; Onayla →</button>` : ''}
+          </div>
+          ${w.done && w.responseText ? `<div class="pf-q-stem" style="margin-top:10px;">${escapeHtml(String(w.responseText).slice(0, 600))}</div>` : ''}
+          ${w.done && w.general ? `<div class="pf-expl-static"><strong>Öğretmen:</strong> ${escapeHtml(w.general)}</div>` : ''}
+        </div>`;
+    }).join('');
+  }
+
+  function renderStudentProfile() {
+    const root = document.getElementById('studentProfileRoot');
+    if (!root) return;
+
+    const stu = App.state.users.find(u => u.kullanici_adi === profileState.username);
+    if (!stu) {
+      root.innerHTML = `<div class="card"><p class="pf-muted" style="margin:0;">Öğrenci bulunamadı. Silinmiş olabilir.</p>
+        <div style="margin-top:12px;"><button type="button" class="btn-secondary btn-sm" onclick="AdminModule.closeStudentProfile()">← Öğrenci listesine dön</button></div></div>`;
+      return;
+    }
+
+    const work = collectStudentWork(stu);
+    const byDate = (a, b) => (a.submittedAt ? a.submittedAt.getTime() : 0) - (b.submittedAt ? b.submittedAt.getTime() : 0);
+    const testAttempts = work.filter(w => w.done && w.isTest && w.answers.length).sort(byDate);
+    const otherWork = work.filter(w => !(w.done && w.isTest && w.answers.length));
+    const pendingCount = work.filter(w => !w.done).length;
+
+    const scored = testAttempts.filter(a => a.pct !== null);
+    const avg = scored.length ? Math.round(scored.reduce((s, a) => s + a.pct, 0) / scored.length) : null;
+    const lastTest = scored[scored.length - 1];
+    const prevTest = scored[scored.length - 2];
+    const withTime = testAttempts.filter(a => a.durationSec > 0);
+    const avgTime = withTime.length ? Math.round(withTime.reduce((s, a) => s + a.durationSec, 0) / withTime.length) : 0;
+    const lastDelta = lastTest && prevTest ? lastTest.pct - prevTest.pct : null;
+
+    const students = App.state.users.filter(u => u.rol === 'ogrenci');
+    const switcher = students.map(s =>
+      `<option value="${escapeAttr(s.kullanici_adi)}" ${s.kullanici_adi === stu.kullanici_adi ? 'selected' : ''}>${escapeHtml(s.ad_soyad)}</option>`).join('');
+
+    const tabBtn = (key, label) =>
+      `<button type="button" class="pf-tab ${profileState.tab === key ? 'active' : ''}" onclick="AdminModule.setProfileTab('${key}')">${label}</button>`;
+
+    let body = '';
+    if (profileState.tab === 'tests') body = renderTestsTab(testAttempts);
+    else if (profileState.tab === 'tasks') body = renderTasksTab(otherWork);
+    else body = renderOverviewTab(testAttempts);
+
+    root.innerHTML = `
+      <div class="pf-toolbar">
+        <button type="button" class="btn-secondary btn-sm" onclick="AdminModule.closeStudentProfile()">← Öğrenciler</button>
+        <select class="pf-switch" onchange="AdminModule.openStudentProfile(this.value)" aria-label="Öğrenci değiştir">${switcher}</select>
+      </div>
+
+      <div class="card pf-header">
+        <div class="pf-avatar">${escapeHtml(initials(stu.ad_soyad))}</div>
+        <div class="pf-header-main">
+          <h2 class="pf-name">${escapeHtml(stu.ad_soyad)}</h2>
+          <div class="row-flex">
+            <span class="badge">@${escapeHtml(stu.kullanici_adi)}</span>
+            <span class="badge">🎯 ${escapeHtml(stu.hedef_sinav || '—')}</span>
+            <span class="badge">${escapeHtml(stu.grup_sinif || 'Bireysel')}</span>
+            <span class="badge">${escapeHtml(stu.durum || 'aktif')}</span>
+          </div>
+        </div>
+        <div class="row-flex pf-actions">
+          <button type="button" class="btn-accent btn-sm" onclick="App.impersonateStudent('${escapeAttr(stu.kullanici_adi)}')">👁 Öğrenci Gözüyle Gör</button>
+          <button type="button" class="btn-secondary btn-sm" onclick="AdminModule.resetStudentPassword('${escapeAttr(stu.id)}', '${escapeAttr(stu.kullanici_adi)}')">🔑 Şifre Sıfırla</button>
+        </div>
+      </div>
+
+      <div class="grid-4 pf-kpis">
+        <div class="card kpi-colorful"><div class="stat-val">${testAttempts.length}</div><div class="stat-lbl">Tamamlanan Test</div></div>
+        <div class="card kpi-colorful"><div class="stat-val">${avg === null ? '—' : '%' + avg}</div><div class="stat-lbl">Ortalama Doğruluk</div></div>
+        <div class="card kpi-colorful"><div class="stat-val">${lastTest ? '%' + lastTest.pct : '—'}</div><div class="stat-lbl">Son Test${lastDelta === null ? '' : (lastDelta === 0 ? ' (＝)' : ` (${lastDelta > 0 ? '▲ +' : '▼ '}${lastDelta})`)}</div></div>
+        <div class="card kpi-colorful"><div class="stat-val" style="font-size:${avgTime ? '1.5rem' : '1.8rem'};">${avgTime ? formatDuration(avgTime) : '—'}</div><div class="stat-lbl">Ortalama Test Süresi · ${pendingCount} bekleyen görev</div></div>
+      </div>
+
+      <div class="pf-tabs">
+        ${tabBtn('overview', '📊 Genel Bakış')}
+        ${tabBtn('tests', `📝 Testler (${testAttempts.length})`)}
+        ${tabBtn('tasks', `📌 Diğer Görevler (${otherWork.length})`)}
+      </div>
+
+      ${body}
+    `;
+
+    autosizeNotes(root);
+  }
+
+  function autosizeNotes(root) {
+    root.querySelectorAll('textarea.pf-note').forEach(t => {
+      const fit = () => { t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight + 2, 160) + 'px'; };
+      fit();
+      t.addEventListener('input', fit);
+    });
+  }
+
+  async function saveProfileComments(odevId) {
+    const root = document.getElementById('studentProfileRoot');
+    const body = Array.from(root?.querySelectorAll('.pf-attempt-body') || []).find(el => el.dataset.attemptBody === odevId);
+    if (!body) return;
+
+    const notes = {};
+    body.querySelectorAll('textarea.pf-note').forEach(t => {
+      const qid = t.dataset.qid;
+      const val = t.value.trim();
+      if (qid && val) notes[qid] = val;
+    });
+
+    // Filtre nedeniyle gizli kalan soruların mevcut notları silinmesin
+    const stu = App.state.users.find(u => u.kullanici_adi === profileState.username);
+    const attempt = stu ? collectStudentWork(stu).find(w => w.odevId === odevId) : null;
+    if (attempt) {
+      const visible = new Set(Array.from(body.querySelectorAll('textarea.pf-note')).map(t => t.dataset.qid));
+      Object.keys(attempt.notes || {}).forEach(qid => {
+        if (!visible.has(qid) && attempt.notes[qid]) notes[qid] = attempt.notes[qid];
+      });
+    }
+
+    const general = body.querySelector('textarea.pf-general')?.value.trim() || '';
+    const share = Boolean(body.querySelector('.pf-share-input')?.checked);
+
+    if (share && !general && !Object.keys(notes).length) {
+      return App.showToast('Göndermek için en az bir yorum yazın.');
+    }
+
+    const res = await App.apiCall({
+      action: 'saveTeacherComments',
+      odev_id: odevId,
+      genel_yorum: general,
+      soru_notlari: notes,
+      paylas: share
+    });
+
+    if (!res.ok) return App.showToast(res.error || 'Yorumlar kaydedilemedi.');
+    App.showToast(share ? 'Yorumlar kaydedildi ve öğrenciye gönderildi.' : 'Yorumlar taslak olarak kaydedildi.');
+    await App.refreshAll();
+  }
+
   function transliterateAscii(str) {
     const map = {
       'ç': 'c', 'Ç': 'c', 'ğ': 'g', 'Ğ': 'g',
@@ -1199,6 +1688,12 @@ const AdminModule = (() => {
     resetStudentPassword,
     renderStudentsAndAnalytics,
     renderStudentDetailBreakdown,
+    openStudentProfile,
+    closeStudentProfile,
+    setProfileTab,
+    toggleProfileAttempt,
+    setAttemptFilter,
+    saveProfileComments,
     selectMediaKind,
     previewQuestionMedia,
     addOptionRow,

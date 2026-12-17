@@ -28,6 +28,7 @@ const App = (() => {
     'panel-adm-dashboard': 'Genel Kontrol Paneli',
     'panel-adm-add-student': 'Öğrenci Ekle & Yönet',
     'panel-adm-students': 'Öğrenciler & Grafikler',
+    'panel-adm-student-profile': 'Öğrenci Profili',
     'panel-adm-pool': 'Soru Havuzu & Sınav PDF',
     'panel-adm-notes': 'Canlı Ders & Notlar',
     'panel-adm-assignments': 'Ödevler & AI Onay',
@@ -225,9 +226,12 @@ const App = (() => {
     const target = document.getElementById(panelId);
     if (target) target.classList.add('active');
 
+    // Profil sayfasında "Öğrenciler & Grafikler" menüsü aktif görünsün
+    const menuPanelId = panelId === 'panel-adm-student-profile' ? 'panel-adm-students' : panelId;
     document.querySelectorAll('.menu-sub').forEach(btn => {
-      btn.classList.toggle('active', btn.dataset.panel === panelId);
+      btn.classList.toggle('active', btn.dataset.panel === menuPanelId);
     });
+    window.scrollTo({ top: 0 });
 
     const titleEl = document.getElementById('activeViewTitle');
     if (titleEl) {

@@ -1016,3 +1016,93 @@ body.theme-student .audio-card { background: linear-gradient(135deg, #ecfdf5 0%,
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* ==========================================================================
+   ÖĞRENCİ PROFİLİ & TEST DETAYI
+   ========================================================================== */
+.pf-muted { color: var(--muted); font-size: 0.88rem; }
+.pf-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; flex-wrap: wrap; }
+.pf-switch { width: auto !important; min-width: 220px; padding-top: 8px !important; padding-bottom: 8px !important; }
+.pf-link { background: none; border: 0; box-shadow: none; padding: 0; color: var(--primary-dark); font-weight: 800; font-size: inherit; text-decoration: underline; text-decoration-color: rgba(79, 70, 229, 0.35); text-underline-offset: 3px; cursor: pointer; display: inline; }
+.pf-link:hover { color: var(--primary); text-decoration-color: currentColor; transform: none; }
+
+.pf-header { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; overflow: visible; }
+.pf-header:hover { transform: none; }
+.pf-avatar { width: 64px; height: 64px; border-radius: 20px; display: grid; place-items: center; flex-shrink: 0; font-weight: 900; font-size: 1.35rem; color: #fff; background-color: var(--primary); background-image: var(--gloss), linear-gradient(145deg, var(--primary), var(--accent)); box-shadow: 0 4px 0 var(--primary-dark), 0 10px 20px rgba(79, 70, 229, 0.22); }
+.pf-header-main { flex: 1; min-width: 220px; }
+.pf-name { margin: 0 0 8px; font-size: 1.45rem; font-weight: 900; }
+.pf-actions { margin-left: auto; }
+.pf-kpis .stat-lbl { line-height: 1.35; }
+
+.pf-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin: 4px 0 18px; padding: 5px; border-radius: 16px; background: rgba(255, 255, 255, 0.7); border: 1px solid var(--card-border); width: fit-content; max-width: 100%; }
+.pf-tab { background: transparent; border: 0; box-shadow: none; color: var(--muted); padding: 9px 16px; border-radius: 12px; font-weight: 800; font-size: 0.9rem; }
+.pf-tab:hover { background: #fff; color: var(--primary-dark); transform: none; }
+.pf-tab.active { background-color: var(--primary); background-image: var(--gloss); color: #fff; box-shadow: 0 3px 0 var(--primary-dark); }
+
+/* Çubuk listeleri (tek seri, tek ton) */
+.pf-bar-row { margin-bottom: 14px; }
+.pf-bar-head { display: flex; justify-content: space-between; gap: 10px; font-size: 0.88rem; margin-bottom: 5px; }
+.pf-bar-name { font-weight: 800; color: var(--text); }
+.pf-bar-val { color: var(--muted); font-weight: 700; white-space: nowrap; }
+.pf-bar-track { height: 12px; border-radius: 999px; background: var(--surface-sunk); border: 1px solid var(--border); overflow: hidden; }
+.pf-bar-fill { height: 100%; min-width: 4px; border-radius: 0 6px 6px 0; background: var(--primary); }
+
+/* Gelişim grafiği */
+.pf-chart { width: 100%; height: auto; display: block; overflow: visible; }
+.pf-grid { stroke: var(--border); stroke-width: 1; stroke-dasharray: 3 4; }
+.pf-axis { fill: var(--muted); font-size: 11px; font-weight: 600; }
+.pf-line { fill: none; stroke: var(--primary); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+.pf-dot { fill: var(--primary); stroke: #fff; stroke-width: 2; }
+.pf-dot:hover { r: 7; }
+.pf-endlabel { fill: var(--text); font-size: 13px; font-weight: 900; }
+
+/* Test kartı */
+.pf-attempt:hover { transform: none; }
+.pf-attempt-head { display: flex; justify-content: space-between; gap: 16px; align-items: flex-start; flex-wrap: wrap; }
+.pf-attempt-title { font-size: 1.05rem; }
+.pf-meta { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 6px; font-size: 0.84rem; color: var(--muted); font-weight: 600; }
+.pf-attempt-score { text-align: right; min-width: 110px; }
+.pf-score { font-size: 2rem; font-weight: 900; line-height: 1; color: var(--primary-dark); }
+.pf-score-sub { font-size: 0.78rem; color: var(--muted); font-weight: 700; margin-top: 3px; }
+.pf-delta { display: inline-block; margin-top: 6px; padding: 2px 9px; border-radius: 999px; font-size: 0.76rem; font-weight: 800; }
+.pf-delta.up { background: var(--success-bg); color: #047857; border: 1px solid var(--success-border); }
+.pf-delta.down { background: #fef2f2; color: var(--danger-dark); border: 1px solid #fecaca; }
+
+/* Soru soru analiz */
+.pf-attempt-body { border-top: 1px dashed var(--border); margin-top: 14px; padding-top: 4px; }
+.pf-q { padding: 12px 14px; margin-bottom: 10px; border-radius: 14px; background: var(--surface-sunk); border: 1px solid var(--border); border-left-width: 5px; }
+.pf-q-correct { border-left-color: #10b981; }
+.pf-q-wrong { border-left-color: var(--danger); }
+.pf-q-blank { border-left-color: #f59e0b; }
+.pf-q-review { border-left-color: #64748b; }
+.pf-q-head { display: flex; justify-content: space-between; gap: 10px; align-items: center; flex-wrap: wrap; }
+.pf-status { font-size: 0.78rem; font-weight: 900; padding: 3px 10px; border-radius: 999px; white-space: nowrap; }
+.pf-status-correct { background: var(--success-bg); color: #047857; border: 1px solid var(--success-border); }
+.pf-status-wrong { background: #fef2f2; color: var(--danger-dark); border: 1px solid #fecaca; }
+.pf-status-blank { background: #fffbeb; color: #b45309; border: 1px solid #fde68a; }
+.pf-status-review { background: #f1f5f9; color: #475569; border: 1px solid #cbd5e1; }
+.pf-q-stem { margin-top: 8px; font-weight: 600; line-height: 1.5; white-space: pre-wrap; }
+.pf-q-answers { margin-top: 8px; display: grid; gap: 4px; font-size: 0.9rem; }
+.pf-k { display: inline-block; min-width: 64px; font-size: 0.72rem; font-weight: 900; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); }
+.pf-expl { margin-top: 8px; font-size: 0.86rem; }
+.pf-expl summary { cursor: pointer; font-weight: 800; color: var(--primary-dark); }
+.pf-expl div { margin-top: 6px; padding: 8px 10px; border-radius: 10px; background: #fff; border: 1px solid var(--border); white-space: pre-wrap; }
+.pf-expl-static { margin-top: 10px; padding: 8px 12px; border-radius: 10px; background: var(--success-bg); border: 1px solid var(--success-border); font-size: 0.88rem; }
+textarea.pf-note { margin-top: 10px; min-height: 40px; max-height: 160px; font-size: 0.88rem; background: #fff; resize: vertical; }
+.pf-comment-box { margin-top: 16px; padding: 16px; border-radius: 16px; background: linear-gradient(135deg, #eef2ff 0%, #f0f9ff 100%); border: 1px solid #c7d2fe; }
+body.theme-student .pf-comment-box { background: linear-gradient(135deg, #ecfdf5 0%, #fffbeb 100%); border-color: #99f6e4; }
+.pf-share { display: flex; align-items: flex-start; gap: 10px; margin-top: 12px; font-weight: 600; }
+.pf-share input { margin-top: 3px; width: 18px; height: 18px; flex-shrink: 0; }
+.pf-share small { display: block; color: var(--muted); font-weight: 500; }
+
+@media (max-width: 900px) {
+  .pf-actions { margin-left: 0; }
+  .pf-attempt-score { text-align: left; }
+  .pf-tabs { width: 100%; }
+  .pf-tab { flex: 1; padding: 9px 8px; font-size: 0.82rem; }
+}
+
+/* Menü: v2 katmanı metinleri ortalıyordu; sol hizaya geri al */
+.menu-sub { justify-content: flex-start; text-align: left; }
+.menu-parent { justify-content: space-between; }
+.pf-delta.flat { background: #f1f5f9; color: #475569; border: 1px solid #cbd5e1; }

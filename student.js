@@ -269,7 +269,7 @@ const StudentModule = (() => {
       return App.showToast('Bu teste ait soru bulunamadı.');
     }
 
-    activeTest = { assignment, questions, submitting: false };
+    activeTest = { assignment, questions, submitting: false, startedAt: Date.now(), limitMin: Number(meta.duration_min) || 30 };
     remainingSeconds = (Number(meta.duration_min) || 30) * 60;
 
     const submitBtn = document.getElementById('runnerSubmitBtn');
@@ -489,6 +489,8 @@ const StudentModule = (() => {
         soru_no: qIdx + 1,
         soru_id: q.soru_id,
         beceri: q.beceri,
+        konu: (String(q.seviye_konu || '').split(' - ').slice(1).join(' - ').trim()) || q.kazanim || '',
+        seviye: String(q.seviye_konu || '').split(' - ')[0].trim(),
         soru_kok: q.soru_kok || '',
         cevap: chosenVal || '(Boş bırakıldı)',
         dogru_cevap: correctList.join(' | '),
@@ -509,7 +511,10 @@ const StudentModule = (() => {
       puan: internalScoreSummary,
       ogrenci_cevabi_json: {
         response_text: `${answers.length} soru yanıtlandı.`,
-        answers
+        answers,
+        submitted_at: new Date().toISOString(),
+        duration_sec: Math.max(0, Math.round((Date.now() - (activeTest.startedAt || Date.now())) / 1000)),
+        time_limit_min: activeTest.limitMin || 0
       }
     });
 
@@ -741,11 +746,34 @@ const StudentModule = (() => {
             <div style="margin-top:12px; padding:10px 12px; border-radius:10px; background:var(--success-bg); border:1px solid var(--success-border);">
               <div><strong>Öğretmen Geri Bildirimi:</strong> ${escapeHtml(a.ogretmen_geri_bildirim || '')}</div>
               ${a.puan ? `<div style="margin-top:4px;"><strong>Puan:</strong> ${escapeHtml(String(a.puan))}</div>` : ''}
+              ${renderTeacherQuestionNotes(a)}
             </div>
           ` : ''}
         </div>
       `;
     }).join('');
+  }
+
+  function renderTeacherQuestionNotes(a) {
+    let notes = {};
+    try { notes = JSON.parse(a.ogretmen_soru_notlari_json || '{}'); } catch { notes = {}; }
+    const ids = Object.keys(notes);
+    if (!ids.length) return '';
+
+    let answers = [];
+    try { answers = JSON.parse(a.ogrenci_cevabi_json || '{}').answers || []; } catch { answers = []; }
+
+    const rows = ids.map(id => {
+      const item = answers.find(x => x.soru_id === id) || {};
+      const label = item.soru_no ? `Soru ${item.soru_no}` : 'Soru';
+      return `
+        <div style="margin-top:8px; padding:8px 10px; border-radius:10px; background:#fff; border:1px solid var(--success-border);">
+          <div style="font-size:0.78rem; font-weight:800; color:var(--primary-dark);">${escapeHtml(label)}${item.soru_kok ? ' · ' + escapeHtml(String(item.soru_kok).slice(0, 70)) : ''}</div>
+          <div style="margin-top:3px; white-space:pre-wrap;">${escapeHtml(notes[id])}</div>
+        </div>`;
+    }).join('');
+
+    return `<div style="margin-top:10px;"><strong>Soru Notları:</strong>${rows}</div>`;
   }
 
   async function submitAssignment(odevId) {
