@@ -1,0 +1,728 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Bana İngilizce Lazım LMS</title>
+  <meta name="theme-color" content="#4f46e5" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+
+  <!-- ==================== GİRİŞ & KAYIT EKRANI ==================== -->
+  <div id="authWrap" class="auth-wrap">
+    <div class="auth-card">
+      <div class="auth-brand-pill">🎓 Bana İngilizce Lazım LMS</div>
+      <h1 id="authMainTitle">Hoş Geldiniz</h1>
+      <p id="authSubtext">Çalışma masanıza, ders notlarınıza ve ödevlerinize erişmek için giriş yapın.</p>
+
+      <div class="auth-mode-tabs">
+        <button type="button" id="tabStudentLogin" class="btn-primary btn-sm" onclick="App.switchAuthMode('student_login')">Öğrenci Girişi</button>
+        <button type="button" id="tabAdminLogin" class="btn-secondary btn-sm" onclick="App.switchAuthMode('admin_login')">Yönetici Girişi</button>
+        <button type="button" id="tabCodeRegister" class="btn-secondary btn-sm" onclick="App.switchAuthMode('code_register')">Kayıt Ol</button>
+      </div>
+
+      <div id="formLoginBox">
+        <h2 id="authHeading" style="margin-top:16px; font-size:1.1rem;">Öğrenci Girişi</h2>
+        <label for="loginUsername">Kullanıcı Adı</label>
+        <input type="text" id="loginUsername" autocomplete="username" placeholder="ör: deniz_kaya" />
+
+        <label for="loginPassword">Şifre</label>
+        <input type="password" id="loginPassword" autocomplete="current-password" placeholder="••••••••" />
+
+        <div style="margin-top:18px;">
+          <button type="button" id="authLoginSubmitBtn" class="btn-primary" style="width:100%;" onclick="App.submitLogin()">Öğrenci Paneline Gir</button>
+        </div>
+      </div>
+
+      <div id="formRegisterBox" style="display:none;">
+        <h2 id="authHeadingReg" style="margin-top:16px; font-size:1.1rem;">Davet Kodu ile Kayıt Ol</h2>
+        <label for="regInviteCode">Davet Kodu</label>
+        <input type="text" id="regInviteCode" placeholder="ör: 482910" />
+
+        <label for="regPassword">Şifre Belirleyin (en az 6 karakter)</label>
+        <input type="password" id="regPassword" placeholder="••••••••" />
+
+        <div style="margin-top:18px;">
+          <button type="button" class="btn-accent" style="width:100%;" onclick="App.submitCodeRegister()">Kaydı Tamamla ve Giriş Yap</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== ANA UYGULAMA KABUĞU ==================== -->
+  <div id="appShell" class="app-shell">
+    <aside class="sidebar">
+      <div class="brand">
+        Bana İngilizce Lazım
+        <small id="sidebarUserBadge">Oturum Aktif</small>
+      </div>
+
+      <!-- YÖNETİCİ MENÜSÜ -->
+      <div id="adminSidebarMenu" style="display:none;">
+        <div class="menu-group">
+          <button type="button" class="menu-parent" onclick="App.toggleMenuGroup('grpAdmUsers')">
+            <span>Öğrenci & Erişim</span><span>▾</span>
+          </button>
+          <div id="grpAdmUsers" class="menu-children open">
+            <button type="button" class="menu-sub active" data-panel="panel-adm-dashboard" onclick="App.openPanel('panel-adm-dashboard')">Genel Kontrol</button>
+            <button type="button" class="menu-sub" data-panel="panel-adm-add-student" onclick="App.openPanel('panel-adm-add-student')">Öğrenci Ekle & Yönet</button>
+            <button type="button" class="menu-sub" data-panel="panel-adm-students" onclick="App.openPanel('panel-adm-students')">Öğrenciler & Grafikler</button>
+          </div>
+        </div>
+
+        <div class="menu-group">
+          <button type="button" class="menu-parent" onclick="App.toggleMenuGroup('grpAdmContent')">
+            <span>Soru, Sınav & PDF</span><span>▾</span>
+          </button>
+          <div id="grpAdmContent" class="menu-children open">
+            <button type="button" class="menu-sub" data-panel="panel-adm-pool" onclick="App.openPanel('panel-adm-pool')">Soru Havuzu & Sınav PDF</button>
+            <button type="button" class="menu-sub" data-panel="panel-adm-notes" onclick="App.openPanel('panel-adm-notes')">Canlı Ders & Notlar</button>
+            <button type="button" class="menu-sub" data-panel="panel-adm-assignments" onclick="App.openPanel('panel-adm-assignments')">Ödevler & AI Onay</button>
+          </div>
+        </div>
+
+        <div class="menu-group">
+          <button type="button" class="menu-parent" onclick="App.toggleMenuGroup('grpAdmSystem')">
+            <span>Sistem</span><span>▾</span>
+          </button>
+          <div id="grpAdmSystem" class="menu-children">
+            <button type="button" class="menu-sub" data-panel="panel-adm-settings" onclick="App.openPanel('panel-adm-settings')">Sistem Ayarları</button>
+          </div>
+        </div>
+
+        <div style="margin-top:12px;">
+          <button type="button" class="btn-accent" style="width:100%;" onclick="AdminModule.openStageMode()">
+            🎥 Canlı Ders Sahne Modu
+          </button>
+        </div>
+      </div>
+
+      <!-- ÖĞRENCİ MENÜSÜ -->
+      <div id="studentSidebarMenu" style="display:none;">
+        <div class="menu-group">
+          <button type="button" class="menu-parent" onclick="App.toggleMenuGroup('grpStuMain')">
+            <span>Çalışma Alanım</span><span>▾</span>
+          </button>
+          <div id="grpStuMain" class="menu-children open">
+            <button type="button" class="menu-sub active" data-panel="panel-stu-workspace" onclick="App.openPanel('panel-stu-workspace')">Çalışma Masam</button>
+            <button type="button" class="menu-sub" data-panel="panel-stu-tests" onclick="App.openPanel('panel-stu-tests')">Seviye Tespit & Practice Test</button>
+            <button type="button" class="menu-sub" data-panel="panel-stu-vocab" onclick="App.openPanel('panel-stu-vocab')">Kelime Flash Kartları</button>
+            <button type="button" class="menu-sub" data-panel="panel-stu-assignments" onclick="App.openPanel('panel-stu-assignments')">Ödevlerim</button>
+            <button type="button" class="menu-sub" data-panel="panel-stu-notes" onclick="App.openPanel('panel-stu-notes')">Ders Notlarım</button>
+          </div>
+        </div>
+      </div>
+
+      <div style="margin-top:auto; padding-top:16px;">
+        <button type="button" class="btn-secondary btn-sm" style="width:100%;" onclick="App.logout()">Çıkış Yap</button>
+      </div>
+    </aside>
+
+    <div class="main-area">
+      <header class="topbar">
+        <div id="activeViewTitle">Genel Kontrol Paneli</div>
+
+        <div class="topbar-right">
+          <button type="button" id="stuAskTeacherTopBtn" class="btn-accent btn-sm" style="display:none;" onclick="StudentModule.openAskTeacherModal()">
+            💬 Hocaya Soru Sor
+          </button>
+
+          <div id="impersonateBar" class="impersonate-bar" style="display:none;">
+            <span>Öğrenci Gözüyle Ön İzleme:</span>
+            <select id="impersonateSelect" style="width:auto; min-width:190px; padding:5px 8px;" onchange="App.impersonateStudent(this.value)">
+              <option value="">-- Kendi Yönetici Görünümüm --</option>
+            </select>
+          </div>
+
+          <div class="bell-wrapper">
+            <button type="button" class="bell-btn" title="Bildirimlerim" onclick="App.toggleBellDropdown()">
+              🔔
+              <span id="bellDot" class="bell-dot">0</span>
+            </button>
+            <div id="bellDropdown" class="bell-dropdown">
+              <div class="row-flex" style="justify-content:space-between; margin-bottom:10px;">
+                <strong>Bildirimlerim</strong>
+                <button type="button" class="btn-secondary btn-sm" onclick="App.markAllNotificationsRead()">Tümünü Okundu Yap</button>
+              </div>
+              <div id="bellListContainer"></div>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <main class="content">
+
+        <!-- ========== YÖNETİCİ PANELLERİ ========== -->
+        <section id="panel-adm-dashboard" class="panel">
+          <div id="admDashboardKpis" class="grid-4"></div>
+          <div class="card">
+            <h3>Son Görev & Teslim Hareketleri</h3>
+            <div id="admRecentActivity"></div>
+          </div>
+        </section>
+
+        <section id="panel-adm-add-student" class="panel">
+          <div class="card">
+            <h3>Yeni Öğrenci Davet Kodu Üret</h3>
+            <p style="color:var(--muted); margin-top:0;">Öğrencinin adını ve soyadını girin; Türkçe karaktersiz kullanıcı adı ve giriş kodu otomatik üretilsin.</p>
+
+            <div class="grid-3">
+              <div>
+                <label for="addStuFullName">Öğrenci Ad Soyad</label>
+                <input type="text" id="addStuFullName" placeholder="ör: Çağlar Öztürk" oninput="AdminModule.previewGeneratedUsername()" />
+              </div>
+              <div>
+                <label for="addStuExam">Hedef Sınav / Tür</label>
+                <select id="addStuExam">
+                  <option value="Genel İngilizce (A1-C1)">Genel İngilizce (A1-C1)</option>
+                  <option value="YDS">YDS</option>
+                  <option value="YÖKDİL">YÖKDİL</option>
+                  <option value="YDT">YDT</option>
+                  <option value="IELTS">IELTS</option>
+                  <option value="TOEFL">TOEFL</option>
+                  <option value="PTE">PTE</option>
+                  <option value="iTEP">iTEP</option>
+                  <option value="Linguaskill">Linguaskill</option>
+                </select>
+              </div>
+              <div>
+                <label for="addStuGroup">Grup / Sınıf / Bireysel</label>
+                <select id="addStuGroup">
+                  <option value="Bireysel">Bireysel</option>
+                  <option value="Grup">Grup</option>
+                  <option value="Sınıf">Sınıf</option>
+                </select>
+              </div>
+            </div>
+
+            <p style="margin:12px 0 6px; font-size:0.88rem;">
+              Üretilecek Kullanıcı Adı Önizlemesi: <code id="addStuUsernamePreview">ad_soyad</code>
+            </p>
+
+            <button type="button" class="btn-primary" onclick="AdminModule.generateStudentCode()">Kod ve Kullanıcı Adı Üret</button>
+
+            <div id="generatedCodeResult" style="display:none; margin-top:16px; padding:14px; border-radius:12px; background:var(--success-bg); border:1px solid var(--success-border);"></div>
+          </div>
+
+          <div class="card">
+            <h3>Üretilen Davet Kodları</h3>
+            <table>
+              <thead>
+                <tr>
+                  <th>Kod</th>
+                  <th>Ad Soyad</th>
+                  <th>Kullanıcı Adı</th>
+                  <th>Hedef Sınav</th>
+                  <th>Durum</th>
+                  <th>İşlem</th>
+                </tr>
+              </thead>
+              <tbody id="inviteCodesTableBody"></tbody>
+            </table>
+          </div>
+
+          <div class="card">
+            <h3>Kayıtlı Öğrenciler (Hızlı Silme & Yönetim)</h3>
+            <p style="color:var(--muted); margin-top:0;">Kayıtlı öğrencileri buradan hızlıca silebilir veya durumlarını kontrol edebilirsiniz.</p>
+            <table>
+              <thead>
+                <tr>
+                  <th>Öğrenci</th>
+                  <th>Kullanıcı Adı</th>
+                  <th>Hedef Sınav</th>
+                  <th>Grup</th>
+                  <th>İşlem</th>
+                </tr>
+              </thead>
+              <tbody id="quickStudentsDeleteBody"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <section id="panel-adm-students" class="panel">
+          <div class="card">
+            <h3>Öğrenci Yönetimi & Hedef Sınav Güncelleme</h3>
+            <p style="color:var(--muted); margin-top:0;">Hedef sınav değiştirme ve öğrenci silme kritik işlemlerdir; onay penceresi ile uygulanır.</p>
+            <table>
+              <thead>
+                <tr>
+                  <th>Öğrenci</th>
+                  <th>Kullanıcı Adı</th>
+                  <th>Hedef Sınav</th>
+                  <th>Durum</th>
+                  <th>İşlemler</th>
+                </tr>
+              </thead>
+              <tbody id="studentsManageBody"></tbody>
+            </table>
+          </div>
+
+          <div class="card">
+            <div class="row-flex" style="justify-content:space-between;">
+              <h3 style="margin:0;">Öğrenci Karşılaştırma Grafiği</h3>
+              <select id="analyticsGroupFilter" style="width:auto; min-width:200px;" onchange="AdminModule.renderStudentsAndAnalytics()">
+                <option value="ALL">Tüm Gruplar / Öğrenciler</option>
+              </select>
+            </div>
+            <div id="studentComparisonChart" style="margin-top:14px;"></div>
+          </div>
+
+          <div class="card">
+            <div class="row-flex" style="justify-content:space-between;">
+              <h3 style="margin:0;">Öğrenci Sınav, Seviye Tespit & Görev Detayı</h3>
+              <select id="detailStudentSelect" style="width:auto; min-width:220px;" onchange="AdminModule.renderStudentDetailBreakdown()">
+                <option value="">-- Öğrenci Seçin --</option>
+              </select>
+            </div>
+            <div id="studentDetailBreakdown" style="margin-top:14px;"></div>
+          </div>
+        </section>
+
+        <section id="panel-adm-pool" class="panel">
+          <div class="grid-2">
+            <div class="card">
+              <h3>Soru Havuzuna Soru Ekle</h3>
+              <div class="grid-2">
+                <div>
+                  <label for="qExam">Sınav / Ders Türü</label>
+                  <select id="qExam">
+                    <option value="Genel İngilizce (A1-C1)">Genel İngilizce (A1-C1)</option>
+                    <option value="IELTS">IELTS</option>
+                    <option value="iTEP">iTEP</option>
+                    <option value="TOEFL">TOEFL</option>
+                    <option value="PTE">PTE</option>
+                    <option value="Linguaskill">Linguaskill</option>
+                    <option value="YDS">YDS</option>
+                    <option value="YÖKDİL">YÖKDİL</option>
+                    <option value="YDT">YDT</option>
+                    <option value="Diğer">Diğer</option>
+                  </select>
+                </div>
+                <div>
+                  <label for="qSkill">Beceri</label>
+                  <select id="qSkill">
+                    <option value="Reading">Reading</option>
+                    <option value="Listening">Listening</option>
+                    <option value="Writing">Writing</option>
+                    <option value="Speaking">Speaking</option>
+                    <option value="Grammar & Vocabulary">Grammar & Vocabulary</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="grid-2">
+                <div>
+                  <label for="qType">Soru Tipi</label>
+                  <select id="qType">
+                    <option value="Çoktan Seçmeli (Tek Cevap)">Çoktan Seçmeli (Tek Cevap)</option>
+                    <option value="Çoktan Seçmeli (Çoklu Cevap)">Çoktan Seçmeli (Çoklu Cevap)</option>
+                    <option value="Boşluk Doldurma">Boşluk Doldurma</option>
+                    <option value="True / False / Not Given">True / False / Not Given</option>
+                    <option value="Yes / No / Not Given">Yes / No / Not Given</option>
+                    <option value="Eşleştirme (Matching)">Eşleştirme (Matching)</option>
+                    <option value="Paragraf Başlığı Eşleştirme">Paragraf Başlığı Eşleştirme</option>
+                    <option value="Cümle Tamamlama">Cümle Tamamlama</option>
+                    <option value="Kısa Yanıt (Short Answer)">Kısa Yanıt (Short Answer)</option>
+                    <option value="Yazılı (Writing)">Yazılı (Writing)</option>
+                    <option value="Konuşma (Speaking)">Konuşma (Speaking)</option>
+                  </select>
+                </div>
+                <div>
+                  <label for="qCefr">Seviye (CEFR)</label>
+                  <select id="qCefr">
+                    <option value="A1">A1</option>
+                    <option value="A2">A2</option>
+                    <option value="B1">B1</option>
+                    <option value="B2">B2</option>
+                    <option value="C1">C1</option>
+                    <option value="C2">C2</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="grid-2">
+                <div>
+                  <label for="qTopic">Konu</label>
+                  <input type="text" id="qTopic" placeholder="Konuyu yazın..." />
+                </div>
+                <div>
+                  <label for="qOutcome">Kazanım</label>
+                  <input type="text" id="qOutcome" placeholder="Kazanımı yazın..." />
+                </div>
+              </div>
+
+              <label>Soruya İçerik / Medya Ekle (Metin, Görsel, Video, Ses)</label>
+              <div class="media-quick-tabs">
+                <button type="button" class="btn-primary btn-sm media-tab-btn" data-kind="Okuma Parçası" onclick="AdminModule.selectMediaKind('Okuma Parçası')">📄 Metin Ekle</button>
+                <button type="button" class="btn-secondary btn-sm media-tab-btn" data-kind="Görsel Bağlantısı (URL)" onclick="AdminModule.selectMediaKind('Görsel Bağlantısı (URL)')">🖼️ Görsel Ekle</button>
+                <button type="button" class="btn-secondary btn-sm media-tab-btn" data-kind="Video Bağlantısı (URL)" onclick="AdminModule.selectMediaKind('Video Bağlantısı (URL)')">🎬 Video Ekle</button>
+                <button type="button" class="btn-secondary btn-sm media-tab-btn" data-kind="Ses Bağlantısı (Drive/URL)" onclick="AdminModule.selectMediaKind('Ses Bağlantısı (Drive/URL)')">🎧 MP3 / Ses Ekle</button>
+              </div>
+              <input type="hidden" id="qMediaKind" value="Okuma Parçası" />
+
+              <label for="qPassage" id="qPassageLabel">Metin / Okuma Parçası</label>
+              <textarea id="qPassage" placeholder="Okuma parçasını veya yönerge metnini buraya yazın..." oninput="AdminModule.previewQuestionMedia()"></textarea>
+              <div id="qMediaLivePreview" style="margin-top:8px;"></div>
+
+              <label for="qStem">Soru Kökü</label>
+              <input type="text" id="qStem" placeholder="Soru cümlesini yazın..." />
+
+              <label>Şıklar</label>
+              <div id="optionsContainer"></div>
+              <button type="button" class="btn-secondary btn-sm" style="margin-top:8px;" onclick="AdminModule.addOptionRow()">+ Şık Ekle</button>
+
+              <label for="qTextAnswer">Doğru Yanıt / Kısa Cevap (Şıklarda birebir şık metnini yazın; birden fazlaysa | ile ayırın)</label>
+              <input type="text" id="qTextAnswer" placeholder="ör: although | even though" />
+
+              <label for="qExplanation">Açıklama / Çözüm Notu</label>
+              <input type="text" id="qExplanation" placeholder="Practice test raporunda ve sahne modunda görünür..." />
+
+              <div style="margin-top:16px;">
+                <button type="button" class="btn-primary" onclick="AdminModule.saveQuestionToPool()">Havuzda Kaydet</button>
+              </div>
+            </div>
+
+            <div class="card">
+              <h3>JSON Yapıştırarak Havuza Aktar</h3>
+              <textarea id="jsonPasteBox" placeholder='[{"sinav_turu":"iTEP","beceri":"Grammar & Vocabulary",...}]'></textarea>
+              <div class="row-flex" style="margin-top:10px;">
+                <button type="button" class="btn-secondary btn-sm" onclick="AdminModule.fillFormFromJson()">Tek Soruyu Forma Aktar</button>
+                <button type="button" class="btn-primary btn-sm" onclick="AdminModule.bulkImportJsonQuestions()">Tüm JSON Listesini Havuza Aktar</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="row-flex" style="justify-content:space-between;">
+              <h3 style="margin:0;">Kayıtlı Soru Havuzu</h3>
+              <div class="row-flex">
+                <button type="button" class="btn-danger btn-sm" onclick="AdminModule.deleteSelectedQuestions()">Seçilenleri Sil</button>
+                <select id="poolFilterExam" style="width:auto; min-width:170px;" onchange="AdminModule.renderQuestionsPool()">
+                  <option value="">Tüm Sınavlar</option>
+                  <option value="Genel İngilizce (A1-C1)">Genel İngilizce (A1-C1)</option>
+                  <option value="IELTS">IELTS</option>
+                  <option value="iTEP">iTEP</option>
+                  <option value="TOEFL">TOEFL</option>
+                  <option value="PTE">PTE</option>
+                  <option value="Linguaskill">Linguaskill</option>
+                  <option value="YDS">YDS</option>
+                  <option value="YÖKDİL">YÖKDİL</option>
+                  <option value="YDT">YDT</option>
+                  <option value="Diğer">Diğer</option>
+                </select>
+                <select id="poolFilterSkill" style="width:auto; min-width:170px;" onchange="AdminModule.renderQuestionsPool()">
+                  <option value="">Tüm Beceriler</option>
+                  <option value="Reading">Reading</option>
+                  <option value="Listening">Listening</option>
+                  <option value="Writing">Writing</option>
+                  <option value="Speaking">Speaking</option>
+                  <option value="Grammar & Vocabulary">Grammar & Vocabulary</option>
+                </select>
+              </div>
+            </div>
+            <div style="overflow-x:auto; margin-top:12px;">
+              <table>
+                <thead>
+                  <tr>
+                    <th style="width:36px;"><input type="checkbox" id="poolSelectAll" onchange="AdminModule.toggleSelectAllPool(this.checked)" /></th>
+                    <th>ID</th>
+                    <th>Sınav</th>
+                    <th>Beceri</th>
+                    <th>Soru Kökü & Medya</th>
+                    <th>İşlem</th>
+                  </tr>
+                </thead>
+                <tbody id="poolTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card">
+            <h3>Sınav / Seviye Tespit Oluşturucu (Panelden Süreli Çözüm veya PDF)</h3>
+            <div class="grid-2">
+              <div>
+                <label for="examSheetTitle">Sınav / Çalışma Kağıdı Başlığı</label>
+                <input type="text" id="examSheetTitle" value="iTEP Seviye Tespit Sınavı" />
+              </div>
+              <div>
+                <label for="onlineExamCategory">Sınav Türü (Öğrenci Görünümü)</label>
+                <select id="onlineExamCategory">
+                  <option value="placement">Seviye Tespit (Sonuç Gizli · Tek Hak · Kilitlenir)</option>
+                  <option value="practice">Practice Test (Öğrenci Detaylı Rapor & Doğru/Yanlış Görür)</option>
+                </select>
+              </div>
+            </div>
+
+            <label>Dahil Edilecek Soruları Seçin (Seçim yapmazsanız tüm havuz alınır)</label>
+            <div id="examBuilderCheckboxes" style="max-height:220px; overflow-y:auto; padding:8px; border:1px solid var(--border); border-radius:10px;"></div>
+
+            <div class="grid-2" style="margin-top:12px;">
+              <div>
+                <label for="onlineExamTarget">Süreli Sınavı Atanacak Öğrenci / Grup</label>
+                <select id="onlineExamTarget">
+                  <option value="tumu">Tümü</option>
+                </select>
+              </div>
+              <div>
+                <label for="onlineExamDuration">Sınav Süresi (Dakika)</label>
+                <input type="number" id="onlineExamDuration" value="40" min="5" max="180" />
+              </div>
+            </div>
+
+            <div class="row-flex" style="margin-top:14px;">
+              <button type="button" class="btn-primary" onclick="AdminModule.assignOnlineExamFromSelection()">⏱ Öğrenci Paneline Süreli Sınav Olarak Ata</button>
+              <button type="button" class="btn-accent" onclick="AdminModule.buildPrintableExamSheet()">🖨️ PDF / Yazdırılabilir Kağıt Oluştur</button>
+            </div>
+
+            <div id="printableExamPreview" style="margin-top:18px;"></div>
+          </div>
+        </section>
+
+        <section id="panel-adm-notes" class="panel">
+          <div class="card">
+            <div class="row-flex" style="justify-content:space-between;">
+              <h3 style="margin:0;">Canlı Ders Not Defteri</h3>
+              <button type="button" class="btn-accent btn-sm" onclick="AdminModule.openStageMode()">🎥 Sahne Modunu Aç</button>
+            </div>
+
+            <div class="grid-2">
+              <div>
+                <label for="admNoteStudent">Öğrenci Seç</label>
+                <select id="admNoteStudent">
+                  <option value="">-- Öğrenci Seçin --</option>
+                </select>
+              </div>
+              <div>
+                <label for="admNoteGroup">Format / Kapsam</label>
+                <select id="admNoteGroup">
+                  <option value="Bireysel">Bireysel</option>
+                  <option value="Grup">Grup</option>
+                  <option value="Sınıf">Sınıf</option>
+                </select>
+              </div>
+            </div>
+
+            <label for="admNoteTitle">Konu Başlığı</label>
+            <input type="text" id="admNoteTitle" placeholder="Konu başlığını yazın..." />
+
+            <label for="admNoteBody">Ders Notu</label>
+            <textarea id="admNoteBody" placeholder="Ders notlarını yazın..."></textarea>
+
+            <label for="admNoteVocab">Ders Kelimeleri (Virgülle ayırın — Flash Karta Dönüşür; anlam için kelime:anlam yazabilirsiniz)</label>
+            <input type="text" id="admNoteVocab" placeholder="ör: assume:varsaymak, reliable:güvenilir, despite" oninput="AdminModule.renderNoteFlashcardPreview()" />
+
+            <div id="admVocabFlashPreview" class="row-flex" style="margin-top:10px;"></div>
+
+            <div style="margin-top:14px;">
+              <button type="button" class="btn-primary" onclick="AdminModule.saveAdminNote()">Notu ve Flash Kartları Kaydet</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <h3>Kaydedilen Ders Notları</h3>
+            <div id="admNotesList"></div>
+          </div>
+        </section>
+
+        <section id="panel-adm-assignments" class="panel">
+          <div class="card">
+            <h3>Yeni Görev / Ödev Ata</h3>
+            <div class="grid-2">
+              <div>
+                <label for="asnTitle">Görev Başlığı</label>
+                <input type="text" id="asnTitle" placeholder="Görev başlığını yazın..." />
+              </div>
+              <div>
+                <label for="asnModule">Modül</label>
+                <select id="asnModule">
+                  <option value="Writing">Writing</option>
+                  <option value="Speaking">Speaking</option>
+                  <option value="Reading">Reading</option>
+                  <option value="Listening">Listening</option>
+                  <option value="Seviye Tespit / Test">Seviye Tespit / Test</option>
+                </select>
+              </div>
+            </div>
+
+            <label for="asnTarget">Hedef Öğrenci, Grup / Sınıf veya Tümü</label>
+            <select id="asnTarget">
+              <option value="tumu">Tümü</option>
+            </select>
+
+            <label for="asnPrompt">Görev Yönergesi</label>
+            <textarea id="asnPrompt" placeholder="Görev yönergesini yazın..."></textarea>
+
+            <div style="margin-top:12px;">
+              <button type="button" class="btn-primary" onclick="AdminModule.createAssignment()">Görevi Ata</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <h3>Öğrenci Teslimleri, Seviye Tespit Raporu, AI Taslak & Öğretmen Onayı</h3>
+            <div id="admAssignmentsList"></div>
+          </div>
+        </section>
+
+        <section id="panel-adm-settings" class="panel">
+          <div class="card">
+            <h3>Sistem Ayarları</h3>
+
+            <label for="admSetQuestionsJsonUrl">Soru Havuzu JSON Bağlantısı</label>
+            <input type="text" id="admSetQuestionsJsonUrl" placeholder="https://.../questions.json" />
+
+            <label for="admSetMaterialsJsonUrl">Materyal / Kelime JSON Bağlantısı</label>
+            <input type="text" id="admSetMaterialsJsonUrl" placeholder="https://.../materials.json" />
+
+            <label for="admSetGithubUrl">GitHub Bağlantısı</label>
+            <input type="text" id="admSetGithubUrl" placeholder="https://github.com/..." />
+
+            <label for="admSetGeminiKey">Gemini API Anahtarı (Yalnızca yönetici AI taslağı için)</label>
+            <input type="password" id="admSetGeminiKey" placeholder="Değiştirmek istemiyorsanız boş bırakın" />
+            <small style="display:block; color:var(--muted); margin-top:6px;">
+              Gemini API anahtarını <strong>aistudio.google.com</strong> adresinde Google hesabınla oturum açıp <strong>Get API key</strong> bölümünden oluşturabilirsin.
+            </small>
+
+            <div style="margin-top:16px;">
+              <button type="button" class="btn-primary" onclick="AdminModule.saveSettings()">Ayarları Kaydet</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- ========== ÖĞRENCİ PANELLERİ ========== -->
+        <section id="panel-stu-workspace" class="panel">
+          <div id="stuWorkspaceKpis" class="grid-4"></div>
+          <div class="grid-2">
+            <div class="card">
+              <div class="row-flex" style="justify-content:space-between;">
+                <h3 style="margin:0;">Sıradaki Görevlerim</h3>
+                <button type="button" class="btn-accent btn-sm" onclick="StudentModule.openAskTeacherModal('Genel Çalışma')">💬 Hocaya Soru Sor</button>
+              </div>
+              <div id="stuNextTasks" style="margin-top:10px;"></div>
+            </div>
+            <div class="card">
+              <h3 style="margin-top:0;">Son Ders Notlarım</h3>
+              <div id="stuLatestNotes"></div>
+            </div>
+          </div>
+        </section>
+
+        <section id="panel-stu-tests" class="panel">
+          <div id="stuTestList"></div>
+
+          <div id="stuActiveRunner" class="card" style="display:none; margin-top:18px;">
+            <div class="row-flex" style="justify-content:space-between;">
+              <h3 id="runnerTitle" style="margin:0;">Test</h3>
+              <span id="runnerTimer" class="badge">Süre</span>
+            </div>
+            <div id="runnerQuestionsBody" style="margin-top:14px;"></div>
+            <div class="row-flex" style="margin-top:12px;">
+              <button type="button" id="runnerSubmitBtn" class="btn-primary" onclick="StudentModule.submitActiveTest()">Testi Bitir ve Gönder</button>
+            </div>
+          </div>
+
+          <div id="runnerResultBox" style="margin-top:18px;"></div>
+        </section>
+
+        <section id="panel-stu-vocab" class="panel">
+          <div class="card">
+            <div class="row-flex" style="justify-content:space-between; margin-bottom:12px;">
+              <h3 style="margin:0;">🃏 İnteraktif Kelime Flash Kartları</h3>
+              <span id="stuVocabProgressBadge" class="badge">0 / 0 Öğrenildi</span>
+            </div>
+            <div id="stuVocabCard"></div>
+          </div>
+        </section>
+
+        <section id="panel-stu-assignments" class="panel">
+          <div id="stuAssignmentsList"></div>
+        </section>
+
+        <section id="panel-stu-notes" class="panel">
+          <div id="stuNotesList"></div>
+        </section>
+
+      </main>
+    </div>
+  </div>
+
+  <!-- ==================== HOCAYA SORU SOR PENCERESİ ==================== -->
+  <div id="askTeacherModal" class="modal-backdrop" style="display:none;" onclick="if(event.target===this) StudentModule.closeAskTeacherModal()">
+    <div class="modal-card">
+      <div class="row-flex" style="justify-content:space-between; margin-bottom:8px;">
+        <h3 style="margin:0;">💬 Hocaya Soru Sor</h3>
+        <button type="button" class="btn-secondary btn-sm" onclick="StudentModule.closeAskTeacherModal()">✕</button>
+      </div>
+      <p style="color:var(--muted); margin-top:0; font-size:0.88rem;">Anlamadığınız bir soruyu, ödev detayını veya ders konusunu eğitmene doğrudan iletin.</p>
+      <label for="askTeacherTopic">Konu / İlgili Bölüm</label>
+      <input type="text" id="askTeacherTopic" placeholder="ör: Writing Ödevi veya Grammar sorusu" />
+      <label for="askTeacherMessage">Sorunuz</label>
+      <textarea id="askTeacherMessage" rows="4" placeholder="Sorunuzu buraya yazın..."></textarea>
+      <div class="row-flex" style="justify-content:flex-end; margin-top:14px;">
+        <button type="button" class="btn-secondary btn-sm" onclick="StudentModule.closeAskTeacherModal()">Vazgeç</button>
+        <button type="button" class="btn-primary btn-sm" onclick="StudentModule.submitAskTeacherQuestion()">Soruyu Gönder</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== CANLI DERS SAHNE MODU ==================== -->
+  <div id="stageOverlay" class="stage-overlay">
+    <div class="stage-header">
+      <div>
+        <strong style="font-size:1.1rem;">🎥 Canlı Ders Sahne Modu</strong>
+        <div style="font-size:0.82rem; color:#cbd5e1;">Ekran paylaşımı için soru, çözüm ve canlı ders notu sahnesi</div>
+      </div>
+      <div class="row-flex">
+        <select id="stageExamFilter" style="width:auto; min-width:165px; padding:7px 10px;" onchange="AdminModule.openStageMode(this.value)">
+          <option value="">Tüm Sorular</option>
+          <option value="IELTS">IELTS</option>
+          <option value="iTEP">iTEP</option>
+          <option value="TOEFL">TOEFL</option>
+          <option value="PTE">PTE</option>
+          <option value="Linguaskill">Linguaskill</option>
+          <option value="YDS">YDS</option>
+          <option value="YÖKDİL">YÖKDİL</option>
+          <option value="YDT">YDT</option>
+        </select>
+        <button type="button" class="btn-danger btn-sm" onclick="AdminModule.closeStageMode()">Sahneyi Kapat</button>
+      </div>
+    </div>
+
+    <div class="stage-board stage-split-layout">
+      <div id="stageBoardContent" class="stage-main-pane"></div>
+
+      <aside class="stage-notes-pane">
+        <h3 style="margin-top:0; color:#f8fafc;">📝 Canlı Ders Tahtası & Notlar</h3>
+        <p style="font-size:0.82rem; color:#94a3b8; margin-top:0;">Ders sırasında aldığınız notları ve kelimeleri doğrudan ders notlarına kaydedin.</p>
+
+        <label for="stageNoteStudent" style="color:#e2e8f0;">Öğrenci (İsteğe Bağlı)</label>
+        <select id="stageNoteStudent">
+          <option value="">-- Tüm Öğrenciler / Genel --</option>
+        </select>
+
+        <label for="stageNoteTitle" style="color:#e2e8f0;">Ders Konusu</label>
+        <input type="text" id="stageNoteTitle" placeholder="ör: Relative Clauses & Canlı Çözüm" />
+
+        <label for="stageNoteBody" style="color:#e2e8f0;">Canlı Ders Notu</label>
+        <textarea id="stageNoteBody" rows="7" placeholder="Tahtaya yazılan kurallar, örnek cümleler..."></textarea>
+
+        <label for="stageNoteVocab" style="color:#e2e8f0;">Ders Kelimeleri (Virgülle ayırın)</label>
+        <input type="text" id="stageNoteVocab" placeholder="ör: assume, clarify, demonstrate" />
+
+        <div style="margin-top:14px;">
+          <button type="button" class="btn-accent" style="width:100%;" onclick="AdminModule.saveStageNote()">💾 Canlı Ders Notunu Kaydet</button>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script src="student.js"></script>
+  <script src="admin.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
