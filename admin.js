@@ -1060,29 +1060,392 @@ const AdminModule = (() => {
     await App.refreshAll();
   }
 
-  function renderExamBuilder() {
-    const box = document.getElementById('examBuilderCheckboxes');
-    if (!box) return;
+  /* ======================================================================
+     SINAV OLUŞTURUCU — filtre, toplu/rastgele ekleme, sıralama, önizleme
+     Aynı kaydı / parçayı paylaşan sorular birlikte eklenir ve birlikte taşınır.
+     ====================================================================== */
+  const LEVELS = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
+  const SKILL_ORDER = ['grammar & vocabulary', 'listening', 'reading', 'writing', 'speaking'];
+  let examSel = [];                 // seçili soru kimlikleri (sınav sırası)
+  let ebPreviewMode = 'student';    // 'student' | 'paper'
+  let ebPreviewOpen = false;
 
+  function hashText(str) {
+    let h = 0;
+    for (let i = 0; i < str.length; i++) h = (h * 31 + str.charCodeAt(i)) | 0;
+    return String(h >>> 0);
+  }
+
+  /** Ortak kayıt (ses) veya ortak uzun parça (okuma metni) anahtarı; yoksa ''. */
+  function groupKeyOf(q) {
+    if (q._groupKey !== undefined) return q._groupKey;
+    let key = '';
+    const parts = App.splitMedia(q.ust_metin_veya_ses);
+    const audio = parts.find(p => App.mediaTypeOf(p) === 'audio');
+    if (audio) {
+      const c = App.mediaContentOf(audio);
+      key = 'a:' + (App.extractDriveFileId(c) || c.slice(0, 200));
+    } else {
+      const text = parts.filter(p => App.mediaTypeOf(p) === 'text').map(p => App.mediaContentOf(p)).join('\n');
+      if (text.length >= 120) key = 't:' + hashText(String(q.sinav_turu || '') + '|' + text);
+    }
+    q._groupKey = key;
+    return key;
+  }
+
+  function levelsOf(q) {
+    const m = String(q.seviye_konu || '').toUpperCase().match(/\b(A1|A2|B1|B2|C1|C2)\b(?:\s*-\s*(A1|A2|B1|B2|C1|C2)\b)?/);
+    if (!m) return [];
+    const a = LEVELS.indexOf(m[1]);
+    const b = m[2] ? LEVELS.indexOf(m[2]) : a;
+    return LEVELS.slice(Math.min(a, b), Math.max(a, b) + 1);
+  }
+  function levelLabel(q) {
+    const lv = levelsOf(q);
+    return lv.length ? (lv.length > 1 ? `${lv[0]}-${lv[lv.length - 1]}` : lv[0]) : '';
+  }
+
+  const keepGroups = () => document.getElementById('ebKeepGroups')?.checked !== false;
+  const qById = id => App.state.questions.find(q => String(q.soru_id) === String(id));
+
+  /** Bir soru eklenince/çıkarılınca birlikte hareket edecek kimlikler (havuz sırasıyla). */
+  function unitIdsOf(q) {
+    const key = keepGroups() ? groupKeyOf(q) : '';
+    if (!key) return [q.soru_id];
+    return App.state.questions.filter(x => groupKeyOf(x) === key).map(x => x.soru_id);
+  }
+
+  function ebFilterValues() {
+    return {
+      exam: document.getElementById('ebExam')?.value || '',
+      skill: document.getElementById('ebSkill')?.value || '',
+      level: document.getElementById('ebLevel')?.value || '',
+      media: document.getElementById('ebMedia')?.value || '',
+      text: (document.getElementById('ebSearch')?.value || '').trim().toLowerCase()
+    };
+  }
+
+  function ebFiltered() {
+    const f = ebFilterValues();
+    return App.state.questions.filter(q => {
+      if (f.exam && q.sinav_turu !== f.exam) return false;
+      if (f.skill && q.beceri !== f.skill) return false;
+      if (f.level && !levelsOf(q).includes(f.level)) return false;
+      if (f.media) {
+        const types = mediaTypesOfQuestion(q);
+        if (f.media === 'none' && types.length) return false;
+        if (f.media !== 'none' && !types.includes(f.media)) return false;
+      }
+      if (f.text) {
+        const hay = `${q.soru_id} ${q.soru_kok} ${q.kazanim} ${q.seviye_konu} ${q.soru_tipi}`.toLowerCase();
+        if (!hay.includes(f.text)) return false;
+      }
+      return true;
+    });
+  }
+
+  function ebFillSelect(id, values, allLabel) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    const cur = el.value;
+    el.innerHTML = `<option value="">${allLabel}</option>` +
+      values.map(v => `<option value="${escapeAttr(v)}">${escapeHtml(v)}</option>`).join('');
+    if (values.includes(cur)) el.value = cur;
+  }
+
+  function renderExamBuilder() {
+    const list = document.getElementById('ebList');
+    if (!list) return;
+    const qs = App.state.questions;
+
+    // Filtre seçenekleri havuzdaki gerçek değerlerden
+    const uniq = arr => Array.from(new Set(arr.filter(Boolean))).sort((a, b) => a.localeCompare(b, 'tr'));
+    ebFillSelect('ebExam', uniq(qs.map(q => q.sinav_turu)), 'Tüm sınavlar');
+    ebFillSelect('ebSkill', uniq(qs.map(q => q.beceri)), 'Tüm beceriler');
+    ebFillSelect('ebLevel', LEVELS.filter(l => qs.some(q => levelsOf(q).includes(l))), 'Tüm seviyeler');
+
+    // Silinmiş soruları seçimden düşür
+    examSel = examSel.filter(id => qById(id));
+    ebRenderList();
+    ebRenderSelected();
+  }
+
+  function ebRenderList() {
+    const list = document.getElementById('ebList');
+    if (!list) return;
     if (!App.state.questions.length) {
-      box.innerHTML = `<p style="color:var(--muted); margin:0;">Havuzda henüz soru yok.</p>`;
+      list.innerHTML = '<p class="eb-empty">Havuzda henüz soru yok.</p>';
       return;
     }
+    const rows = ebFiltered();
+    const selSet = new Set(examSel);
+    const notSel = rows.filter(q => !selSet.has(q.soru_id)).length;
+    const cnt = document.getElementById('ebFilterCount');
+    if (cnt) cnt.textContent = `${rows.length} soru filtrede · ${notSel} tanesi henüz eklenmedi`;
 
-    box.innerHTML = App.state.questions.map((q, i) => `
-      <label class="option-item">
-        <input type="checkbox" class="exam-q-check" value="${escapeAttr(q.soru_id)}" />
-        <span><strong>${i + 1}.</strong> [${escapeHtml(q.sinav_turu)} · ${escapeHtml(q.beceri)}] ${escapeHtml(q.soru_kok || mediaSummaryText(q.ust_metin_veya_ses))}</span>
-      </label>
-    `).join('');
+    const LIMIT = 400;
+    list.innerHTML = rows.length ? rows.slice(0, LIMIT).map(q => {
+      const key = keepGroups() ? groupKeyOf(q) : '';
+      const size = key ? App.state.questions.filter(x => groupKeyOf(x) === key).length : 1;
+      const on = selSet.has(q.soru_id);
+      return `
+        <label class="eb-row ${on ? 'on' : ''}">
+          <input type="checkbox" ${on ? 'checked' : ''} onchange="AdminModule.ebToggle('${escapeAttr(q.soru_id)}')" />
+          <span class="eb-row-main">
+            <span class="eb-tags">
+              <span class="badge">${escapeHtml(q.sinav_turu)}</span>
+              <span class="badge">${escapeHtml(q.beceri)}</span>
+              ${levelLabel(q) ? `<span class="badge">${escapeHtml(levelLabel(q))}</span>` : ''}
+              ${size > 1 ? `<span class="badge eb-grp" title="Ortak kayıt/parça: birlikte eklenir">🔗 ${size}'lü grup</span>` : ''}
+            </span>
+            <span class="eb-stem">${escapeHtml(String(q.soru_kok || mediaSummaryText(q.ust_metin_veya_ses) || '').slice(0, 160))}</span>
+          </span>
+        </label>`;
+    }).join('') + (rows.length > LIMIT ? `<p class="eb-empty">İlk ${LIMIT} soru gösteriliyor; filtreyi daraltın.</p>` : '')
+      : '<p class="eb-empty">Bu filtreye uyan soru yok.</p>';
+  }
+
+  /** Seçili listeyi bloklara ayırır (ardışık aynı grup = tek blok). */
+  function ebBlocks() {
+    const blocks = [];
+    examSel.forEach(id => {
+      const q = qById(id);
+      const key = q && keepGroups() ? groupKeyOf(q) : '';
+      const last = blocks[blocks.length - 1];
+      if (key && last && last.key === key) last.ids.push(id);
+      else blocks.push({ key, ids: [id] });
+    });
+    return blocks;
+  }
+
+  function ebRenderSelected() {
+    const box = document.getElementById('ebSelList');
+    if (!box) return;
+    const cnt = document.getElementById('ebSelCount');
+    if (cnt) cnt.textContent = `${examSel.length} soru`;
+
+    const sum = document.getElementById('ebSelSummary');
+    if (sum) {
+      const by = {};
+      examSel.forEach(id => { const q = qById(id); if (q) by[q.beceri || '—'] = (by[q.beceri || '—'] || 0) + 1; });
+      sum.innerHTML = Object.keys(by).map(k => `<span class="badge">${escapeHtml(k)}: ${by[k]}</span>`).join('');
+    }
+
+    if (!examSel.length) {
+      box.innerHTML = '<p class="eb-empty">Henüz soru eklenmedi. Soldan işaretleyin veya "Filtredekilerin hepsini ekle"yi kullanın.</p>';
+    } else {
+      let n = 0;
+      box.innerHTML = ebBlocks().map(b => `
+        <div class="eb-block ${b.ids.length > 1 ? 'is-group' : ''}">
+          ${b.ids.map((id, i) => {
+            const q = qById(id);
+            n++;
+            return `
+              <div class="eb-sel-row">
+                <span class="eb-no">${n}</span>
+                <span class="eb-sel-main">
+                  <small>${escapeHtml(q.beceri || '')}${levelLabel(q) ? ' · ' + escapeHtml(levelLabel(q)) : ''}</small>
+                  <span>${escapeHtml(String(q.soru_kok || mediaSummaryText(q.ust_metin_veya_ses) || '').slice(0, 90))}</span>
+                </span>
+                ${i === 0 ? `
+                  <span class="eb-sel-btns">
+                    <button type="button" class="btn-secondary btn-sm" title="Yukarı" onclick="AdminModule.ebMove('${escapeAttr(id)}', -1)">↑</button>
+                    <button type="button" class="btn-secondary btn-sm" title="Aşağı" onclick="AdminModule.ebMove('${escapeAttr(id)}', 1)">↓</button>
+                    <button type="button" class="btn-secondary btn-sm" title="Çıkar" onclick="AdminModule.ebRemove('${escapeAttr(id)}')">✕</button>
+                  </span>` : ''}
+              </div>`;
+          }).join('')}
+        </div>`).join('');
+    }
+    if (ebPreviewOpen) ebRenderPreview();
+  }
+
+  function ebAddIds(ids) {
+    const have = new Set(examSel);
+    let added = 0;
+    ids.forEach(id => { if (!have.has(id)) { examSel.push(id); have.add(id); added++; } });
+    return added;
+  }
+
+  function ebToggle(soruId) {
+    const q = qById(soruId);
+    if (!q) return;
+    const ids = unitIdsOf(q);
+    if (examSel.includes(soruId)) {
+      const drop = new Set(ids);
+      examSel = examSel.filter(id => !drop.has(id));
+    } else {
+      ebAddIds(ids);
+      if (ids.length > 1) App.showToast(`Ortak kayıt/parça: ${ids.length} soru birlikte eklendi.`);
+    }
+    ebRenderList();
+    ebRenderSelected();
+  }
+
+  function ebAddFiltered() {
+    const ids = [];
+    ebFiltered().forEach(q => unitIdsOf(q).forEach(id => { if (!ids.includes(id)) ids.push(id); }));
+    const added = ebAddIds(ids);
+    App.showToast(added ? `${added} soru eklendi.` : 'Filtredeki soruların hepsi zaten ekli.');
+    ebRenderList();
+    ebRenderSelected();
+  }
+
+  function ebAddRandom() {
+    const n = Math.max(1, Number(document.getElementById('ebRandN')?.value) || 1);
+    const selSet = new Set(examSel);
+    const seen = new Set();
+    const units = [];
+    ebFiltered().forEach(q => {
+      if (selSet.has(q.soru_id) || seen.has(q.soru_id)) return;
+      const ids = unitIdsOf(q).filter(id => !selSet.has(id));
+      ids.forEach(id => seen.add(id));
+      if (ids.length) units.push(ids);
+    });
+    if (!units.length) return App.showToast('Filtrede eklenmemiş soru kalmadı.');
+    for (let i = units.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [units[i], units[j]] = [units[j], units[i]];
+    }
+    let added = 0;
+    for (const u of units) {
+      if (added >= n) break;
+      added += ebAddIds(u);
+    }
+    App.showToast(added > n
+      ? `${added} soru eklendi (ortak kayıt/parça grupları bölünmediği için ${n}'den fazla).`
+      : `${added} soru rastgele eklendi.`);
+    ebRenderList();
+    ebRenderSelected();
+  }
+
+  function ebMove(soruId, dir) {
+    const blocks = ebBlocks();
+    const i = blocks.findIndex(b => b.ids.includes(soruId));
+    const j = i + dir;
+    if (i < 0 || j < 0 || j >= blocks.length) return;
+    [blocks[i], blocks[j]] = [blocks[j], blocks[i]];
+    examSel = blocks.flatMap(b => b.ids);
+    ebRenderSelected();
+  }
+
+  function ebRemove(soruId) {
+    const block = ebBlocks().find(b => b.ids.includes(soruId));
+    const drop = new Set(block ? block.ids : [soruId]);
+    examSel = examSel.filter(id => !drop.has(id));
+    ebRenderList();
+    ebRenderSelected();
+  }
+
+  function ebClear() {
+    if (examSel.length && !confirm(`${examSel.length} soruluk seçim temizlensin mi?`)) return;
+    examSel = [];
+    ebRenderList();
+    ebRenderSelected();
+  }
+
+  /** Beceri sırasına göre diz (Grammar → Listening → Reading → Writing → Speaking), sonra seviyeye. */
+  function ebSortBySkill() {
+    const rank = q => {
+      const i = SKILL_ORDER.indexOf(String(q.beceri || '').toLowerCase());
+      return i === -1 ? SKILL_ORDER.length : i;
+    };
+    const lvl = q => { const l = levelsOf(q); return l.length ? LEVELS.indexOf(l[0]) : 99; };
+    const blocks = ebBlocks().map((b, idx) => ({ b, idx, q: qById(b.ids[0]) }));
+    blocks.sort((x, y) => rank(x.q) - rank(y.q) || lvl(x.q) - lvl(y.q) || x.idx - y.idx);
+    examSel = blocks.flatMap(x => x.b.ids);
+    ebRenderSelected();
+    App.showToast('Sorular beceri ve seviyeye göre sıralandı.');
+  }
+
+  function ebTogglePreview(mode) {
+    if (mode) { ebPreviewMode = mode; ebPreviewOpen = true; } else ebPreviewOpen = !ebPreviewOpen;
+    const wrap = document.getElementById('ebPreviewWrap');
+    if (wrap) wrap.style.display = ebPreviewOpen ? 'block' : 'none';
+    document.querySelectorAll('.eb-prev-tab').forEach(t => t.classList.toggle('active', t.dataset.mode === ebPreviewMode));
+    const btn = document.getElementById('ebPreviewBtn');
+    if (btn) btn.textContent = ebPreviewOpen ? '👁 Önizlemeyi gizle' : '👁 Önizleme';
+    if (ebPreviewOpen) ebRenderPreview();
+  }
+
+  /** Bloklar halinde: ortak medya bir kez, altında o bloğun soruları. */
+  function examBlocksForPrint(qs) {
+    const blocks = [];
+    qs.forEach((q, idx) => {
+      const key = groupKeyOf(q);
+      const last = blocks[blocks.length - 1];
+      if (key && last && last.key === key) last.items.push({ q, no: idx + 1 });
+      else blocks.push({ key, items: [{ q, no: idx + 1 }] });
+    });
+    return blocks;
+  }
+
+  function studentPreviewHtml(qs) {
+    return examBlocksForPrint(qs).map(b => {
+      const first = b.items[0].q;
+      const range = b.items.length > 1 ? `Soru ${b.items[0].no}–${b.items[b.items.length - 1].no}` : '';
+      const parts = App.splitMedia(first.ust_metin_veya_ses);
+      const audio = parts.some(p => App.mediaTypeOf(p) === 'audio');
+      const rest = App.joinMedia(parts.filter(p => App.mediaTypeOf(p) !== 'audio'));
+      const shared = `
+        ${audio ? `<div class="run-audio-group">🎧 Dinleme kaydı${range ? ` · ${range} için ortak` : ''} (önizlemede çalınmaz)</div>` : ''}
+        ${rest ? App.renderMediaPlayerHtml(rest, true) : ''}`;
+      const cards = b.items.map(({ q, no }) => {
+        let opts = [];
+        try { opts = JSON.parse(q.secenekler_json || '[]'); } catch { opts = []; }
+        return `
+          <div class="quiz-question-card eb-prev-card">
+            <div class="row-flex"><strong>Soru ${no} / ${qs.length}</strong>${q.beceri ? `<span class="badge">${escapeHtml(q.beceri)}</span>` : ''}${levelLabel(q) ? `<span class="badge">${escapeHtml(levelLabel(q))}</span>` : ''}</div>
+            <p class="quiz-question-stem">${escapeHtml(q.soru_kok || '')}</p>
+            ${opts.length ? `<div class="options-list">${opts.map((o, i) => `
+              <div class="option-item"><span class="option-letter">${String.fromCharCode(65 + i)}</span><span class="option-text">${escapeHtml(o)}</span></div>`).join('')}</div>`
+              : `<div class="eb-open-hint">✍️ Açık uçlu yanıt (${/speaking|konuşma/i.test(q.beceri + q.soru_tipi) ? 'ses kaydı' : 'yazılı'})</div>`}
+          </div>`;
+      }).join('');
+      return `<div class="eb-prev-block">${shared}${cards}</div>`;
+    }).join('');
+  }
+
+  function paperSheetHtml(qs, title, withPrintBtn) {
+    return `
+      <div class="card eb-paper" style="background:#fff; color:#111;">
+        <div class="row-flex" style="justify-content:space-between;">
+          <h3 style="margin:0;">${escapeHtml(title)}</h3>
+          ${withPrintBtn ? '<button type="button" class="btn-primary btn-sm" onclick="window.print()">Yazdır / PDF Kaydet</button>' : ''}
+        </div>
+        <hr style="margin:12px 0;" />
+        ${examBlocksForPrint(qs).map(b => {
+          const first = b.items[0].q;
+          const range = b.items.length > 1 ? `<div style="font-weight:700; margin-top:10px;">Soru ${b.items[0].no}–${b.items[b.items.length - 1].no} için:</div>` : '';
+          return `
+            <div style="margin-bottom:14px;">
+              ${range}${paperMediaHtml(first.ust_metin_veya_ses)}
+              ${b.items.map(({ q, no }) => {
+                let opts = [];
+                try { opts = JSON.parse(q.secenekler_json || '[]'); } catch { opts = []; }
+                return `
+                  <div style="margin:10px 0 0;">
+                    <strong>Soru ${no}.</strong> <span>[${escapeHtml(q.beceri)}]</span>
+                    <div style="margin:6px 0;">${escapeHtml(q.soru_kok || '')}</div>
+                    ${opts.map((o, i) => `<div style="margin-left:14px;">${String.fromCharCode(65 + i)}) ${escapeHtml(o)}</div>`).join('')}
+                  </div>`;
+              }).join('')}
+            </div>`;
+        }).join('')}
+      </div>`;
+  }
+
+  function ebRenderPreview() {
+    const box = document.getElementById('ebPreview');
+    if (!box) return;
+    const qs = getSelectedExamQuestions();
+    if (!qs.length) { box.innerHTML = '<p class="eb-empty">Önizlemek için soru ekleyin.</p>'; return; }
+    const title = document.getElementById('examSheetTitle')?.value.trim() || 'Sınav';
+    box.innerHTML = ebPreviewMode === 'paper' ? paperSheetHtml(qs, title, false) : studentPreviewHtml(qs);
   }
 
   function getSelectedExamQuestions() {
-    const checkedIds = Array.from(document.querySelectorAll('.exam-q-check:checked')).map(cb => cb.value);
-    if (checkedIds.length) {
-      return checkedIds.map(id => App.state.questions.find(q => q.soru_id === id)).filter(Boolean);
-    }
-    return getFilteredPoolQuestions();
+    return examSel.map(qById).filter(Boolean);
   }
 
   async function assignOnlineExamFromSelection() {
@@ -1094,7 +1457,7 @@ const AdminModule = (() => {
     const listenPlays = listenRaw === undefined || listenRaw === '' ? 1 : Number(listenRaw);
     const selectedQs = getSelectedExamQuestions();
 
-    if (!selectedQs.length) return App.showToast('Sınava dahil edilecek soru bulunamadı.');
+    if (!selectedQs.length) return App.showToast('Önce sınava soru ekleyin (soldan işaretleyin veya filtredekilerin hepsini ekleyin).');
 
     const examType = selectedQs[0].sinav_turu || 'Genel İngilizce (A1-C1)';
     const modulLabel = category === 'practice' ? 'Practice Test' : 'Seviye Tespit Sınavı';
@@ -1126,30 +1489,9 @@ const AdminModule = (() => {
     const qs = getSelectedExamQuestions();
     const preview = document.getElementById('printableExamPreview');
     if (!preview) return;
-
-    if (!qs.length) return App.showToast('Yazdırılacak soru bulunamadı.');
-
-    preview.innerHTML = `
-      <div class="card" style="background:#fff; color:#111;">
-        <div class="row-flex" style="justify-content:space-between;">
-          <h3 style="margin:0;">${escapeHtml(title)}</h3>
-          <button type="button" class="btn-primary btn-sm" onclick="window.print()">Yazdır / PDF Kaydet</button>
-        </div>
-        <hr style="margin:12px 0;" />
-        ${qs.map((q, idx) => {
-          let opts = [];
-          try { opts = JSON.parse(q.secenekler_json || '[]'); } catch { opts = []; }
-          return `
-            <div style="margin-bottom:16px;">
-              <strong>Soru ${idx + 1}.</strong> <span>[${escapeHtml(q.beceri)}]</span>
-              ${paperMediaHtml(q.ust_metin_veya_ses)}
-              <div style="margin:6px 0;">${escapeHtml(q.soru_kok || '')}</div>
-              ${opts.map((o, i) => `<div style="margin-left:14px;">${String.fromCharCode(65 + i)}) ${escapeHtml(o)}</div>`).join('')}
-            </div>
-          `;
-        }).join('')}
-      </div>
-    `;
+    if (!qs.length) return App.showToast('Önce sınava soru ekleyin.');
+    preview.innerHTML = paperSheetHtml(qs, title, true);
+    preview.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
   function renderNoteFlashcardPreview() {
@@ -2349,6 +2691,7 @@ const AdminModule = (() => {
     fillFormFromJson,
     bulkImportJsonQuestions,
     cleanOptionLettersTool,
+    ebRender: renderExamBuilder, ebToggle, ebAddFiltered, ebAddRandom, ebMove, ebRemove, ebClear, ebSortBySkill, ebTogglePreview,
     renderQuestionsPool,
     toggleSelectAllPool,
     deleteSingleQuestion,

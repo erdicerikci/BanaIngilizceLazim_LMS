@@ -497,8 +497,57 @@
               </div>
             </div>
 
-            <label>Dahil Edilecek Soruları Seçin (Seçim yapmazsanız tüm havuz alınır)</label>
-            <div id="examBuilderCheckboxes" style="max-height:220px; overflow-y:auto; padding:8px; border:1px solid var(--border); border-radius:10px;"></div>
+            <div class="eb-wrap">
+              <div class="eb-pane">
+                <div class="eb-pane-title">1 · Havuzdan soru seçin</div>
+                <div class="eb-filters">
+                  <select id="ebExam" onchange="AdminModule.ebRender()"><option value="">Tüm sınavlar</option></select>
+                  <select id="ebSkill" onchange="AdminModule.ebRender()"><option value="">Tüm beceriler</option></select>
+                  <select id="ebLevel" onchange="AdminModule.ebRender()"><option value="">Tüm seviyeler</option></select>
+                  <select id="ebMedia" onchange="AdminModule.ebRender()">
+                    <option value="">Tüm medya</option>
+                    <option value="audio">🎧 Sesli</option>
+                    <option value="text">📄 Metinli</option>
+                    <option value="image">🖼️ Görselli</option>
+                    <option value="none">Medyasız</option>
+                  </select>
+                  <input type="text" id="ebSearch" placeholder="Ara: kök, kazanım, ID…" oninput="AdminModule.ebRender()" />
+                </div>
+                <div class="eb-actions">
+                  <button type="button" class="btn-primary btn-sm" onclick="AdminModule.ebAddFiltered()">+ Filtredekilerin hepsini ekle</button>
+                  <span class="eb-rand">
+                    <input type="number" id="ebRandN" value="5" min="1" max="200" aria-label="Rastgele soru sayısı" />
+                    <button type="button" class="btn-secondary btn-sm" onclick="AdminModule.ebAddRandom()">🎲 Rastgele ekle</button>
+                  </span>
+                  <label class="eb-check"><input type="checkbox" id="ebKeepGroups" checked onchange="AdminModule.ebRender()" /> Ortak kayıt/parça sorularını birlikte tut</label>
+                </div>
+                <small id="ebFilterCount" class="eb-count"></small>
+                <div id="ebList" class="eb-list"></div>
+              </div>
+
+              <div class="eb-pane">
+                <div class="eb-pane-title row-flex" style="justify-content:space-between;">
+                  <span>2 · Sınavdaki sorular <span id="ebSelCount" class="badge"></span></span>
+                  <span class="row-flex">
+                    <button type="button" class="btn-secondary btn-sm" onclick="AdminModule.ebSortBySkill()" title="Grammar → Listening → Reading → Writing → Speaking">↕ Beceriye göre sırala</button>
+                    <button type="button" class="btn-secondary btn-sm" onclick="AdminModule.ebClear()">Temizle</button>
+                  </span>
+                </div>
+                <div id="ebSelSummary" class="eb-summary"></div>
+                <div id="ebSelList" class="eb-list eb-sel"></div>
+              </div>
+            </div>
+
+            <div class="row-flex" style="margin-top:10px;">
+              <button type="button" class="btn-secondary btn-sm" id="ebPreviewBtn" onclick="AdminModule.ebTogglePreview()">👁 Önizleme</button>
+            </div>
+            <div id="ebPreviewWrap" class="eb-preview-wrap" style="display:none;">
+              <div class="eb-prev-tabs">
+                <button type="button" class="eb-prev-tab active" data-mode="student" onclick="AdminModule.ebTogglePreview('student')">👨‍🎓 Öğrenci görünümü</button>
+                <button type="button" class="eb-prev-tab" data-mode="paper" onclick="AdminModule.ebTogglePreview('paper')">🖨️ Kağıt (PDF) görünümü</button>
+              </div>
+              <div id="ebPreview" class="eb-preview"></div>
+            </div>
 
             <div class="grid-2" style="margin-top:12px;">
               <div>
