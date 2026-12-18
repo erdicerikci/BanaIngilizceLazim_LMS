@@ -3,7 +3,7 @@
 ## Kurulum (5 dakika)
 
 1. **Önce yedek:** Google Sheets veritabanınızı açın → Dosya → Kopya oluştur.
-2. **Apps Script:** `Kod.gs` içeriğini bu paketteki `Kod.gs` ile tamamen değiştirin.
+2. **Apps Script:** `Kod.gs` içeriğini bu paketteki `Kod.gs` (v5.2) ile tamamen değiştirin.
    Dağıt → Dağıtımları yönet → ✏️ → Sürüm: **Yeni sürüm** → Dağıt. (URL değişmez.)
 3. **GitHub:** Şu 9 dosyayı yükleyin (eskilerin üzerine yazın):
    `index.html`, `style.css`, `app.js`, `admin.js`, `adminui.js`, `runner.js`, `report.js`
@@ -53,5 +53,10 @@ Not: Güncellemeyi, o sırada sınav çözen öğrenci yokken yapın.
   Sonuç öğretmen raporunda "Cihaz kontrolü" satırında görünür.
 - **İngilizce sınav arayüzü:** iTEP, TOEFL, IELTS, PTE ve Linguaskill sınavlarında test ekranı İngilizce;
   YDS, YÖKDİL, YDT ve Genel İngilizce'de Türkçe. Teknik sorunlarda kısa Türkçe yardım satırı çıkar.
+
+- **Sınav zaman penceresi:** Sınav atarken isteğe bağlı açılış ve kapanış tarih-saati seçilir.
+  Öğrenci açılıştan önce başlayamaz (düğme açılış anında kendiliğinden etkinleşir), kapanıştan sonra
+  yeni başlayamaz; pencere içinde başlayan öğrenci kendi süresini tamamlar. Bildirimde tarih aralığı yazar.
+  Kapanış + sınav süresi + 15 dk sonrasında gelen teslim raporda "geç teslim" olarak işaretlenir.
 
 Eski ödevler (dinleme hakkı seçilmeden atanmış olanlar) eskisi gibi 2 hak ile çalışır.

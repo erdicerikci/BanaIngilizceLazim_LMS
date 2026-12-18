@@ -587,6 +587,16 @@
                 </select>
                 <small style="color:var(--muted);">Aynı kaydı paylaşan sorular (ör. bir lecture'ın 4 sorusu) tek hak kullanır.</small>
               </div>
+              <div>
+                <label for="onlineExamOpen">Açılış (isteğe bağlı)</label>
+                <input type="datetime-local" id="onlineExamOpen" />
+                <small style="color:var(--muted);">Boş bırakılırsa sınav hemen açılır.</small>
+              </div>
+              <div>
+                <label for="onlineExamClose">Kapanış (isteğe bağlı)</label>
+                <input type="datetime-local" id="onlineExamClose" />
+                <small style="color:var(--muted);">Bu saatten sonra yeni başlanamaz; başlamış olan öğrenci süresini tamamlar.</small>
+              </div>
             </div>
 
             <div class="row-flex" style="margin-top:14px;">

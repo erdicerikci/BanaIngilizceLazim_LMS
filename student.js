@@ -243,6 +243,12 @@ const StudentModule = (() => {
     tests.filter(a => !isDone(a)).forEach(a => {
       const info = TestRunner.savedInfo(a.odev_id);
       const meta = parse(a.soru_veya_icerik_json, {});
+      const win = testWindow(meta);
+      if (!info && win.state === 'closed') return;
+      if (!info && win.state === 'before') {
+        todo.push({ icon: '📅', title: a.baslik, sub: `Açılış: ${fmtWin(win.open)}`, btn: 'Ayrıntı', act: `App.openPanel('panel-stu-tests')` });
+        return;
+      }
       if (info) {
         todo.push({ icon: '⏳', title: `Yarım kalan test: ${a.baslik}`, sub: info.expired ? 'Süre doldu — cevaplarınız teslim edilecek' : `Kalan süre ${mmss(info.remaining)} · ${info.answered} soru cevaplı`, btn: info.expired ? 'Teslim Et' : 'Devam Et', act: `StudentModule.startAssignedTest('${escAttr(a.odev_id)}')`, hot: true });
       } else {
@@ -316,6 +322,29 @@ const StudentModule = (() => {
   }
 
   // ---------- TESTLER ----------
+  const fmtWin = ms => new Date(ms).toLocaleString('tr-TR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  /** Sınavın açılış/kapanış penceresi: none | before | open | closed */
+  function testWindow(meta) {
+    const o = Number(meta.acilis_ms) || 0;
+    const c = Number(meta.kapanis_ms) || 0;
+    const now = Date.now();
+    const state = !o && !c ? 'none' : (o && now < o ? 'before' : (c && now >= c ? 'closed' : 'open'));
+    return { state, open: o, close: c,
+      text: o || c ? `${o ? fmtWin(o) : 'Şimdi'} – ${c ? fmtWin(c) : 'süresiz'}` : '' };
+  }
+  let windowTimer = null;
+  /** Bir sınavın açılış/kapanış anı gelince listeyi yeniden çiz (sayfa yenilemeden düğme açılsın). */
+  function scheduleWindowRefresh(assigned) {
+    clearTimeout(windowTimer);
+    const now = Date.now();
+    const next = assigned.map(t => parse(t.soru_veya_icerik_json, {}))
+      .flatMap(m => [Number(m.acilis_ms) || 0, Number(m.kapanis_ms) || 0])
+      .filter(ms => ms > now).sort((a, b) => a - b)[0];
+    if (next && next - now < 24 * 3600 * 1000) {
+      windowTimer = setTimeout(() => { renderTestsList(); renderWorkspace(); }, next - now + 1000);
+    }
+  }
+
   function renderTestsList() {
     const box = document.getElementById('stuTestList');
     if (!box) return;
@@ -326,8 +355,10 @@ const StudentModule = (() => {
       return;
     }
 
+    scheduleWindowRefresh(assigned);
     box.innerHTML = assigned.map(t => {
       const meta = parse(t.soru_veya_icerik_json, {});
+      const win = testWindow(meta);
       const duration = Number(meta.duration_min) || 30;
       const qCount = (meta.question_ids || []).length;
       const done = isDone(t);
@@ -343,6 +374,10 @@ const StudentModule = (() => {
           : `<button type="button" class="btn-accent btn-sm" onclick="StudentModule.showSavedPracticeReport('${escAttr(t.odev_id)}')">📊 Detaylı Rapor</button>`;
       } else if (info) {
         action = `<button type="button" class="btn-primary btn-sm" onclick="StudentModule.startAssignedTest('${escAttr(t.odev_id)}')">${info.expired ? 'Süresi Doldu — Teslim Et' : `▶ Devam Et (${mmss(info.remaining)})`}</button>`;
+      } else if (win.state === 'before') {
+        action = `<button type="button" class="btn-secondary btn-sm" disabled>🕒 Açılış: ${esc(fmtWin(win.open))}</button>`;
+      } else if (win.state === 'closed') {
+        action = `<button type="button" class="btn-secondary btn-sm" disabled>⛔ Sınav kapandı</button>`;
       } else {
         action = `<button type="button" class="btn-primary btn-sm" onclick="StudentModule.startAssignedTest('${escAttr(t.odev_id)}')">${placement ? 'Seviye Tespite Başla' : 'Practice Teste Başla'}</button>`;
       }
@@ -356,7 +391,8 @@ const StudentModule = (() => {
               <span class="badge">${esc(t.sinav_turu)}</span>
               <span class="badge">${qCount} Soru</span>
               <span class="badge">${duration} Dakika</span>
-              <span class="badge">${done ? 'Bitirildi' : (info ? 'Devam Ediyor' : 'Bekliyor')}</span>
+              ${win.text ? `<span class="badge">📅 ${esc(win.text)}</span>` : ''}
+              <span class="badge">${done ? 'Bitirildi' : (info ? 'Devam Ediyor' : (win.state === 'closed' ? 'Kapandı' : (win.state === 'before' ? 'Yakında' : 'Bekliyor')))}</span>
               ${score ? `<span class="badge">Skor: ${esc(score)}</span>` : ''}
             </div>
             <div class="row-flex">
@@ -364,7 +400,10 @@ const StudentModule = (() => {
               ${action}
             </div>
           </div>
-          ${meta.prompt ? `<p style="margin:8px 0 0; color:var(--muted);">${esc(meta.prompt)}</p>` : ''}
+          ${meta.prompt ? `<p style="margin:8px 0 0; color:var(--muted);">${esc(String(meta.prompt).replace(/\s*Sınav aralığı:.*$/, ''))}</p>` : ''}
+          ${!done && !info && win.state === 'before' ? `<div class="ws-resume">📅 Açılış: <strong>${esc(fmtWin(win.open))}</strong>${win.close ? ` · Kapanış: <strong>${esc(fmtWin(win.close))}</strong>` : ''}. Açılış saati geldiğinde bu sayfada "Başla" düğmesi kendiliğinden etkinleşir.</div>` : ''}
+          ${!done && !info && win.state === 'open' && win.close ? `<div class="ws-resume">⏰ Son başlama zamanı: <strong>${esc(fmtWin(win.close))}</strong>. Başladıktan sonra ${duration} dakikalık sürenizin tamamını kullanabilirsiniz.</div>` : ''}
+          ${!done && !info && win.state === 'closed' ? `<div class="ws-resume">⛔ Bu sınavın başlama süresi sona erdi (kapanış: <strong>${esc(fmtWin(win.close))}</strong>). Yeni bir tarih için eğitmeninize yazabilirsiniz.</div>` : ''}
           ${info ? `<div class="ws-resume">Bu testi yarıda bıraktınız. Cevaplarınız saklandı; süre bitiş saatine göre işliyor.</div>` : ''}
           ${done && placement ? `<div class="ws-resume">✅ Seviye tespit sınavınız tamamlandı ve değerlendirilmek üzere eğitmeninize iletildi.${p.time_up ? ' (Süre dolduğu için otomatik teslim edildi.)' : ''}</div>` : ''}
         </div>`;
@@ -376,6 +415,12 @@ const StudentModule = (() => {
     if (!assignment) return;
     if (isDone(assignment)) return App.showToast('Bu sınav zaten tamamlanmış.');
     if (TestRunner.isActive()) return App.showToast('Devam eden bir testiniz var.');
+    // Yarım kalan sınava her zaman dönülebilir; yeni başlangıç yalnızca pencere içinde
+    if (!TestRunner.savedInfo(odevId)) {
+      const win = testWindow(parse(assignment.soru_veya_icerik_json, {}));
+      if (win.state === 'before') return App.showToast(`Bu sınav henüz açılmadı (açılış: ${fmtWin(win.open)}).`);
+      if (win.state === 'closed') return App.showToast('Bu sınavın başlama süresi sona erdi.');
+    }
     App.openPanel('panel-stu-tests');
     markActive();
     TestRunner.start(assignment, isPlacementAssignment(assignment));

@@ -104,6 +104,7 @@ const ReportModule = (() => {
       timeUp: parsed.time_up === true,
       transitions: Array.isArray(parsed.gecisler) ? parsed.gecisler : [],
       device: parsed.cihaz_kontrolu || null,
+      late: parsed.gec_teslim === true,
       hasQTimes,
       trimmed: parsed.kirpildi === true,
       general: row.ogretmen_geri_bildirim || '',
@@ -180,6 +181,7 @@ const ReportModule = (() => {
         ${m.receivedAt ? `<div><span class="rp-k">Sunucuya ulaşma</span><strong>${esc(fmtDateTime(m.receivedAt))}</strong></div>` : ''}
         <div><span class="rp-k">Toplam süre</span><strong>${esc(fmtDur(m.durationSec))}${m.limitMin ? ` (sınır ${m.limitMin} dk)` : ''}</strong></div>
         <div><span class="rp-k">Teslim şekli</span><strong>${m.timeUp ? '⏱ Süre dolduğu için otomatik teslim' : '✔ Öğrenci kendisi teslim etti'}</strong></div>
+        ${m.late ? `<div><span class="rp-k">Zaman penceresi</span><strong>⚠ Kapanış ve sınav süresi dolduktan sonra teslim edildi</strong></div>` : ''}
         ${m.device ? `<div><span class="rp-k">Cihaz kontrolü</span><strong>🎧 ${esc(m.device.hoparlor || '-')} · 🎤 ${esc(m.device.mikrofon || '-')} · 📦 ${esc(m.device.sesler || '-')}</strong></div>` : ''}
       </div>`;
 

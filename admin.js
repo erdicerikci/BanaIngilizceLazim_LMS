@@ -1793,6 +1793,18 @@ const AdminModule = (() => {
     const category = document.getElementById('onlineExamCategory')?.value || 'placement';
     const target = document.getElementById('onlineExamTarget')?.value || 'tumu';
     const duration = Number(document.getElementById('onlineExamDuration')?.value) || 40;
+    const openVal = document.getElementById('onlineExamOpen')?.value || '';
+    const closeVal = document.getElementById('onlineExamClose')?.value || '';
+    const openMs = openVal ? new Date(openVal).getTime() : 0;
+    const closeMs = closeVal ? new Date(closeVal).getTime() : 0;
+    if (closeMs && closeMs <= Date.now()) return App.showToast('Kapanış zamanı geçmişte olamaz.');
+    if (openMs && closeMs && closeMs <= openMs) return App.showToast('Kapanış zamanı açılıştan sonra olmalı.');
+    if (closeMs && (closeMs - Math.max(openMs, Date.now())) < duration * 60000 &&
+      !confirm(`Açılış–kapanış aralığı sınav süresinden (${duration} dk) kısa. Öğrenciler pencerenin sonunda başlarsa süreleri kapanıştan sonra biter. Yine de atansın mı?`)) return;
+    const fmtWin = ms => new Date(ms).toLocaleString('tr-TR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+    const windowText = openMs || closeMs
+      ? ` Sınav aralığı: ${openMs ? fmtWin(openMs) : 'şimdi'} – ${closeMs ? fmtWin(closeMs) : 'süresiz'}.`
+      : '';
     const listenRaw = document.getElementById('onlineExamListenPlays')?.value;
     const listenPlays = listenRaw === undefined || listenRaw === '' ? 1 : Number(listenRaw);
     const selectedQs = getSelectedExamQuestions();
@@ -1810,11 +1822,13 @@ const AdminModule = (() => {
         modul: modulLabel,
         hedef_kullanici_veya_grup: target,
         soru_veya_icerik_json: JSON.stringify({
-          prompt: `${selectedQs.length} soruluk ${modulLabel} (${duration} dakika).`,
+          prompt: `${selectedQs.length} soruluk ${modulLabel} (${duration} dakika).${windowText}`,
           test_category: category,
           question_ids: selectedQs.map(q => q.soru_id),
           duration_min: duration,
-          audio_max_plays: listenPlays
+          audio_max_plays: listenPlays,
+          acilis_ms: openMs || undefined,
+          kapanis_ms: closeMs || undefined
         })
       }
     });
