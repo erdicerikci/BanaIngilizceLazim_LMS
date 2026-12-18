@@ -1562,12 +1562,16 @@ const AdminModule = (() => {
       if (b.birim === 'grup') {
         chosen = pickSpread(cands, b.sayi);
       } else {
-        chosen = pickSpread(cands, b.sayi);
-        let n = chosen.reduce((t, u) => t + u.ids.length, 0);
-        if (n > b.sayi && chosen.length > 1) {
-          // Grup yüzünden aşıldıysa tekli soruları tercih ederek yeniden dene
-          const singles = cands.filter(u => u.ids.length === 1);
-          if (singles.length >= b.sayi) { chosen = pickSpread(singles, b.sayi); n = b.sayi; }
+        // İstenen soru sayısına ulaşan en az sayıda birimi seç (gruplar bölünmez)
+        const total = list => list.reduce((t, u) => t + u.ids.length, 0);
+        const singles = cands.filter(u => u.ids.length === 1);
+        if (singles.length >= b.sayi) {
+          chosen = pickSpread(singles, b.sayi);
+        } else {
+          for (let k = 1; k <= cands.length; k++) {
+            chosen = pickSpread(cands, k);
+            if (total(chosen) >= b.sayi) break;
+          }
         }
       }
       chosen.sort((x, y) => x.level - y.level);
