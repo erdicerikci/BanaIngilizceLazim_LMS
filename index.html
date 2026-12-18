@@ -431,6 +431,7 @@
               <div class="row-flex">
                 <button type="button" class="btn-accent btn-sm" onclick="AdminModule.openMediaEditorForSelected()">🎧 Seçililere Medya Ekle</button>
                 <button type="button" class="btn-secondary btn-sm" onclick="AdminModule.cleanOptionLettersTool()" title="Şıkların başındaki A) B) C) D) harflerini siler">🧹 Şık Harflerini Temizle</button>
+                <button type="button" class="btn-secondary btn-sm" onclick="AdminModule.translateInstructionsTool()" title="iTEP, TOEFL, IELTS, PTE ve Linguaskill sorularındaki Türkçe yönergeleri İngilizceye çevirir">🌐 Yönergeleri İngilizceye Çevir</button>
                 <button type="button" class="btn-danger btn-sm" onclick="AdminModule.deleteSelectedQuestions()">Seçilenleri Sil</button>
                 <select id="poolFilterExam" style="width:auto; min-width:170px;" onchange="AdminModule.renderQuestionsPool()">
                   <option value="">Tüm Sınavlar</option>
@@ -942,6 +943,7 @@
   <div id="toast" class="toast"></div>
 
   <script src="report.js"></script>
+  <script src="precheck.js"></script>
   <script src="runner.js"></script>
   <script src="student.js"></script>
   <script src="blueprints.js"></script>

@@ -1625,3 +1625,28 @@ body.pool-full-open::after {
 .eb-auto-table { width: 100%; margin-top: 8px; font-size: .86rem; background: #fff; border-radius: 10px; overflow: hidden; }
 .eb-auto-table th, .eb-auto-table td { padding: 6px 10px; text-align: left; }
 .eb-auto-table tr.is-missing td { background: #fffbeb; color: #92400e; }
+
+
+/* ==================== Sınav öncesi kontrol (precheck.js) ==================== */
+.pc-wrap { display: flex; flex-direction: column; gap: 12px; }
+.pc-title { margin: 0; }
+.pc-intro { margin: 0; color: var(--muted); }
+.pc-overview, .pc-step { border: 1px solid var(--border); border-radius: 14px; padding: 12px 14px; background: #fff; }
+.pc-ov-head { font-weight: 700; margin-bottom: 6px; }
+.pc-ov-stats { display: flex; flex-wrap: wrap; gap: 6px; }
+.pc-rules { margin: 4px 0 0; padding-left: 20px; }
+.pc-rules li { margin: 3px 0; }
+.pc-step h4 { margin: 0 0 4px; }
+.pc-step p { margin: 0 0 8px; color: var(--muted); font-size: .92rem; }
+.pc-step.done { border-color: #86efac; background: #f0fdf4; }
+.pc-step.done h4::after { content: ' ✓'; color: #16a34a; }
+.pc-tip { margin-top: 8px; padding: 8px 10px; border-radius: 10px; background: #fffbeb; border: 1px solid #fcd34d; color: #92400e; font-size: .9rem; }
+.pc-help { margin-top: 4px; font-size: .82rem; color: #78350f; opacity: .85; }
+.pc-link { background: none; border: 0; color: var(--primary); text-decoration: underline; cursor: pointer; padding: 0; margin-top: 6px; font-weight: 600; display: block; }
+.pc-meter-row { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+.pc-meter { flex: 1; height: 10px; border-radius: 99px; background: #e2e8f0; overflow: hidden; }
+.pc-meter > div { height: 100%; width: 0; background: linear-gradient(90deg, #22c55e, #84cc16, #f59e0b); transition: width .08s linear; }
+.pc-bar { height: 8px; border-radius: 99px; background: #e2e8f0; overflow: hidden; margin-bottom: 4px; }
+.pc-bar > div { height: 100%; background: var(--primary); transition: width .2s; }
+.pc-ok { color: #15803d; font-weight: 600; }
+.pc-actions { justify-content: flex-end; }

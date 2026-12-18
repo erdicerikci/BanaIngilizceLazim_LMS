@@ -508,6 +508,22 @@ const App = (() => {
     return m ? m[1] : '';
   }
 
+  // Yabancı sınavlarda öğrenciye gösterilen medya etiketleri İngilizce
+  const MEDIA_TXT = {
+    tr: { ready: 'Ses hazır. Oynat tuşuna basabilirsiniz.', loading: 'Ses dosyası yükleniyor…', loadingLong: 'Ses dosyası yükleniyor… (büyük dosyalar birkaç saniye sürebilir)',
+          fallback: 'Drive oynatıcısına geçiliyor…', embed: 'Google Drive oynatıcısı gösteriliyor. Ses çalmazsa dosyanın paylaşımını "Bağlantıya sahip olan herkes" yapın.',
+          listening: 'Dinleme Kaydı', recording: 'Ses Kaydı', useDrive: '▶ Drive oynatıcısını kullan', openDrive: "↗ Drive'da aç", link: 'Bağlantı', img: 'Soru Görseli' },
+    en: { ready: 'Audio ready. Press Play when you are ready.', loading: 'Loading audio…', loadingLong: 'Loading audio… (this may take a few seconds)',
+          fallback: 'Switching to the Drive player…', embed: 'Showing the Google Drive player.',
+          listening: 'Listening', recording: 'Recording', useDrive: '▶ Use Drive player', openDrive: '↗ Open in Drive', link: 'Link', img: 'Question image' }
+  };
+  const KIND_EN = {
+    'okuma parçası': 'Reading Passage', 'yönerge': 'Directions', 'dinleme metni / ses': 'Audio Script', 'dinleme metni': 'Audio Script',
+    'metin': 'Text', 'görsel': 'Image', 'ses': 'Audio', 'video': 'Video', 'bağlantı': 'Link'
+  };
+  const INNER_EN = { 'Duyuru': 'Notice', 'E-posta': 'Email', 'İlan': 'Advertisement' };
+  const mtxt = (lang, key) => (MEDIA_TXT[lang] || MEDIA_TXT.tr)[key];
+
   function setAudioStatus(statusEl, text, mode) {
     if (!statusEl) return;
     statusEl.textContent = text;
@@ -528,11 +544,7 @@ const App = (() => {
     if (slot) {
       slot.innerHTML = `<iframe src="https://drive.google.com/file/d/${escapeAttr(driveId)}/preview" allow="autoplay" loading="lazy"></iframe>`;
     }
-    setAudioStatus(
-      box.querySelector('.audio-status'),
-      'Google Drive oynatıcısı gösteriliyor. Ses çalmazsa dosyanın paylaşımını "Bağlantıya sahip olan herkes" yapın.',
-      ''
-    );
+    setAudioStatus(box.querySelector('.audio-status'), mtxt(box.dataset.lang || 'tr', 'embed'), '');
     const altBtn = box.querySelector('.audio-alt-btn');
     if (altBtn) altBtn.style.display = 'none';
   }
@@ -543,6 +555,7 @@ const App = (() => {
     if (!player) return;
 
     const box = player.closest('.audio-card');
+    const lang = player.dataset.lang || 'tr';
     const goFallback = () => { if (box) showDriveEmbed(driveId, box.id); };
 
     // Veri URL'si oynatılamazsa (bozuk/yanlış biçim) Drive oynatıcısına geç
@@ -553,28 +566,55 @@ const App = (() => {
         goFallback();
       }
     });
-    player.addEventListener('canplay', () => setAudioStatus(statusEl, 'Ses hazır. Oynat tuşuna basabilirsiniz.', 'ready'));
+    player.addEventListener('canplay', () => setAudioStatus(statusEl, mtxt(lang, 'ready'), 'ready'));
 
     if (driveAudioCache[driveId]) {
       player.src = driveAudioCache[driveId];
-      setAudioStatus(statusEl, 'Ses hazır. Oynat tuşuna basabilirsiniz.', 'ready');
+      setAudioStatus(statusEl, mtxt(lang, 'ready'), 'ready');
       return;
     }
 
-    setAudioStatus(statusEl, 'Ses dosyası yükleniyor… (büyük dosyalar birkaç saniye sürebilir)', 'loading');
+    setAudioStatus(statusEl, mtxt(lang, 'loadingLong'), 'loading');
     const res = await apiCall({ action: 'getDriveAudioStream', file_id: driveId });
 
     if (res.ok && res.base64) {
       const dataUrl = `data:${res.mimeType || 'audio/mpeg'};base64,${res.base64}`;
       driveAudioCache[driveId] = dataUrl;
       player.src = dataUrl;
-      setAudioStatus(statusEl, 'Ses hazır. Oynat tuşuna basabilirsiniz.', 'ready');
+      setAudioStatus(statusEl, mtxt(lang, 'ready'), 'ready');
       return;
     }
 
     // Başarısız: kırık "uc?export=download" bağlantısı yerine Drive'ın gömülü oynatıcısı
-    setAudioStatus(statusEl, (res.error ? res.error + ' ' : '') + 'Drive oynatıcısına geçiliyor…', '');
+    setAudioStatus(statusEl, (res.error && lang !== 'en' ? res.error + ' ' : '') + mtxt(lang, 'fallback'), '');
     goFallback();
+  }
+
+  /** Sınav başlamadan önce Drive seslerini belleğe alır (sınavda bekleme olmasın).
+   *  onProgress(bitti, toplam, hatalı) her dosyadan sonra çağrılır. */
+  async function preloadDriveAudio(ids, onProgress) {
+    const list = Array.from(new Set((ids || []).filter(Boolean)));
+    const failed = [];
+    let done = 0;
+    const report = () => { if (onProgress) onProgress(done, list.length, failed.length); };
+    report();
+    let cursor = 0;
+    const worker = async () => {
+      while (cursor < list.length) {
+        const id = list[cursor++];
+        if (!driveAudioCache[id]) {
+          try {
+            const res = await apiCall({ action: 'getDriveAudioStream', file_id: id });
+            if (res.ok && res.base64) driveAudioCache[id] = `data:${res.mimeType || 'audio/mpeg'};base64,${res.base64}`;
+            else failed.push(id);
+          } catch (e) { failed.push(id); }
+        }
+        done++;
+        report();
+      }
+    };
+    await Promise.all([worker(), worker()]);
+    return { total: list.length, failed };
   }
 
   function hydrateDriveAudioPlayers(rootEl = document) {
@@ -636,28 +676,32 @@ const App = (() => {
     return m ? m[2].trim() : String(part || '').trim();
   }
 
-  function renderMediaPlayerHtml(rawValue, compact = false) {
+  /** opts.lang: 'en' → öğrenciye görünen medya etiketleri İngilizce (yabancı sınavlar). */
+  function renderMediaPlayerHtml(rawValue, compact = false, opts = {}) {
     const parts = splitMedia(rawValue);
     if (parts.length > 1) {
-      return parts.map(part => renderSingleMediaHtml(part, compact)).join('');
+      return parts.map(part => renderSingleMediaHtml(part, compact, opts)).join('');
     }
-    return renderSingleMediaHtml(parts[0] || '', compact);
+    return renderSingleMediaHtml(parts[0] || '', compact, opts);
   }
 
-  function renderSingleMediaHtml(rawValue, compact = false) {
+  function renderSingleMediaHtml(rawValue, compact = false, opts = {}) {
     const str = String(rawValue || '').trim();
     if (!str) return '';
+    const lang = opts && opts.lang === 'en' ? 'en' : 'tr';
 
     if (str.startsWith('data:audio/')) {
-      return audioCardHtml(`<audio controls preload="metadata" src="${escapeAttr(str)}"></audio>`, 'Ses Kaydı');
+      return audioCardHtml(`<audio controls preload="metadata" src="${escapeAttr(str)}"></audio>`, mtxt(lang, 'recording'));
     }
 
     const match = str.match(/^\[([^\]]+)\]\s*(.*)$/s);
-    const kind = match ? match[1] : '';
-    const content = match ? match[2].trim() : str;
+    const rawKind = match ? match[1] : '';
+    const kind = lang === 'en' ? (KIND_EN[rawKind.trim().toLocaleLowerCase('tr-TR')] || rawKind) : rawKind;
+    let content = match ? match[2].trim() : str;
+    if (lang === 'en') content = content.replace(/^\[(Duyuru|E-posta|İlan)\]/, (m0, k) => `[${INNER_EN[k]}]`);
 
     if (/^https?:\/\//i.test(content)) {
-      const lowerKind = kind.toLowerCase();
+      const lowerKind = rawKind.toLowerCase();
       const driveId = extractDriveFileId(content);
       const ytId = extractYoutubeId(content);
 
@@ -665,7 +709,7 @@ const App = (() => {
         const imgSrc = driveId ? `https://drive.google.com/thumbnail?id=${driveId}&sz=w1200` : content;
         return `
           <div style="margin:8px 0;">
-            <img src="${escapeAttr(imgSrc)}" alt="Soru Görseli" style="max-width:100%; max-height:${compact ? '180px' : '340px'}; border-radius:12px; border:1px solid var(--border); display:block;" />
+            <img src="${escapeAttr(imgSrc)}" alt="${mtxt(lang, 'img')}" style="max-width:100%; max-height:${compact ? '180px' : '340px'}; border-radius:12px; border:1px solid var(--border); display:block;" />
           </div>
         `;
       }
@@ -703,26 +747,26 @@ const App = (() => {
         setTimeout(() => hydrateDriveAudioPlayers(document), 0);
 
         return `
-          <div id="${boxId}" class="audio-card">
-            <div class="audio-card-head"><span class="audio-card-icon">🎧</span><span>Dinleme Kaydı</span></div>
-            <audio id="${audioId}" controls preload="metadata" data-drive-id="${escapeAttr(driveId)}" data-status-id="${statusId}" ${cachedSrc ? `src="${escapeAttr(cachedSrc)}"` : ''}></audio>
-            <div id="${statusId}" class="audio-status ${cachedSrc ? 'ready' : 'loading'}">${cachedSrc ? 'Ses hazır. Oynat tuşuna basabilirsiniz.' : 'Ses dosyası yükleniyor…'}</div>
+          <div id="${boxId}" class="audio-card" data-lang="${lang}">
+            <div class="audio-card-head"><span class="audio-card-icon">🎧</span><span>${mtxt(lang, 'listening')}</span></div>
+            <audio id="${audioId}" controls preload="metadata" data-lang="${lang}" data-drive-id="${escapeAttr(driveId)}" data-status-id="${statusId}" ${cachedSrc ? `src="${escapeAttr(cachedSrc)}"` : ''}></audio>
+            <div id="${statusId}" class="audio-status ${cachedSrc ? 'ready' : 'loading'}">${cachedSrc ? mtxt(lang, 'ready') : mtxt(lang, 'loading')}</div>
             <div class="audio-embed-slot"></div>
             <div class="audio-card-actions">
-              <button type="button" class="btn-secondary btn-sm audio-alt-btn" onclick="App.showDriveEmbed('${escapeAttr(driveId)}', '${boxId}')">▶ Drive oynatıcısını kullan</button>
-              <a class="btn-secondary btn-sm" href="https://drive.google.com/file/d/${escapeAttr(driveId)}/view" target="_blank" rel="noopener">↗ Drive'da aç</a>
+              <button type="button" class="btn-secondary btn-sm audio-alt-btn" onclick="App.showDriveEmbed('${escapeAttr(driveId)}', '${boxId}')">${mtxt(lang, 'useDrive')}</button>
+              <a class="btn-secondary btn-sm" href="https://drive.google.com/file/d/${escapeAttr(driveId)}/view" target="_blank" rel="noopener">${mtxt(lang, 'openDrive')}</a>
             </div>
           </div>
         `;
       }
 
       if (looksAudio) {
-        return audioCardHtml(`<audio controls preload="metadata" src="${escapeAttr(toDirectAudioUrl(content))}"></audio>`, 'Dinleme Kaydı');
+        return audioCardHtml(`<audio controls preload="metadata" src="${escapeAttr(toDirectAudioUrl(content))}"></audio>`, mtxt(lang, 'listening'));
       }
 
       return `
         <div style="margin:8px 0; padding:10px; border-radius:10px; background:var(--surface-sunk); border:1px solid var(--border);">
-          <strong>${escapeHtml(kind || 'Bağlantı')}:</strong> <a href="${escapeAttr(content)}" target="_blank" rel="noopener">${escapeHtml(content)}</a>
+          <strong>${escapeHtml(kind || mtxt(lang, 'link'))}:</strong> <a href="${escapeAttr(content)}" target="_blank" rel="noopener">${escapeHtml(content)}</a>
         </div>
       `;
     }
@@ -976,6 +1020,7 @@ const App = (() => {
     showDriveEmbed,
     extractDriveFileId,
     stripOptionLetters,
+    preloadDriveAudio,
     uploadBlob,
     fetchUploadedUrl,
     renderUploadedFileHtml,

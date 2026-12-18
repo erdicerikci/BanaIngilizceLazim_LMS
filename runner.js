@@ -26,6 +26,90 @@ const TestRunner = (() => {
   let recQid = '';
   const blobs = {};          // soru_id -> Blob (yükleme başarısız olursa yeniden denemek için)
 
+  // ---------- dil (yabancı sınavlarda İngilizce arayüz) ----------
+  const EN_EXAMS = ['itep', 'toefl', 'ielts', 'pte', 'linguaskill'];
+  function langFor(assignment, questions) {
+    const exam = String((assignment && assignment.sinav_turu) || (questions && questions[0] && questions[0].sinav_turu) || '').toLowerCase();
+    return EN_EXAMS.some(e => exam.includes(e)) ? 'en' : 'tr';
+  }
+  const I18N = {
+    tr: {
+      mapTitle: 'Soru Haritası', lgAns: 'Cevaplı', lgBlank: 'Boş', lgFlag: 'İşaretli',
+      prev: '← Önceki', flag: '🚩 Sonra Bak', unflag: '🚩 İşareti Kaldır', next: 'Sonraki →', finish: 'Bitir ✓',
+      submit: 'Testi Bitir ve Gönder', submitAgain: 'Tekrar Gönder',
+      progress: (a, n, f) => `<strong>${a}</strong> / ${n} cevaplandı${f ? ` · <strong>${f}</strong> işaretli` : ''}`,
+      qTitle: (i, n) => `Soru ${i} / ${n}`, qShort: i => `Soru ${i}`, ask: '💬 Hocaya Sor',
+      typeHere: 'Yanıtınızı buraya yazın...', words: n => `${n} kelime`,
+      listenUnlimited: '🎧 Bu testte dinleme hakkı sınırsız.',
+      listenRule: (l, m) => `🎧 Dinleme hakkı: <strong>${l}</strong> / ${m} · Oynat'a bastığınızda bir hak kullanılır. Durdurabilirsiniz ama geri saramazsınız.`,
+      groupBase: r => `🔗 Bu kayıt <strong>Soru ${r}</strong> için ortaktır.`,
+      groupProgress: 'Kayıt kaldığı yerden devam eder; sorular arasında geçerken kesilmez.',
+      groupBefore: 'Dinlemeden önce bu soruları okuyun; kayıt çalarken sorular arasında geçebilirsiniz.',
+      groupDone: '🔗 Bu ortak kaydın dinlenmesi tamamlandı. Kalan soruları cevaplayabilirsiniz.',
+      locked: '🔒 Bu kayıt için dinleme hakkınız doldu.',
+      noRec: 'Henüz ses kaydı eklenmedi.', yourRec: 'Kaydınız', uploading: '☁ Yükleniyor…', uploaded: '☁ Kaydedildi',
+      uploadFail: '⚠ Yüklenemedi', retry: 'Tekrar dene', reRecord: '🔁 Yeniden Kaydet', startRec: '🎙️ Kaydı Başlat',
+      stopRec: '⏹ Kaydı Bitir', addFile: '📁 Ses Dosyası Ekle', notes: 'İsterseniz kısa not / transkript ekleyebilirsiniz...',
+      noRecSupport: 'Tarayıcınız ses kaydını desteklemiyor; "Ses Dosyası Ekle" ile telefonunuzdaki kaydı yükleyebilirsiniz.',
+      micDenied: 'Mikrofon izni verilmedi. Tarayıcı ayarlarından izin verin veya ses dosyası ekleyin.',
+      tooShort: 'Kayıt çok kısa, tekrar deneyin.', fileTooBig: 'Ses dosyası 9 MB altında olmalıdır.',
+      uploadFailToast: 'Ses kaydı yüklenemedi. "Tekrar dene" ile yeniden gönderin.',
+      last5: '⏳ Son 5 dakika kaldı. Boş soruları kontrol edin.',
+      last1: '⚠ Son 1 dakika! Süre dolunca testiniz otomatik teslim edilecek.',
+      timeUp: 'Süre doldu, testiniz teslim ediliyor.',
+      expired: 'Test süresi dolmuştu; kayıtlı cevaplarınız teslim ediliyor.',
+      resumed: 'Kaldığınız yerden devam ediyorsunuz. Süre geçen zamandan düşülür.',
+      confirmTitle: 'Testi teslim etmek üzeresiniz',
+      confirmStats: (r, a, n) => `Kalan süre: <strong>${r}</strong> · Cevaplanan: <strong>${a}</strong> / ${n}`,
+      blankQs: n => `Boş sorular (${n}):`, flaggedQs: n => `İşaretli sorular (${n}):`,
+      audioErr: '⚠ Bir ses kaydınız yüklenemedi! Geri dönüp “Tekrar dene”ye basın; aksi halde hocanız kaydınızı göremez.',
+      audioUploading: '☁ Ses kaydınız hâlâ yükleniyor; teslim sırasında beklenecek.',
+      noChange: 'Teslimden sonra cevaplarınızı değiştiremezsiniz.', back: 'Geri Dön', yesSubmit: 'Evet, Teslim Et',
+      saving: 'Kaydediliyor...',
+      submitFail: e => `⚠ Teslim edilemedi: ${e}. Cevaplarınız cihazınızda saklandı; "Tekrar Gönder" ile deneyin.`, conn: 'bağlantı sorunu'
+    },
+    en: {
+      mapTitle: 'Question Map', lgAns: 'Answered', lgBlank: 'Unanswered', lgFlag: 'Flagged',
+      prev: '← Back', flag: '🚩 Review Later', unflag: '🚩 Remove Flag', next: 'Next →', finish: 'Finish ✓',
+      submit: 'Finish and Submit', submitAgain: 'Submit Again',
+      progress: (a, n, f) => `<strong>${a}</strong> / ${n} answered${f ? ` · <strong>${f}</strong> flagged` : ''}`,
+      qTitle: (i, n) => `Question ${i} of ${n}`, qShort: i => `Question ${i}`, ask: '💬 Ask Teacher',
+      typeHere: 'Type your answer here...', words: n => `${n} words`,
+      listenUnlimited: '🎧 You can listen to recordings as many times as you like in this test.',
+      listenRule: (l, m) => `🎧 Plays left: <strong>${l}</strong> / ${m} · One play is used when you press Play. You can pause, but you cannot rewind.`,
+      groupBase: r => `🔗 This recording is for <strong>Questions ${r}</strong>.`,
+      groupProgress: 'It continues from where it stopped and keeps playing while you move between these questions.',
+      groupBefore: 'Read these questions before you listen. You can move between them while the recording plays.',
+      groupDone: '🔗 The recording has finished. You can answer the remaining questions.',
+      locked: '🔒 You have no plays left for this recording.',
+      noRec: 'No recording yet.', yourRec: 'Your recording', uploading: '☁ Uploading…', uploaded: '☁ Saved',
+      uploadFail: '⚠ Upload failed', retry: 'Try again', reRecord: '🔁 Record Again', startRec: '🎙️ Start Recording',
+      stopRec: '⏹ Stop Recording', addFile: '📁 Upload Audio File', notes: 'Optional: add short notes or a transcript...',
+      noRecSupport: 'Your browser does not support recording. Use "Upload Audio File" to upload a recording from your phone.',
+      micDenied: 'Microphone access was blocked. Allow it in your browser settings or upload an audio file. (Mikrofon izni verilmedi: tarayıcı ayarlarından izin verin.)',
+      tooShort: 'The recording is too short. Please try again.', fileTooBig: 'The audio file must be smaller than 9 MB.',
+      uploadFailToast: 'Your recording could not be uploaded. Press "Try again".',
+      last5: '⏳ 5 minutes left. Check any unanswered questions.',
+      last1: '⚠ 1 minute left! Your test will be submitted automatically when time runs out.',
+      timeUp: 'Time is up. Your test is being submitted.',
+      expired: 'Your time had already run out. Your saved answers are being submitted.',
+      resumed: 'You are continuing where you left off. The timer kept running while you were away.',
+      confirmTitle: 'You are about to submit your test',
+      confirmStats: (r, a, n) => `Time left: <strong>${r}</strong> · Answered: <strong>${a}</strong> / ${n}`,
+      blankQs: n => `Unanswered questions (${n}):`, flaggedQs: n => `Flagged questions (${n}):`,
+      audioErr: '⚠ One of your recordings was not uploaded! Go back and press “Try again”, or your teacher will not receive it.',
+      audioUploading: '☁ Your recording is still uploading. Submission will wait for it.',
+      noChange: 'You cannot change your answers after you submit.', back: 'Go Back', yesSubmit: 'Yes, Submit',
+      saving: 'Submitting...',
+      submitFail: e => `⚠ Submission failed: ${e}. Your answers are saved on this device. Press "Submit Again".`, conn: 'connection problem'
+    }
+  };
+  function t(key, ...args) {
+    const d = I18N[(run && run.lang) || 'tr'];
+    const v = d[key] !== undefined ? d[key] : I18N.tr[key];
+    return typeof v === 'function' ? v(...args) : v;
+  }
+
   // ---------- yardımcılar ----------
   const esc = s => String(s === undefined || s === null ? '' : s).replace(/[&<>"']/g, c => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
@@ -98,9 +182,9 @@ const TestRunner = (() => {
   /** Sayaç yalnızca sorunun ses kaydını (sabit oynatıcı) izler; öğrencinin kendi kaydı sayılmaz. */
   function isPromptAudio(a) { return Boolean(a && a.closest && a.closest('#runAudioDock')); }
   function listenRuleHtml(q) {
-    if (isUnlimited()) return '🎧 Bu testte dinleme hakkı sınırsız.';
+    if (isUnlimited()) return t('listenUnlimited');
     const left = Math.max(0, run.listenMax - playsOf(q));
-    return `🎧 Dinleme hakkı: <strong>${left}</strong> / ${run.listenMax} · Oynat'a bastığınızda bir hak kullanılır. Durdurabilirsiniz ama geri saramazsınız.`;
+    return t('listenRule', left, run.listenMax);
   }
   function curQ() { return run ? run.questions[run.idx] : null; }
 
@@ -121,6 +205,7 @@ const TestRunner = (() => {
       transitions: run.transitions,
       plays: run.plays,
       pos: run.pos,
+      cihaz: run.cihaz,
       audio: Object.fromEntries(Object.entries(run.audio).map(([k, v]) => [k, {
         file_id: v.file_id || '', dur: v.dur || 0, label: v.label || '', mime: v.mime || '', error: Boolean(v.error && !v.file_id)
       }]))
@@ -184,7 +269,14 @@ const TestRunner = (() => {
   }
 
   // ---------- başlatma ----------
-  function start(assignment, isPlacement) {
+  function listenMaxOf(meta) {
+    // audio_max_plays: 0 = sınırsız, >0 = hak sayısı, yoksa (eski ödevler) varsayılan
+    return String(meta.audio_max_plays) === '0' ? Infinity
+      : (Number(meta.audio_max_plays) > 0 ? Number(meta.audio_max_plays) : DEFAULT_LISTEN_PLAYS);
+  }
+
+  /** precheck: undefined → gerekirse önce sınav öncesi kontrol ekranı; nesne → kontrol sonucu. */
+  function start(assignment, isPlacement, precheck) {
     const meta = parse(assignment.soru_veya_icerik_json, {});
     const qIds = meta.question_ids || [];
     const questions = qIds.map(id => App.state.questions.find(q => q.soru_id === id)).filter(Boolean);
@@ -193,12 +285,28 @@ const TestRunner = (() => {
     const limitMin = Number(meta.duration_min) || 30;
     const saved = readSaved(assignment.odev_id);
 
+    if (typeof PreCheck !== 'undefined') {
+      if (!saved && precheck === undefined) {
+        // Yeni sınav: süre, öğrenci "Sınava Başla"ya basınca başlar
+        return PreCheck.open({
+          assignment, questions, limitMin,
+          lang: langFor(assignment, questions),
+          listenMax: listenMaxOf(meta),
+          onStart: res => start(assignment, isPlacement, res || null)
+        });
+      }
+      if (saved) {
+        // Yarım kalan sınav: kontrol ekranı yok, sesler arka planda hazırlanır
+        try { App.preloadDriveAudio(PreCheck.needs(questions).driveIds); } catch (e) { /* yok say */ }
+      }
+    }
+
     run = {
       assignment, questions, isPlacement: Boolean(isPlacement), meta,
+      lang: langFor(assignment, questions),
       limitMin,
-      // audio_max_plays: 0 = sınırsız, >0 = hak sayısı, yoksa (eski ödevler) varsayılan
-      listenMax: String(meta.audio_max_plays) === '0' ? Infinity
-        : (Number(meta.audio_max_plays) > 0 ? Number(meta.audio_max_plays) : DEFAULT_LISTEN_PLAYS),
+      listenMax: listenMaxOf(meta),
+      cihaz: precheck || saved?.cihaz || null,
       startedAt: saved?.startedAt || Date.now(),
       deadline: saved?.deadline || (Date.now() + limitMin * 60000),
       idx: 0,
@@ -223,7 +331,7 @@ const TestRunner = (() => {
     if (run.deadline <= Date.now()) {
       // Süre biz yokken dolmuş: kayıtlı cevaplarla teslim et
       showRunnerShell();
-      App.showToast('Test süresi dolmuştu; kayıtlı cevaplarınız teslim ediliyor.');
+      App.showToast(t('expired'));
       return submit(true);
     }
 
@@ -233,11 +341,13 @@ const TestRunner = (() => {
     buildShell();
     enterQuestion(Math.min(saved?.idx || 0, questions.length - 1), true);
     startTick();
-    if (saved) App.showToast('Kaldığınız yerden devam ediyorsunuz. Süre geçen zamandan düşülür.');
+    if (saved) App.showToast(t('resumed'));
   }
 
   function showRunnerShell() {
     document.getElementById('stuActiveRunner').style.display = 'block';
+    // Büyük harf dönüşümü (ör. QUESTION MAP) doğru dil kuralıyla yapılsın
+    document.getElementById('stuActiveRunner').setAttribute('lang', run.lang === 'en' ? 'en' : 'tr');
     document.getElementById('runnerTitle').textContent = run.assignment.baslik;
     document.getElementById('runnerResultBox').innerHTML = '';
     const runner = document.getElementById('stuActiveRunner');
@@ -259,12 +369,12 @@ const TestRunner = (() => {
       <div id="runBanner" class="run-banner" style="display:none;"></div>
       <div class="run-layout">
         <aside class="run-map-wrap">
-          <div class="run-map-title">Soru Haritası</div>
+          <div class="run-map-title">${t('mapTitle')}</div>
           <div id="runMap" class="run-map"></div>
           <div class="run-legend">
-            <span><i class="lg lg-ans"></i>Cevaplı</span>
-            <span><i class="lg lg-blank"></i>Boş</span>
-            <span><i class="lg lg-flag"></i>İşaretli</span>
+            <span><i class="lg lg-ans"></i>${t('lgAns')}</span>
+            <span><i class="lg lg-blank"></i>${t('lgBlank')}</span>
+            <span><i class="lg lg-flag"></i>${t('lgFlag')}</span>
           </div>
           <div id="runProgress" class="run-progress"></div>
         </aside>
@@ -272,9 +382,9 @@ const TestRunner = (() => {
           <div id="runAudioDock" class="run-audio-dock" style="display:none;"></div>
           <div id="runQuestion"></div>
           <div class="run-nav">
-            <button type="button" id="runPrev" class="btn-secondary" onclick="TestRunner.prev()">← Önceki</button>
-            <button type="button" id="runFlagBtn" class="btn-secondary" onclick="TestRunner.toggleFlag()">🚩 Sonra Bak</button>
-            <button type="button" id="runNext" class="btn-primary" onclick="TestRunner.next()">Sonraki →</button>
+            <button type="button" id="runPrev" class="btn-secondary" onclick="TestRunner.prev()">${t('prev')}</button>
+            <button type="button" id="runFlagBtn" class="btn-secondary" onclick="TestRunner.toggleFlag()">${t('flag')}</button>
+            <button type="button" id="runNext" class="btn-primary" onclick="TestRunner.next()">${t('next')}</button>
           </div>
         </section>
       </div>
@@ -288,8 +398,9 @@ const TestRunner = (() => {
 
     const submitBtn = document.getElementById('runnerSubmitBtn');
     if (submitBtn) {
+      submitBtn.style.display = '';
       submitBtn.disabled = false;
-      submitBtn.textContent = 'Testi Bitir ve Gönder';
+      submitBtn.textContent = t('submit');
       submitBtn.setAttribute('onclick', 'TestRunner.askFinish()');
     }
   }
@@ -310,7 +421,7 @@ const TestRunner = (() => {
       if (isAnswered(q)) cls.push('ans');
       if (run.flags[q.soru_id]) cls.push('flag');
       if (i === run.idx) cls.push('cur');
-      return `<button type="button" class="${cls.join(' ')}" onclick="TestRunner.go(${i})" title="Soru ${i + 1}">${i + 1}${run.flags[q.soru_id] ? '<span class="fl">⚑</span>' : ''}</button>`;
+      return `<button type="button" class="${cls.join(' ')}" onclick="TestRunner.go(${i})" title="${t('qShort', i + 1)}">${i + 1}${run.flags[q.soru_id] ? '<span class="fl">⚑</span>' : ''}</button>`;
     }).join('');
 
     const answered = run.questions.filter(isAnswered).length;
@@ -320,7 +431,7 @@ const TestRunner = (() => {
       const pct = Math.round((answered / run.questions.length) * 100);
       prog.innerHTML = `
         <div class="run-bar"><div style="width:${pct}%"></div></div>
-        <div><strong>${answered}</strong> / ${run.questions.length} cevaplandı${flagged ? ` · <strong>${flagged}</strong> işaretli` : ''}</div>`;
+        <div>${t('progress', answered, run.questions.length, flagged)}</div>`;
     }
 
     const prev = document.getElementById('runPrev');
@@ -328,14 +439,14 @@ const TestRunner = (() => {
     if (prev) prev.disabled = run.idx === 0;
     if (next) {
       const last = run.idx === run.questions.length - 1;
-      next.textContent = last ? 'Bitir ✓' : 'Sonraki →';
+      next.textContent = last ? t('finish') : t('next');
       next.setAttribute('onclick', last ? 'TestRunner.askFinish()' : 'TestRunner.next()');
     }
     const fb = document.getElementById('runFlagBtn');
     const q = curQ();
     if (fb && q) {
       const on = Boolean(run.flags[q.soru_id]);
-      fb.textContent = on ? '🚩 İşareti Kaldır' : '🚩 Sonra Bak';
+      fb.textContent = on ? t('unflag') : t('flag');
       fb.className = on ? 'btn-accent' : 'btn-secondary';
     }
   }
@@ -361,8 +472,8 @@ const TestRunner = (() => {
       input = recordingBoxHtml(q);
     } else {
       input = `
-        <textarea id="runText" rows="${/writing|yazma/i.test(q.beceri || '') ? 10 : 4}" placeholder="Yanıtınızı buraya yazın..." oninput="TestRunner.typed(this.value)">${esc(cur)}</textarea>
-        <div class="run-wc" id="runWc">${wordCount(cur)} kelime</div>`;
+        <textarea id="runText" rows="${/writing|yazma/i.test(q.beceri || '') ? 10 : 4}" placeholder="${t('typeHere')}" oninput="TestRunner.typed(this.value)">${esc(cur)}</textarea>
+        <div class="run-wc" id="runWc">${t('words', wordCount(cur))}</div>`;
     }
 
     const listening = isLimitedAudioQ(q);
@@ -373,13 +484,13 @@ const TestRunner = (() => {
       <div class="quiz-question-card run-q">
         <div class="row-flex" style="justify-content:space-between; margin-bottom:6px;">
           <div class="row-flex">
-            <strong>Soru ${run.idx + 1} / ${total}</strong>
+            <strong>${t('qTitle', run.idx + 1, total)}</strong>
             ${q.beceri ? `<span class="badge">${esc(q.beceri)}</span>` : ''}
           </div>
-          <button type="button" class="btn-secondary btn-sm" onclick="StudentModule.openAskTeacherModal('Soru ${run.idx + 1} (${escAttr(run.assignment.baslik)})', '${escAttr(q.soru_id)}')">💬 Hocaya Sor</button>
+          <button type="button" class="btn-secondary btn-sm" onclick="StudentModule.openAskTeacherModal('Soru ${run.idx + 1} (${escAttr(run.assignment.baslik)})', '${escAttr(q.soru_id)}')">${t('ask')}</button>
         </div>
         ${listening && !useDock ? `<div class="run-audio-rule">${listenRuleHtml(q)}</div>` : ''}
-        ${App.renderMediaPlayerHtml(useDock ? media.rest : q.ust_metin_veya_ses, false)}
+        ${App.renderMediaPlayerHtml(useDock ? media.rest : q.ust_metin_veya_ses, false, { lang: run.lang })}
         <p class="quiz-question-stem">${esc(q.soru_kok || '')}</p>
         ${input}
       </div>`;
@@ -423,7 +534,7 @@ const TestRunner = (() => {
       dock.innerHTML = `
         <div class="run-audio-rule" id="runAudioRule">${listenRuleHtml(q)}</div>
         <div class="run-audio-group" id="runAudioGroup"></div>
-        ${App.renderMediaPlayerHtml(audioPart, false)}`;
+        ${App.renderMediaPlayerHtml(audioPart, false, { lang: run.lang })}`;
       App.hydrateDriveAudioPlayers(dock);
       if (!isUnlimited()) dock.querySelectorAll('.audio-card-actions').forEach(el => el.remove());
 
@@ -446,9 +557,7 @@ const TestRunner = (() => {
       const inProgress = (Number(run.pos[key]) || 0) > 0;
       grp.style.display = shared.length > 1 ? 'block' : 'none';
       grp.innerHTML = shared.length > 1
-        ? `🔗 Bu kayıt <strong>Soru ${rangeText(shared)}</strong> için ortaktır. ${inProgress
-          ? 'Kayıt kaldığı yerden devam eder; sorular arasında geçerken kesilmez.'
-          : 'Dinlemeden önce bu soruları okuyun; kayıt çalarken sorular arasında geçebilirsiniz.'}`
+        ? `${t('groupBase', rangeText(shared))} ${inProgress ? t('groupProgress') : t('groupBefore')}`
         : '';
     }
     dock.style.display = 'block';
@@ -478,7 +587,7 @@ const TestRunner = (() => {
     // yazarken her tuş "değişiklik" sayılmasın: yalnızca ilk metin girildiğinde kaydedilir
     run.answers[q.soru_id] = val;
     const wc = document.getElementById('runWc');
-    if (wc) wc.textContent = `${wordCount(val)} kelime`;
+    if (wc) wc.textContent = t('words', wordCount(val));
     renderMap();
     scheduleSave();
   }
@@ -547,7 +656,7 @@ const TestRunner = (() => {
     if (run.dockKey && a === dockAudio()) {
       delete run.pos[run.dockKey];   // dinleme tamamlandı
       const grp = document.getElementById('runAudioGroup');
-      if (grp && grp.style.display !== 'none') grp.innerHTML = '🔗 Bu ortak kaydın dinlenmesi tamamlandı. Kalan soruları cevaplayabilirsiniz.';
+      if (grp && grp.style.display !== 'none') grp.innerHTML = t('groupDone');
     }
     saveNow();
     try { a.currentTime = 0; } catch { /* yok say */ }
@@ -564,7 +673,7 @@ const TestRunner = (() => {
       a.controls = false;
       a.style.display = 'none';
       if (!a.parentElement.querySelector('.run-audio-locked')) {
-        a.insertAdjacentHTML('afterend', '<div class="run-audio-locked">🔒 Bu kayıt için dinleme hakkınız doldu.</div>');
+        a.insertAdjacentHTML('afterend', `<div class="run-audio-locked">${t('locked')}</div>`);
       }
     });
     document.querySelectorAll('#runAudioDock iframe').forEach(f => { f.style.display = 'none'; });
@@ -574,28 +683,28 @@ const TestRunner = (() => {
   function recordingBoxHtml(q) {
     const au = run.audio[q.soru_id];
     const txt = run.answers[q.soru_id] || '';
-    let preview = '<small class="run-muted">Henüz ses kaydı eklenmedi.</small>';
+    let preview = `<small class="run-muted">${t('noRec')}</small>`;
     if (au && (au.local || au.file_id)) {
       const player = au.local
         ? `<audio controls src="${escAttr(au.local)}" style="width:100%;"></audio>`
-        : App.renderUploadedFileHtml(au.file_id, 'audio', 'Kaydınız');
+        : App.renderUploadedFileHtml(au.file_id, 'audio', t('yourRec'));
       let status = '';
-      if (au.uploading) status = '<span class="rec-status up">☁ Yükleniyor…</span>';
-      else if (au.file_id) status = '<span class="rec-status ok">☁ Kaydedildi</span>';
-      else if (au.error) status = '<span class="rec-status err">⚠ Yüklenemedi <button type="button" class="btn-secondary btn-sm" onclick="TestRunner.retryUpload()">Tekrar dene</button></span>';
+      if (au.uploading) status = `<span class="rec-status up">${t('uploading')}</span>`;
+      else if (au.file_id) status = `<span class="rec-status ok">${t('uploaded')}</span>`;
+      else if (au.error) status = `<span class="rec-status err">${t('uploadFail')} <button type="button" class="btn-secondary btn-sm" onclick="TestRunner.retryUpload()">${t('retry')}</button></span>`;
       preview = `${player}<div class="rec-meta">${status}<span>⏱ ${mmss(au.dur || 0)}</span><span>${esc(au.label || '')}</span></div>`;
     }
     return `
       <div class="rec-box">
         <div class="row-flex">
-          <button type="button" id="recBtn" class="btn-accent btn-sm" onclick="TestRunner.toggleRecord()">${au && (au.local || au.file_id) ? '🔁 Yeniden Kaydet' : '🎙️ Kaydı Başlat'}</button>
+          <button type="button" id="recBtn" class="btn-accent btn-sm" onclick="TestRunner.toggleRecord()">${au && (au.local || au.file_id) ? t('reRecord') : t('startRec')}</button>
           <span id="recTimer" class="rec-timer">00:00</span>
-          <label class="btn-secondary btn-sm" style="cursor:pointer; margin:0;">📁 Ses Dosyası Ekle
+          <label class="btn-secondary btn-sm" style="cursor:pointer; margin:0;">${t('addFile')}
             <input type="file" accept="audio/*" style="display:none;" onchange="TestRunner.attachFile(event)" />
           </label>
         </div>
         <div id="recPreview" style="margin-top:8px;">${preview}</div>
-        <textarea id="runText" rows="2" placeholder="İsterseniz kısa not / transkript ekleyebilirsiniz..." oninput="TestRunner.typed(this.value)" style="margin-top:8px;">${esc(txt)}</textarea>
+        <textarea id="runText" rows="2" placeholder="${t('notes')}" oninput="TestRunner.typed(this.value)" style="margin-top:8px;">${esc(txt)}</textarea>
       </div>`;
   }
 
@@ -610,7 +719,7 @@ const TestRunner = (() => {
     if (newPrev) box.innerHTML = newPrev.innerHTML;
     const btn = document.getElementById('recBtn');
     const au = run.audio[q.soru_id];
-    if (btn && !(recorder && recorder.state === 'recording')) btn.textContent = au && (au.local || au.file_id) ? '🔁 Yeniden Kaydet' : '🎙️ Kaydı Başlat';
+    if (btn && !(recorder && recorder.state === 'recording')) btn.textContent = au && (au.local || au.file_id) ? t('reRecord') : t('startRec');
     App.hydrateDriveAudioPlayers(box);
     renderMap();
   }
@@ -627,13 +736,13 @@ const TestRunner = (() => {
   async function toggleRecord() {
     if (recorder && recorder.state === 'recording') return stopRecordingIfAny();
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder) {
-      return App.showToast('Tarayıcınız ses kaydını desteklemiyor; "Ses Dosyası Ekle" ile telefonunuzdaki kaydı yükleyebilirsiniz.');
+      return App.showToast(t('noRecSupport'));
     }
     const q = curQ();
     try {
       recStream = await navigator.mediaDevices.getUserMedia({ audio: true });
     } catch {
-      return App.showToast('Mikrofon izni verilmedi. Tarayıcı ayarlarından izin verin veya ses dosyası ekleyin.');
+      return App.showToast(t('micDenied'));
     }
     recQid = q.soru_id;
     recChunks = [];
@@ -644,7 +753,7 @@ const TestRunner = (() => {
     recorder.start(1000);
     recStartedAt = Date.now();
     const btn = document.getElementById('recBtn');
-    if (btn) btn.textContent = '⏹ Kaydı Bitir';
+    if (btn) btn.textContent = t('stopRec');
     recTickTimer = setInterval(() => {
       const sec = (Date.now() - recStartedAt) / 1000;
       const t = document.getElementById('recTimer');
@@ -668,14 +777,14 @@ const TestRunner = (() => {
     const t = document.getElementById('recTimer');
     if (t) t.textContent = '00:00';
     if (!run || !qid) return;
-    if (blob.size < 1200) { App.showToast('Kayıt çok kısa, tekrar deneyin.'); return refreshRecPreview(); }
+    if (blob.size < 1200) { App.showToast(t('tooShort')); return refreshRecPreview(); }
     acceptAudio(qid, blob, dur, `Mikrofon kaydı`);
   }
 
   function attachFile(ev) {
     const f = ev.target.files && ev.target.files[0];
     if (!f) return;
-    if (f.size > 9 * 1024 * 1024) return App.showToast('Ses dosyası 9 MB altında olmalıdır.');
+    if (f.size > 9 * 1024 * 1024) return App.showToast(t('fileTooBig'));
     const q = curQ();
     // Süreyi dosyadan öğren
     const url = URL.createObjectURL(f);
@@ -714,7 +823,7 @@ const TestRunner = (() => {
       scheduleSave();
     } else {
       cur.error = true;
-      App.showToast(res.error || 'Ses kaydı yüklenemedi. "Tekrar dene" ile yeniden gönderin.');
+      App.showToast(run.lang === 'en' ? t('uploadFailToast') : (res.error || t('uploadFailToast')));
     }
     if (curQ()?.soru_id === qid) refreshRecPreview(); else renderMap();
   }
@@ -748,15 +857,15 @@ const TestRunner = (() => {
     }
     if (rem <= 300 && !run.warned5 && run.limitMin * 60 > 360) {
       run.warned5 = true;
-      banner('⏳ Son 5 dakika kaldı. Boş soruları kontrol edin.', 'warn');
+      banner(t('last5'), 'warn');
     }
     if (rem <= 60 && !run.warned1) {
       run.warned1 = true;
-      banner('⚠ Son 1 dakika! Süre dolunca testiniz otomatik teslim edilecek.', 'danger');
+      banner(t('last1'), 'danger');
     }
     if (rem <= 0 && !run.submitting) {
       clearInterval(tickTimer);
-      App.showToast('Süre doldu, testiniz teslim ediliyor.');
+      App.showToast(t('timeUp'));
       submit(true);
     }
   }
@@ -782,16 +891,16 @@ const TestRunner = (() => {
     const chips = list => list.map(x => `<button type="button" class="run-dot" onclick="TestRunner.closeConfirm(); TestRunner.go(${x.i})">${x.i + 1}</button>`).join('');
     box.innerHTML = `
       <div class="run-confirm-card">
-        <h3 style="margin-top:0;">Testi teslim etmek üzeresiniz</h3>
-        <p style="margin:0 0 8px;">Kalan süre: <strong>${mmss(remainingSec())}</strong> · Cevaplanan: <strong>${run.questions.length - blank.length}</strong> / ${run.questions.length}</p>
-        ${blank.length ? `<div class="run-confirm-row"><strong>Boş sorular (${blank.length}):</strong> <div class="run-map">${chips(blank)}</div></div>` : ''}
-        ${flagged.length ? `<div class="run-confirm-row"><strong>İşaretli sorular (${flagged.length}):</strong> <div class="run-map">${chips(flagged)}</div></div>` : ''}
-        ${Object.values(run.audio).some(a => a.error) ? '<p class="rec-status err" style="color:#b91c1c;font-weight:700;">⚠ Bir ses kaydınız yüklenemedi! Geri dönüp “Tekrar dene”ye basın; aksi halde hocanız kaydınızı göremez.</p>' : ''}
-        ${uploading ? '<p class="rec-status up">☁ Ses kaydınız hâlâ yükleniyor; teslim sırasında beklenecek.</p>' : ''}
-        <p style="color:var(--muted); font-size:0.85rem;">Teslimden sonra cevaplarınızı değiştiremezsiniz.</p>
+        <h3 style="margin-top:0;">${t('confirmTitle')}</h3>
+        <p style="margin:0 0 8px;">${t('confirmStats', mmss(remainingSec()), run.questions.length - blank.length, run.questions.length)}</p>
+        ${blank.length ? `<div class="run-confirm-row"><strong>${t('blankQs', blank.length)}</strong> <div class="run-map">${chips(blank)}</div></div>` : ''}
+        ${flagged.length ? `<div class="run-confirm-row"><strong>${t('flaggedQs', flagged.length)}</strong> <div class="run-map">${chips(flagged)}</div></div>` : ''}
+        ${Object.values(run.audio).some(a => a.error) ? `<p class="rec-status err" style="color:#b91c1c;font-weight:700;">${t('audioErr')}</p>` : ''}
+        ${uploading ? `<p class="rec-status up">${t('audioUploading')}</p>` : ''}
+        <p style="color:var(--muted); font-size:0.85rem;">${t('noChange')}</p>
         <div class="row-flex" style="justify-content:flex-end;">
-          <button type="button" class="btn-secondary" onclick="TestRunner.closeConfirm()">Geri Dön</button>
-          <button type="button" class="btn-primary" onclick="TestRunner.submit(false)">Evet, Teslim Et</button>
+          <button type="button" class="btn-secondary" onclick="TestRunner.closeConfirm()">${t('back')}</button>
+          <button type="button" class="btn-primary" onclick="TestRunner.submit(false)">${t('yesSubmit')}</button>
         </div>
       </div>`;
     box.style.display = 'flex';
@@ -862,6 +971,7 @@ const TestRunner = (() => {
       time_limit_min: run.limitMin,
       time_up: Boolean(auto),
       gecisler: run.transitions,
+      cihaz_kontrolu: run.cihaz || undefined,
       surum: 5
     };
     fitPayload(payload);
@@ -889,7 +999,7 @@ const TestRunner = (() => {
     if (tickTimer) clearInterval(tickTimer);
 
     const submitBtn = document.getElementById('runnerSubmitBtn');
-    if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = 'Kaydediliyor...'; }
+    if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = t('saving'); }
 
     await waitUploads(25000);
 
@@ -910,8 +1020,8 @@ const TestRunner = (() => {
     if (!res.ok) {
       run.submitting = false;
       saveNow();
-      if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = 'Tekrar Gönder'; }
-      if (!res.oturum_gecersiz) banner(`⚠ Teslim edilemedi: ${res.error || 'bağlantı sorunu'}. Cevaplarınız cihazınızda saklandı; "Tekrar Gönder" ile deneyin.`, 'danger');
+      if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = t('submitAgain'); }
+      if (!res.oturum_gecersiz) banner(t('submitFail', res.error || t('conn')), 'danger');
       if (!auto || !(remainingSec() > 0)) {
         // süre dolduysa tick durdu; kullanıcı butonla tekrar deneyebilir
       }
@@ -958,7 +1068,7 @@ const TestRunner = (() => {
     if (r) r.style.display = 'none';
   }
 
-  function isActive() { return Boolean(run); }
+  function isActive() { return Boolean(run) || (typeof PreCheck !== 'undefined' && PreCheck.isOpen()); }
 
   return {
     start, savedInfo, clearSaved, isActive, onLogout,

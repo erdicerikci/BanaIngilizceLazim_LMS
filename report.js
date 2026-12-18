@@ -103,6 +103,7 @@ const ReportModule = (() => {
       limitMin: Number(parsed.time_limit_min) || Number(meta.duration_min) || 0,
       timeUp: parsed.time_up === true,
       transitions: Array.isArray(parsed.gecisler) ? parsed.gecisler : [],
+      device: parsed.cihaz_kontrolu || null,
       hasQTimes,
       trimmed: parsed.kirpildi === true,
       general: row.ogretmen_geri_bildirim || '',
@@ -179,6 +180,7 @@ const ReportModule = (() => {
         ${m.receivedAt ? `<div><span class="rp-k">Sunucuya ulaşma</span><strong>${esc(fmtDateTime(m.receivedAt))}</strong></div>` : ''}
         <div><span class="rp-k">Toplam süre</span><strong>${esc(fmtDur(m.durationSec))}${m.limitMin ? ` (sınır ${m.limitMin} dk)` : ''}</strong></div>
         <div><span class="rp-k">Teslim şekli</span><strong>${m.timeUp ? '⏱ Süre dolduğu için otomatik teslim' : '✔ Öğrenci kendisi teslim etti'}</strong></div>
+        ${m.device ? `<div><span class="rp-k">Cihaz kontrolü</span><strong>🎧 ${esc(m.device.hoparlor || '-')} · 🎤 ${esc(m.device.mikrofon || '-')} · 📦 ${esc(m.device.sesler || '-')}</strong></div>` : ''}
       </div>`;
 
     if (!m.hasQTimes) {

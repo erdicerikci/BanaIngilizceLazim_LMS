@@ -727,6 +727,63 @@ const AdminModule = (() => {
   }
 
   /* ======================================================================
+     YÖNERGE ÇEVİRİSİ — yabancı sınavlardaki Türkçe yönerge cümlelerini İngilizceye çevirir
+     Yalnızca bilinen yönerge kalıplarını değiştirir; ses bağlantıları ve diğer içerik korunur.
+     ====================================================================== */
+  const FOREIGN_EXAMS = ['itep', 'toefl', 'ielts', 'pte', 'linguaskill'];
+  const isForeignExam = exam => FOREIGN_EXAMS.some(e => String(exam || '').toLowerCase().includes(e));
+  const plural = (n, w) => `${n} ${w}${String(n) === '1' ? '' : 's'}`;
+  const INSTRUCTION_RULES = [
+    [/Hazırlık:\s*(\d+)\s*saniye\.\s*Konuşma:\s*(\d+)\s*saniye\.\s*Sesli yanıtınızı kaydedin\./g,
+      (m, a, b) => `Preparation time: ${plural(a, 'second')}. Speaking time: ${plural(b, 'second')}. Record your answer.`],
+    [/Hazırlık:\s*(\d+)\s*saniye\.\s*Konuşma:\s*(\d+)\s*dakika\.\s*Sesli yanıtınızı kaydedin\./g,
+      (m, a, b) => `Preparation time: ${plural(a, 'second')}. Speaking time: ${plural(b, 'minute')}. Record your answer.`],
+    [/Hazırlık süresi yok\.\s*Her soruya\s*(\d+)\s*saniye yanıt verin\./g,
+      (m, a) => `There is no preparation time. You have ${plural(a, 'second')} to answer each question.`],
+    [/Sesli yanıtınızı verin veya konuşma ana hatlarınızı\/transkriptinizi yazın\s*\(([^)]*)\)\./g,
+      (m, a) => `Record your spoken answer (${a.replace(/saniye/g, 'seconds').replace(/dakika/g, 'minutes')}).`],
+    [/Sesli yanıtınızı kaydedin\./g, () => 'Record your answer.']
+  ];
+  const TR_CHARS = /[çğıöşüÇĞİÖŞÜ]/;
+
+  function translateInstructionText(raw) {
+    let out = String(raw || '');
+    INSTRUCTION_RULES.forEach(([re, fn]) => { out = out.replace(re, fn); });
+    return out;
+  }
+
+  async function translateInstructionsTool() {
+    const plan = [];
+    const leftovers = [];
+    App.state.questions.filter(q => isForeignExam(q.sinav_turu)).forEach(q => {
+      const before = String(q.ust_metin_veya_ses || '');
+      const after = translateInstructionText(before);
+      if (after !== before) plan.push({ q, after });
+      // Hâlâ Türkçe karakter içeren yönerge parçası varsa elle kontrol için listele
+      App.splitMedia(after).forEach(part => {
+        if (/^\[Yönerge\]/i.test(part) && TR_CHARS.test(part.replace(/^\[Yönerge\]/i, ''))) leftovers.push(q.soru_id);
+      });
+    });
+    if (!plan.length) {
+      return App.showToast(leftovers.length
+        ? `Çevrilecek bilinen kalıp yok. ${leftovers.length} soruda Türkçe yönerge kaldı; bunları elle düzenleyin.`
+        : 'Yabancı sınavlarda Türkçe yönerge bulunamadı.');
+    }
+    const ex = plan.slice(0, 2).map(p => `• ${p.q.soru_id}: …${p.after.replace(/\s+/g, ' ').slice(0, 110)}…`).join('\n');
+    if (!confirm(`${plan.length} sorudaki Türkçe yönerge İngilizceye çevrilecek (iTEP, TOEFL, IELTS, PTE, Linguaskill).\n` +
+      `Ses bağlantıları ve soru içeriği değişmez.\n\nÖrnek:\n${ex}\n\nDevam edilsin mi?`)) return;
+
+    let ok = 0;
+    for (const p of plan) {
+      const res = await App.apiCall({ action: 'updateQuestion', soru_id: p.q.soru_id, updates: { ust_metin_veya_ses: p.after } });
+      if (res.ok) ok++;
+    }
+    App.showToast(`${ok} / ${plan.length} sorunun yönergesi İngilizceye çevrildi.` +
+      (leftovers.length ? ` ${leftovers.length} soruda elle kontrol gereken Türkçe yönerge var.` : ''));
+    await App.refreshAll();
+  }
+
+  /* ======================================================================
      SORU MEDYA EDİTÖRÜ (JSON ile eklenmiş sorulara ses/görsel/video/metin ekleme)
      ====================================================================== */
   const MEDIA_TYPE_INFO = {
@@ -2974,6 +3031,7 @@ const AdminModule = (() => {
     fillFormFromJson,
     bulkImportJsonQuestions,
     cleanOptionLettersTool,
+    translateInstructionsTool,
     ebAutoGenerate, ebAutoExamChanged, ebAutoTargetChanged, ebPoolStatus,
     ebRender: renderExamBuilder, ebToggle, ebAddFiltered, ebAddRandom, ebMove, ebRemove, ebClear, ebSortBySkill, ebTogglePreview,
     renderQuestionsPool,
