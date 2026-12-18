@@ -840,7 +840,7 @@ const App = (() => {
       apiCall({ action: 'getPublicSettings' })
     ]);
 
-    if (qRes.ok) state.questions = qRes.data || [];
+    if (qRes.ok) state.questions = (qRes.data || []).map(cleanQuestionOptions);
     if (aRes.ok) state.assignments = aRes.data || [];
     if (nRes.ok) state.notes = nRes.data || [];
     if (pRes.ok) state.placementSets = pRes.data || [];
@@ -865,6 +865,42 @@ const App = (() => {
     }
 
     hydrateDriveAudioPlayers(document);
+  }
+
+  // ==================== ŞIK HARFİ TEMİZLİĞİ ====================
+  // Harfler veride tutulmaz, ekranda eklenir ("A) drink" → "drink").
+  // Yalnızca TÜM şıklar sırayla A, B, C... ile başlıyorsa uygulanır (Kod.gs ile aynı kural).
+  const OPTION_PREFIX_RE = /^\s*\(?([A-Ea-e])\s*[).:]\s*/;
+
+  function stripOptionLetters(opts, answers) {
+    if (!Array.isArray(opts) || opts.length < 2) return { changed: false, opts, answers };
+    const allPrefixed = opts.every((o, i) => {
+      const m = String(o).match(OPTION_PREFIX_RE);
+      return m && m[1].toUpperCase() === String.fromCharCode(65 + i);
+    });
+    if (!allPrefixed) return { changed: false, opts, answers };
+    const cleanOpts = opts.map(o => String(o).replace(OPTION_PREFIX_RE, '').trim());
+    const lower = cleanOpts.map(o => o.toLowerCase());
+    const cleanAns = (Array.isArray(answers) ? answers : []).map(a => {
+      const s = String(a).trim();
+      const idx = lower.indexOf(s.replace(OPTION_PREFIX_RE, '').trim().toLowerCase());
+      return idx !== -1 ? cleanOpts[idx] : s;
+    });
+    return { changed: true, opts: cleanOpts, answers: cleanAns };
+  }
+
+  /** Havuzdan gelen soruyu ekranda göstermeden önce temizler (veritabanı temizlenmemiş olsa bile). */
+  function cleanQuestionOptions(q) {
+    let opts, ans;
+    try { opts = JSON.parse(q.secenekler_json || '[]'); } catch { return q; }
+    try { ans = JSON.parse(q.dogru_cevap_json || '[]'); } catch { ans = []; }
+    const r = stripOptionLetters(opts, ans);
+    if (!r.changed) return q;
+    return Object.assign({}, q, {
+      secenekler_json: JSON.stringify(r.opts),
+      dogru_cevap_json: JSON.stringify(r.answers),
+      _harf_temizlendi: true
+    });
   }
 
   async function apiCall(payload) {
@@ -938,6 +974,8 @@ const App = (() => {
     MEDIA_SEP,
     hydrateDriveAudioPlayers,
     showDriveEmbed,
+    extractDriveFileId,
+    stripOptionLetters,
     uploadBlob,
     fetchUploadedUrl,
     renderUploadedFileHtml,

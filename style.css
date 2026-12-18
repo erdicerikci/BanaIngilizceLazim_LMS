@@ -1474,3 +1474,83 @@ td.act-inline { white-space:nowrap; }
 @media (max-width: 900px) { .stage-search-wrap input { width:150px; } .stage-header { padding:10px 14px; } }
 
 .wz-edit-banner { align-items:center; justify-content:space-between; gap:10px; margin:10px 0; padding:10px 14px; border-radius:12px; background:#fef3c7; border:1px solid #f59e0b; color:#78350f; font-size:.9rem; }
+
+
+/* ==================== Soru Havuzu: ayarlanabilir bölme (v5.1) ==================== */
+.pool-split {
+  --pool-left: 58%;
+  display: grid;
+  grid-template-columns: minmax(0, var(--pool-left)) 14px minmax(0, 1fr);
+  gap: 0;
+  align-items: start;
+  margin-bottom: 16px;
+}
+.pool-split > .card { margin-bottom: 0; min-width: 0; }
+.pool-split-handle {
+  align-self: stretch;
+  cursor: col-resize;
+  position: relative;
+  min-height: 120px;
+  touch-action: none;
+  outline: none;
+}
+.pool-split-handle::before {
+  content: '';
+  position: absolute;
+  top: 12px; bottom: 12px; left: 50%;
+  width: 4px; margin-left: -2px;
+  border-radius: 4px;
+  background: var(--border);
+  transition: background .15s;
+}
+.pool-split-handle:hover::before,
+.pool-split-handle:focus-visible::before,
+.pool-split.dragging .pool-split-handle::before { background: var(--primary, #4f46e5); }
+.pool-split.dragging { user-select: none; cursor: col-resize; }
+.pool-split.json-hidden { grid-template-columns: minmax(0, 1fr); }
+.pool-split.json-hidden .pool-split-handle,
+.pool-split.json-hidden .pool-json-card { display: none; }
+.pool-json-card textarea { min-height: 120px; resize: vertical; }
+
+/* JSON paneli tam ekran */
+.pool-json-card.is-full {
+  position: fixed;
+  inset: 16px;
+  z-index: 1500;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 24px 80px rgba(15, 23, 42, .35);
+  overflow: hidden;
+}
+.pool-json-card.is-full textarea {
+  flex: 1;
+  min-height: 0;
+  resize: none;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: .9rem;
+}
+body.pool-full-open::after {
+  content: '';
+  position: fixed; inset: 0;
+  background: rgba(15, 23, 42, .45);
+  z-index: 1400;
+}
+
+/* Dar pencere (ör. ekranı ikiye böldüğünüzde): alt alta */
+@media (max-width: 1200px) {
+  .pool-split { grid-template-columns: minmax(0, 1fr); row-gap: 16px; }
+  .pool-split-handle { display: none; }
+}
+
+/* Dinleme: ortak kayıt bilgisi ve kilitli oynatıcı */
+.run-audio-group { margin: 6px 0 8px; padding: 8px 12px; border-radius: 10px; background: #eef2ff; color: #3730a3; font-size: .88rem; }
+
+/* Sihirbaz kendi genişliğine göre düzenlenir (bölme daraltıldığında form + önizleme alt alta) */
+#qWizard { container-type: inline-size; container-name: wizard; }
+@container wizard (max-width: 760px) {
+  .wz-layout { grid-template-columns: minmax(0, 1fr); }
+  .wz-preview { position: static; }
+}
+@container wizard (max-width: 460px) {
+  .wz-form .grid-2 { grid-template-columns: minmax(0, 1fr); }
+}

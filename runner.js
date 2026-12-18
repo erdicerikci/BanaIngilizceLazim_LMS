@@ -5,7 +5,8 @@
    - Cevaplar her değişimde tarayıcıya yazılır (yenileme/bağlantı kopmasında kayıp olmaz)
    - Soru bazlı süre, soru geçişleri, cevap değiştirme sayısı kaydı
    - Konuşma cevabı: tarayıcıda kayıt → Google Drive'a yüklenir, Sheets'e yalnızca dosya kimliği yazılır
-   - Dinleme sorularında sınırlı dinleme hakkı
+   - Dinleme sorularında sınırlı dinleme hakkı (v5.1: hak ses kaydı başına sayılır;
+     aynı kaydı paylaşan sorular tek hak kullanır. Oynat'a basınca hak düşer, geri sarma kapalı.)
    ========================================================================== */
 
 const TestRunner = (() => {
@@ -46,6 +47,42 @@ const TestRunner = (() => {
     return s.includes('listening') || s.includes('dinleme');
   }
   function optionsOf(q) { return parse(q.secenekler_json, []); }
+
+  // ---------- dinleme kaydı kimliği ----------
+  /** Sorunun ses kaydını tanımlayan anahtar (Drive kimliği / adres). Ses yoksa soru kimliği. */
+  function audioKeyOf(q) {
+    if (!q) return '';
+    if (q._audioKey !== undefined) return q._audioKey;
+    let key = '';
+    App.splitMedia(q.ust_metin_veya_ses).some(part => {
+      if (App.mediaTypeOf(part) !== 'audio') return false;
+      const content = App.mediaContentOf(part);
+      key = App.extractDriveFileId(content) || content.slice(0, 200);
+      return true;
+    });
+    q._audioKey = key ? 'a:' + key : 'q:' + q.soru_id;
+    return q._audioKey;
+  }
+  function isUnlimited() { return !isFinite(run.listenMax); }
+  function playsOf(q) {
+    return Math.max(run.plays[audioKeyOf(q)] || 0, run.plays[q.soru_id] || 0);
+  }
+  /** Aynı kaydı paylaşan soruların numaraları (1'den başlar). */
+  function sharedNumbers(q) {
+    const key = audioKeyOf(q);
+    if (!key.startsWith('a:')) return [];
+    return run.questions.map((x, i) => (audioKeyOf(x) === key ? i + 1 : 0)).filter(Boolean);
+  }
+  function rangeText(nums) {
+    if (!nums.length) return '';
+    const contiguous = nums.every((n, i) => i === 0 || n === nums[i - 1] + 1);
+    return contiguous && nums.length > 2 ? `${nums[0]}–${nums[nums.length - 1]}` : nums.join(', ');
+  }
+  function listenRuleHtml(q) {
+    if (isUnlimited()) return '🎧 Bu testte dinleme hakkı sınırsız.';
+    const left = Math.max(0, run.listenMax - playsOf(q));
+    return `🎧 Dinleme hakkı: <strong>${left}</strong> / ${run.listenMax} · Oynat'a bastığınızda bir hak kullanılır. Durdurabilirsiniz ama geri saramazsınız.`;
+  }
   function curQ() { return run ? run.questions[run.idx] : null; }
 
   // ---------- kalıcılık ----------
@@ -138,7 +175,9 @@ const TestRunner = (() => {
     run = {
       assignment, questions, isPlacement: Boolean(isPlacement), meta,
       limitMin,
-      listenMax: Number(meta.audio_max_plays) > 0 ? Number(meta.audio_max_plays) : DEFAULT_LISTEN_PLAYS,
+      // audio_max_plays: 0 = sınırsız, >0 = hak sayısı, yoksa (eski ödevler) varsayılan
+      listenMax: String(meta.audio_max_plays) === '0' ? Infinity
+        : (Number(meta.audio_max_plays) > 0 ? Number(meta.audio_max_plays) : DEFAULT_LISTEN_PLAYS),
       startedAt: saved?.startedAt || Date.now(),
       deadline: saved?.deadline || (Date.now() + limitMin * 60000),
       idx: 0,
@@ -220,6 +259,8 @@ const TestRunner = (() => {
     // Dinleme hakkı sayacı (play olayı kabarcıklanmaz → capture)
     body.addEventListener('play', onAudioPlay, true);
     body.addEventListener('ended', onAudioEnded, true);
+    body.addEventListener('timeupdate', onAudioTime, true);
+    body.addEventListener('seeking', onAudioSeek, true);
 
     const submitBtn = document.getElementById('runnerSubmitBtn');
     if (submitBtn) {
@@ -301,7 +342,7 @@ const TestRunner = (() => {
     }
 
     const listening = isListeningQ(q);
-    const playsUsed = run.plays[q.soru_id] || 0;
+    const shared = listening ? sharedNumbers(q) : [];
 
     box.innerHTML = `
       <div class="quiz-question-card run-q">
@@ -312,14 +353,19 @@ const TestRunner = (() => {
           </div>
           <button type="button" class="btn-secondary btn-sm" onclick="StudentModule.openAskTeacherModal('Soru ${run.idx + 1} (${escAttr(run.assignment.baslik)})', '${escAttr(q.soru_id)}')">💬 Hocaya Sor</button>
         </div>
-        ${listening ? `<div class="run-audio-rule" id="runAudioRule">🎧 Dinleme hakkı: <strong>${Math.max(0, run.listenMax - playsUsed)}</strong> / ${run.listenMax} (durdurup devam edebilirsiniz; parça sonuna gelince bir hak harcanır)</div>` : ''}
+        ${listening ? `<div class="run-audio-rule" id="runAudioRule">${listenRuleHtml(q)}</div>` : ''}
+        ${shared.length > 1 ? `<div class="run-audio-group">🔗 Bu kayıt <strong>Soru ${rangeText(shared)}</strong> için ortaktır; hak bu sorular arasında paylaşılır. İpucu: dinlemeden önce bu soruları okuyun ve dinlerken not alın.</div>` : ''}
         ${App.renderMediaPlayerHtml(q.ust_metin_veya_ses, false)}
         <p class="quiz-question-stem">${esc(q.soru_kok || '')}</p>
         ${input}
       </div>`;
 
     App.hydrateDriveAudioPlayers(box);
-    if (listening) lockExhaustedAudio();
+    if (listening && !isUnlimited()) {
+      // Sınırlı modda dinleme yalnızca sayaçlı oynatıcıdan: Drive düğmeleri gizlenir
+      box.querySelectorAll('.audio-card-actions').forEach(el => el.remove());
+      lockExhaustedAudio();
+    }
   }
 
   // ---------- cevap girişi ----------
@@ -367,43 +413,60 @@ const TestRunner = (() => {
     const a = e.target;
     if (!run || !a || a.tagName !== 'AUDIO') return;
     const q = curQ();
-    if (!isListeningQ(q)) return;
-    const used = run.plays[q.soru_id] || 0;
-    if (used >= run.listenMax) {
+    if (!isListeningQ(q) || isUnlimited()) return;
+    if (a.dataset.counting === '1') return;          // duraklatıp devam etmek yeni hak değildir
+    if (playsOf(q) >= run.listenMax) {
       a.pause();
       lockExhaustedAudio();
       return;
     }
-    // Yeni dinleme başlangıcı: parça başındaysa veya önceki dinleme bitmişse
-    if (a.dataset.counting !== '1') {
-      a.dataset.counting = '1';
-    }
+    // Yeni dinleme: hak şimdi düşer (başka soruya geçip dönmek hakkı geri vermez)
+    a.dataset.counting = '1';
+    a.dataset.maxT = '0';
+    const key = audioKeyOf(q);
+    run.plays[key] = playsOf(q) + 1;
+    saveNow();
+    const rule = document.getElementById('runAudioRule');
+    if (rule) rule.innerHTML = listenRuleHtml(q);
+  }
+
+  function onAudioTime(e) {
+    const a = e.target;
+    if (!run || !a || a.tagName !== 'AUDIO' || a.dataset.counting !== '1') return;
+    if (a.currentTime > (Number(a.dataset.maxT) || 0)) a.dataset.maxT = String(a.currentTime);
+  }
+
+  function onAudioSeek(e) {
+    const a = e.target;
+    if (!run || !a || a.tagName !== 'AUDIO' || isUnlimited()) return;
+    const q = curQ();
+    if (!isListeningQ(q)) return;
+    const maxT = Number(a.dataset.maxT) || 0;
+    // Geri sarma kapalı (ileri sarmak avantaj sağlamaz)
+    if (a.currentTime < maxT - 0.75) a.currentTime = maxT;
   }
 
   function onAudioEnded(e) {
     const a = e.target;
     if (!run || !a || a.tagName !== 'AUDIO') return;
     const q = curQ();
-    if (!isListeningQ(q)) return;
+    if (!isListeningQ(q) || isUnlimited()) return;
     a.dataset.counting = '';
-    run.plays[q.soru_id] = (run.plays[q.soru_id] || 0) + 1;
-    scheduleSave();
-    const rule = document.getElementById('runAudioRule');
-    if (rule) {
-      rule.innerHTML = `🎧 Dinleme hakkı: <strong>${Math.max(0, run.listenMax - run.plays[q.soru_id])}</strong> / ${run.listenMax}`;
-    }
+    a.dataset.maxT = '0';
+    try { a.currentTime = 0; } catch { /* yok say */ }
     lockExhaustedAudio();
   }
 
   function lockExhaustedAudio() {
     const q = curQ();
-    if (!q || !isListeningQ(q) || (run.plays[q.soru_id] || 0) < run.listenMax) return;
+    if (!q || !isListeningQ(q) || isUnlimited() || playsOf(q) < run.listenMax) return;
     document.querySelectorAll('#runQuestion audio').forEach(a => {
+      if (a.dataset.counting === '1' && !a.ended) return;   // son hak çalıyorsa bitene kadar bekle
       a.pause();
       a.controls = false;
       a.style.display = 'none';
       if (!a.parentElement.querySelector('.run-audio-locked')) {
-        a.insertAdjacentHTML('afterend', '<div class="run-audio-locked">🔒 Bu parça için dinleme hakkınız doldu.</div>');
+        a.insertAdjacentHTML('afterend', '<div class="run-audio-locked">🔒 Bu kayıt için dinleme hakkınız doldu.</div>');
       }
     });
     document.querySelectorAll('#runQuestion iframe').forEach(f => { f.style.display = 'none'; });
@@ -688,7 +751,7 @@ const TestRunner = (() => {
         item.audio_label = au.label || '';
         if (!hasAudio) item.audio_yuklenemedi = true;
       }
-      if (isListeningQ(q)) item.dinleme = run.plays[q.soru_id] || 0;
+      if (isListeningQ(q)) item.dinleme = playsOf(q);
       return item;
     });
 

@@ -652,17 +652,21 @@ const AdminModule = (() => {
 
       const opts = Array.isArray(item.secenekler)
         ? item.secenekler
-        : (typeof item.secenekler_json === 'string' ? JSON.parse(item.secenekler_json || '[]') : []);
+        : (Array.isArray(item.secenekler_json) ? item.secenekler_json
+          : (typeof item.secenekler_json === 'string' ? JSON.parse(item.secenekler_json || '[]') : []));
+
+      const rawAns = Array.isArray(item.dogru_cevap)
+        ? item.dogru_cevap
+        : (Array.isArray(item.dogru_cevap_json) ? item.dogru_cevap_json
+          : (typeof item.dogru_cevap_json === 'string' ? JSON.parse(item.dogru_cevap_json || '[]') : []));
+      const cleaned = App.stripOptionLetters(opts, rawAns);
+      const ans = cleaned.changed ? cleaned.answers : rawAns;
 
       const optBox = document.getElementById('optionsContainer');
-      if (optBox && Array.isArray(opts) && opts.length) {
+      if (optBox && Array.isArray(cleaned.opts) && cleaned.opts.length) {
         optBox.innerHTML = '';
-        opts.forEach(o => addOptionRow(String(o)));
+        cleaned.opts.forEach(o => addOptionRow(String(o)));
       }
-
-      const ans = Array.isArray(item.dogru_cevap)
-        ? item.dogru_cevap
-        : (typeof item.dogru_cevap_json === 'string' ? JSON.parse(item.dogru_cevap_json || '[]') : []);
       if (Array.isArray(ans) && ans.length) {
         document.getElementById('qTextAnswer').value = ans.join(' | ');
       }
@@ -691,6 +695,28 @@ const AdminModule = (() => {
     } catch (err) {
       App.showToast('JSON hatası: ' + err.message);
     }
+  }
+
+  /* ======================================================================
+     ŞIK HARFİ TEMİZLİĞİ ("A) drink" → "drink"); medya ve ödevler etkilenmez
+     ====================================================================== */
+  async function cleanOptionLettersTool() {
+    const pre = await App.apiCall({ action: 'cleanOptionLetters', uygula: false });
+    if (!pre.ok) return App.showToast(pre.error || 'Kontrol yapılamadı. Kod.gs güncel mi?');
+    if (!pre.sayi) return App.showToast('Temizlenecek soru yok: tüm şıklar zaten harfsiz.');
+
+    const ex = (pre.ornekler || []).slice(0, 3).map(o =>
+      `• ${o.soru_id}: ${(o.once || []).slice(0, 2).join(' / ')} → ${(o.sonra || []).slice(0, 2).join(' / ')}`
+    ).join('\n');
+    const msg = `${pre.sayi} soruda şıkların başındaki harf (A) B) C) D)) silinecek.\n` +
+      `Doğru cevaplar da aynı şekilde güncellenir. Ses/medya, soru numaraları ve verilmiş ödevler değişmez.\n\n` +
+      `Örnekler:\n${ex}\n\nDevam edilsin mi?`;
+    if (!confirm(msg)) return;
+
+    const res = await App.apiCall({ action: 'cleanOptionLetters', uygula: true });
+    if (!res.ok) return App.showToast(res.error || 'Temizlik başarısız.');
+    App.showToast(`${res.sayi} sorunun şıkları temizlendi.`);
+    await App.refreshAll();
   }
 
   /* ======================================================================
@@ -1064,6 +1090,8 @@ const AdminModule = (() => {
     const category = document.getElementById('onlineExamCategory')?.value || 'placement';
     const target = document.getElementById('onlineExamTarget')?.value || 'tumu';
     const duration = Number(document.getElementById('onlineExamDuration')?.value) || 40;
+    const listenRaw = document.getElementById('onlineExamListenPlays')?.value;
+    const listenPlays = listenRaw === undefined || listenRaw === '' ? 1 : Number(listenRaw);
     const selectedQs = getSelectedExamQuestions();
 
     if (!selectedQs.length) return App.showToast('Sınava dahil edilecek soru bulunamadı.');
@@ -1082,7 +1110,8 @@ const AdminModule = (() => {
           prompt: `${selectedQs.length} soruluk ${modulLabel} (${duration} dakika).`,
           test_category: category,
           question_ids: selectedQs.map(q => q.soru_id),
-          duration_min: duration
+          duration_min: duration,
+          audio_max_plays: listenPlays
         })
       }
     });
@@ -2319,6 +2348,7 @@ const AdminModule = (() => {
     saveQuestionToPool,
     fillFormFromJson,
     bulkImportJsonQuestions,
+    cleanOptionLettersTool,
     renderQuestionsPool,
     toggleSelectAllPool,
     deleteSingleQuestion,

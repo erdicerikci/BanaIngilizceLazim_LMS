@@ -710,12 +710,112 @@ const AdminUI = (() => {
     onShell();
   }
 
+  /* ======================================================================
+     SORU HAVUZU BÖLMESİ — sürüklenebilir ayraç, JSON panelini gizleme, tam ekran
+     ====================================================================== */
+  const SPLIT_KEY = 'bil_pool_split_pct';
+  const JSON_HIDDEN_KEY = 'bil_pool_json_hidden';
+  const SPLIT_DEFAULT = 58;
+  const SPLIT_MIN = 40;
+  const SPLIT_MAX = 80;
+
+  const lsGet = k => { try { return localStorage.getItem(k); } catch { return null; } };
+  const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch { /* yok say */ } };
+
+  function poolSetSplit(pct, save) {
+    const split = document.getElementById('poolSplit');
+    if (!split) return;
+    const v = Math.max(SPLIT_MIN, Math.min(SPLIT_MAX, Number(pct) || SPLIT_DEFAULT));
+    split.style.setProperty('--pool-left', v + '%');
+    if (save) lsSet(SPLIT_KEY, String(Math.round(v)));
+  }
+
+  function poolApplyJsonHidden(hidden) {
+    const split = document.getElementById('poolSplit');
+    const btn = document.getElementById('poolJsonToggle');
+    if (split) split.classList.toggle('json-hidden', hidden);
+    if (btn) btn.textContent = hidden ? '{ } JSON panelini göster' : '{ } JSON panelini gizle';
+  }
+
+  function poolToggleJson() {
+    const split = document.getElementById('poolSplit');
+    if (!split) return;
+    const hidden = !split.classList.contains('json-hidden');
+    if (hidden) poolJsonFull(false);
+    poolApplyJsonHidden(hidden);
+    lsSet(JSON_HIDDEN_KEY, hidden ? '1' : '0');
+  }
+
+  function poolJsonFull(force) {
+    const card = document.getElementById('poolJsonCard');
+    const btn = document.getElementById('poolJsonFullBtn');
+    if (!card) return;
+    const on = typeof force === 'boolean' ? force : !card.classList.contains('is-full');
+    if (on) {
+      poolApplyJsonHidden(false);
+      lsSet(JSON_HIDDEN_KEY, '0');
+    }
+    card.classList.toggle('is-full', on);
+    document.body.classList.toggle('pool-full-open', on);
+    if (btn) btn.textContent = on ? '🗗 Küçült' : '⛶ Tam ekran';
+    if (on) document.getElementById('jsonPasteBox')?.focus();
+  }
+
+  function initPoolSplit() {
+    const split = document.getElementById('poolSplit');
+    const handle = document.getElementById('poolSplitHandle');
+    if (!split || !handle) return;
+
+    poolSetSplit(lsGet(SPLIT_KEY) || SPLIT_DEFAULT, false);
+    poolApplyJsonHidden(lsGet(JSON_HIDDEN_KEY) === '1');
+
+    let dragging = false;
+    const onMove = e => {
+      if (!dragging) return;
+      const rect = split.getBoundingClientRect();
+      if (!rect.width) return;
+      poolSetSplit(((e.clientX - rect.left) / rect.width) * 100, false);
+    };
+    const onUp = () => {
+      if (!dragging) return;
+      dragging = false;
+      split.classList.remove('dragging');
+      const cur = parseFloat(split.style.getPropertyValue('--pool-left')) || SPLIT_DEFAULT;
+      lsSet(SPLIT_KEY, String(Math.round(cur)));
+    };
+
+    handle.addEventListener('pointerdown', e => {
+      dragging = true;
+      split.classList.add('dragging');
+      try { handle.setPointerCapture(e.pointerId); } catch { /* eski tarayıcı */ }
+      e.preventDefault();
+    });
+    handle.addEventListener('pointermove', onMove);
+    handle.addEventListener('pointerup', onUp);
+    handle.addEventListener('pointercancel', onUp);
+    handle.addEventListener('dblclick', () => poolSetSplit(SPLIT_DEFAULT, true));
+    handle.addEventListener('keydown', e => {
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      const cur = parseFloat(split.style.getPropertyValue('--pool-left')) || SPLIT_DEFAULT;
+      poolSetSplit(cur + (e.key === 'ArrowRight' ? 3 : -3), true);
+      e.preventDefault();
+    });
+
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape' && document.getElementById('poolJsonCard')?.classList.contains('is-full')) {
+        poolJsonFull(false);
+      }
+    });
+  }
+
   document.addEventListener('DOMContentLoaded', initWizard);
+  document.addEventListener('DOMContentLoaded', initPoolSplit);
 
   return {
     afterRender, renderDashboard, setDashMode, goAssignments, goAddQuestion,
     gsearch, gsGo, onShell, onPanel, openMore, closeMore,
     wzGo, wzNext, wzPrev, wzPick, wzPreview, wzSave, wzOptRemove,
+    poolToggleJson, poolJsonFull,
     TableKit: TK
   };
 })();
