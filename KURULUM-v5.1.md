@@ -5,8 +5,9 @@
 1. **Önce yedek:** Google Sheets veritabanınızı açın → Dosya → Kopya oluştur.
 2. **Apps Script:** `Kod.gs` içeriğini bu paketteki `Kod.gs` ile tamamen değiştirin.
    Dağıt → Dağıtımları yönet → ✏️ → Sürüm: **Yeni sürüm** → Dağıt. (URL değişmez.)
-3. **GitHub:** Değişen 6 dosyayı yükleyin (eskilerin üzerine yazın):
+3. **GitHub:** Şu 7 dosyayı yükleyin (eskilerin üzerine yazın):
    `index.html`, `style.css`, `app.js`, `admin.js`, `adminui.js`, `runner.js`
+   ve **yeni dosya** `blueprints.js`
 4. Siteyi **Ctrl+F5** ile yenileyin.
 5. Soru Havuzu → **🧹 Şık Harflerini Temizle**. Önce kaç sorunun etkileneceğini ve örnekleri gösterir;
    onaylarsanız uygular.
@@ -34,5 +35,13 @@ Not: Güncellemeyi, o sırada sınav çözen öğrenci yokken yapın.
   parçasını paylaşan sorular birlikte eklenir/taşınır/çıkarılır (kutucukla kapatılabilir).
   Öğrenci görünümü ve kağıt (PDF) görünümü önizlemesi. Kağıtta ortak parça bir kez basılır.
   Not: Artık soru seçmeden sınav atanamaz (eskiden boş seçim tüm havuzu alıyordu).
+
+- **Otomatik oluşturucu:** Sınav + format (Kısa / Uzun seviye tespit, Tam deneme) + öğrenci seçin,
+  "⚡ Otomatik Oluştur"a basın. Şablona göre havuzdan rastgele seçer; öğrencinin daha önce gördüğü
+  sorular hariç tutulur, az kullanılanlar önceliklidir, seviyeler A1→C1 yayılır. Başlık, süre,
+  dinleme hakkı ve sınav türü otomatik dolar. Eksik bölümler tabloda gösterilir.
+  Tüm sınavlar için şablon var: iTEP, TOEFL, IELTS, PTE, Linguaskill, YDS, YÖKDİL, YDT, Genel İngilizce.
+- **📊 Havuz durumu:** Her bölümde kaç soru/grup olduğunu ve bu havuzla kaç form çıkacağını gösterir.
+- Şablon sayıları `blueprints.js` içinde; soru adlandırma kuralları `SORU-ETIKET-REHBERI.md` içinde.
 
 Eski ödevler (dinleme hakkı seçilmeden atanmış olanlar) eskisi gibi 2 hak ile çalışır.

@@ -70,6 +70,13 @@ const AdminModule = (() => {
       if (prev) examTargetSel.value = prev;
     }
 
+    const autoTargetSel = document.getElementById('ebAutoTarget');
+    if (autoTargetSel) {
+      const prev = autoTargetSel.value || examTargetSel?.value;
+      autoTargetSel.innerHTML = targetOptionsHtml;
+      if (prev) autoTargetSel.value = prev;
+    }
+
     const grpFilter = document.getElementById('analyticsGroupFilter');
     if (grpFilter) {
       const prev = grpFilter.value;
@@ -1164,6 +1171,8 @@ const AdminModule = (() => {
     ebFillSelect('ebSkill', uniq(qs.map(q => q.beceri)), 'Tüm beceriler');
     ebFillSelect('ebLevel', LEVELS.filter(l => qs.some(q => levelsOf(q).includes(l))), 'Tüm seviyeler');
 
+    ebAutoSync();
+
     // Silinmiş soruları seçimden düşür
     examSel = examSel.filter(id => qById(id));
     ebRenderList();
@@ -1446,6 +1455,276 @@ const AdminModule = (() => {
 
   function getSelectedExamQuestions() {
     return examSel.map(qById).filter(Boolean);
+  }
+
+  /* ======================================================================
+     OTOMATİK OLUŞTURUCU — şablona göre (blueprints.js) havuzdan seçim
+     - Hedef öğrencinin daha önce aldığı sınavlardaki sorular hariç tutulur
+     - Tüm öğrenciler arasında az kullanılan sorular önceliklidir
+     - Seviyeler A1→C1 arasına eşit yayılır; ortak kayıt/parça grupları bölünmez
+     ====================================================================== */
+  const BP = () => (typeof ExamBlueprints !== 'undefined' ? ExamBlueprints : null);
+
+  function studentsForTarget(target) {
+    const students = App.state.users.filter(u => u.rol === 'ogrenci');
+    const t = String(target || '').trim().toLowerCase();
+    if (!t || t === 'tumu') return students;
+    const one = students.filter(u => String(u.kullanici_adi).toLowerCase() === t);
+    if (one.length) return one;
+    return students.filter(u => String(u.grup_sinif || '').trim().toLowerCase() === t);
+  }
+
+  /** Hedefteki öğrencilerin daha önce atanmış sınavlarında yer alan soru kimlikleri. */
+  function seenIdsForTarget(target) {
+    const users = studentsForTarget(target);
+    const seen = new Set();
+    if (!users.length) return seen;
+    const names = new Set(users.map(u => String(u.kullanici_adi).toLowerCase()));
+    const groups = new Set(users.map(u => String(u.grup_sinif || '').toLowerCase()).filter(g => g && g !== 'bireysel'));
+    (App.state.assignments || []).forEach(a => {
+      const meta = parseJson(a.soru_veya_icerik_json, {});
+      if (!Array.isArray(meta.question_ids)) return;
+      const tgt = String(a.hedef_kullanici_veya_grup || '').trim().toLowerCase();
+      if (tgt === 'tumu' || names.has(tgt) || groups.has(tgt)) meta.question_ids.forEach(id => seen.add(String(id)));
+    });
+    return seen;
+  }
+
+  /** Her sorunun kaç sınav şablonunda kullanıldığı (öğrenci kopyaları hariç). */
+  function usageCounts() {
+    const use = {};
+    (App.state.assignments || []).forEach(a => {
+      if (a.kaynak_odev_id) return;
+      const meta = parseJson(a.soru_veya_icerik_json, {});
+      (meta.question_ids || []).forEach(id => { use[id] = (use[id] || 0) + 1; });
+    });
+    return use;
+  }
+
+  /** Havuzu birimlere (tek soru veya ortak kayıt/parça grubu) ayırır. */
+  function poolUnits(exam) {
+    const byKey = new Map();
+    const units = [];
+    App.state.questions.filter(q => q.sinav_turu === exam).forEach(q => {
+      const key = groupKeyOf(q);
+      if (key && byKey.has(key)) { byKey.get(key).qs.push(q); return; }
+      const u = { key, qs: [q] };
+      if (key) byKey.set(key, u);
+      units.push(u);
+    });
+    units.forEach(u => {
+      const lv = u.qs.map(q => { const l = levelsOf(q); return l.length ? LEVELS.indexOf(l[0]) : 2; });
+      u.level = Math.min(...lv);
+      u.ids = u.qs.map(q => q.soru_id);
+    });
+    return units;
+  }
+
+  function sectionUnits(units, bolum) {
+    return units.filter(u => BP().matches(u.qs[0], bolum));
+  }
+
+  /** k birimi seviye sırasına göre eşit aralıklarla seç (k=1 → orta seviye). */
+  function pickSpread(cands, k) {
+    if (k >= cands.length) return cands.slice();
+    const out = [];
+    const used = new Set();
+    for (let i = 0; i < k; i++) {
+      let pos = Math.floor(((i + 0.5) * cands.length) / k);
+      while (used.has(pos) && pos < cands.length - 1) pos++;
+      while (used.has(pos) && pos > 0) pos--;
+      used.add(pos);
+      out.push(cands[pos]);
+    }
+    return out;
+  }
+
+  function generateFromBlueprint(exam, mod, target, withWriting) {
+    const bp = BP() && BP().get(exam, mod);
+    if (!bp) return { ok: false, error: 'Bu sınav için şablon yok.' };
+    const seen = seenIdsForTarget(target);
+    const use = usageCounts();
+    const units = poolUnits(exam);
+    const taken = new Set();
+    const report = [];
+    const order = [];
+
+    bp.bolumler.forEach(b => {
+      if (b.ops && !withWriting) return;
+      const all = sectionUnits(units, b);
+      const avail = all.filter(u => !u.ids.some(id => seen.has(id) || taken.has(id)));
+      // Seviye sırası; aynı seviyede az kullanılan ve rastgele
+      const scored = avail.map(u => ({ u, use: u.ids.reduce((n, id) => n + (use[id] || 0), 0), r: Math.random() }));
+      scored.sort((x, y) => x.u.level - y.u.level || x.use - y.use || x.r - y.r);
+      const cands = scored.map(x => x.u);
+
+      let chosen = [];
+      if (b.birim === 'grup') {
+        chosen = pickSpread(cands, b.sayi);
+      } else {
+        chosen = pickSpread(cands, b.sayi);
+        let n = chosen.reduce((t, u) => t + u.ids.length, 0);
+        if (n > b.sayi && chosen.length > 1) {
+          // Grup yüzünden aşıldıysa tekli soruları tercih ederek yeniden dene
+          const singles = cands.filter(u => u.ids.length === 1);
+          if (singles.length >= b.sayi) { chosen = pickSpread(singles, b.sayi); n = b.sayi; }
+        }
+      }
+      chosen.sort((x, y) => x.level - y.level);
+      chosen.forEach(u => u.ids.forEach(id => { taken.add(id); order.push(id); }));
+
+      const gotUnits = chosen.length;
+      const gotQs = chosen.reduce((t, u) => t + u.ids.length, 0);
+      const need = b.sayi;
+      const got = b.birim === 'grup' ? gotUnits : gotQs;
+      let durum = 'ok';
+      let mesaj = '';
+      if (got < need) {
+        durum = 'eksik';
+        const seenOnly = all.length >= need;
+        mesaj = !all.length
+          ? 'Havuzda bu tipte soru yok.'
+          : (seenOnly ? 'Kalan sorular bu öğrenciye daha önce verilmiş.' : `Havuzda yalnızca ${all.length} ${b.birim === 'grup' ? 'grup' : 'soru'} var.`);
+      }
+      report.push({ ad: b.ad, need, birim: b.birim, gotUnits, gotQs, durum, mesaj });
+    });
+    const seenInExam = units.reduce((n, u) => n + u.ids.filter(id => seen.has(id)).length, 0);
+    return { ok: true, ids: order, report, sure: bp.sure, dinleme: bp.dinleme, seenCount: seenInExam };
+  }
+
+  function ebAutoSync() {
+    const bp = BP();
+    const examSel_ = document.getElementById('ebAutoExam');
+    if (!bp || !examSel_) return;
+    if (!examSel_.options.length) {
+      const counts = {};
+      App.state.questions.forEach(q => { counts[q.sinav_turu] = (counts[q.sinav_turu] || 0) + 1; });
+      examSel_.innerHTML = bp.exams().map(e => `<option value="${escapeAttr(e)}">${escapeHtml(e)}${counts[e] ? ` (${counts[e]} soru)` : ' (havuz boş)'}</option>`).join('');
+      const firstWithQs = bp.exams().find(e => counts[e]);
+      if (firstWithQs) examSel_.value = firstWithQs;
+    }
+    const exam = examSel_.value;
+    const modeSel = document.getElementById('ebAutoMode');
+    if (modeSel) {
+      const cur = modeSel.value || 'kisa';
+      modeSel.innerHTML = ['kisa', 'uzun', 'tam'].map(m => {
+        const x = bp.get(exam, m);
+        return `<option value="${m}">${bp.MODLAR[m]}${x ? ` (~${x.sure} dk)` : ''}</option>`;
+      }).join('');
+      modeSel.value = cur;
+    }
+    const note = document.getElementById('ebAutoNote');
+    if (note) note.textContent = bp.note(exam);
+  }
+
+  function ebAutoExamChanged() {
+    ebAutoSync();
+    const rep = document.getElementById('ebAutoReport');
+    if (rep) rep.innerHTML = '';
+  }
+
+  function ebAutoTargetChanged(v) {
+    const t = document.getElementById('onlineExamTarget');
+    if (t) t.value = v;
+  }
+
+  function ebAutoGenerate() {
+    const exam = document.getElementById('ebAutoExam')?.value;
+    const mod = document.getElementById('ebAutoMode')?.value || 'kisa';
+    const target = document.getElementById('ebAutoTarget')?.value || 'tumu';
+    const withWriting = Boolean(document.getElementById('ebAutoWriting')?.checked);
+    if (!exam) return;
+    if (examSel.length && !confirm(`Mevcut ${examSel.length} soruluk seçim, otomatik oluşturulan sınavla değiştirilsin mi?`)) return;
+
+    const res = generateFromBlueprint(exam, mod, target, withWriting);
+    if (!res.ok) return App.showToast(res.error);
+    examSel = res.ids;
+
+    // Form alanlarını şablona göre doldur
+    const set = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
+    set('examSheetTitle', `${exam} ${BP().MODLAR[mod]}`);
+    set('onlineExamDuration', res.sure);
+    set('onlineExamListenPlays', String(res.dinleme));
+    set('onlineExamCategory', mod === 'tam' ? 'practice' : 'placement');
+    set('onlineExamTarget', target);
+    const ebExamEl = document.getElementById('ebExam');
+    if (ebExamEl && Array.from(ebExamEl.options).some(o => o.value === exam)) ebExamEl.value = exam;
+
+    const rep = document.getElementById('ebAutoReport');
+    if (rep) {
+      const missing = res.report.filter(r => r.durum !== 'ok');
+      rep.innerHTML = `
+        <div class="eb-auto-sum ${missing.length ? 'warn' : 'ok'}">
+          ${missing.length
+            ? `⚠ ${res.ids.length} soru seçildi; ${missing.length} bölüm eksik kaldı. Havuza soru ekleyin veya listeden elle tamamlayın.`
+            : `✓ ${res.ids.length} soruluk sınav hazır (~${res.sure} dk). Aşağıdaki listeden düzenleyip önizleyebilirsiniz.`}
+          ${res.seenCount ? `<br><small>Hedefin bu sınavdan daha önce gördüğü ${res.seenCount} soru hariç tutuldu.</small>` : ''}
+        </div>
+        <table class="eb-auto-table">
+          <thead><tr><th>Bölüm</th><th>İstenen</th><th>Seçilen</th><th></th></tr></thead>
+          <tbody>${res.report.map(r => `
+            <tr class="${r.durum !== 'ok' ? 'is-missing' : ''}">
+              <td>${escapeHtml(r.ad)}</td>
+              <td>${r.need} ${r.birim === 'grup' ? 'grup' : 'soru'}</td>
+              <td>${r.birim === 'grup' ? `${r.gotUnits} grup (${r.gotQs} soru)` : `${r.gotQs} soru`}</td>
+              <td>${r.durum === 'ok' ? '✓' : `⚠ ${escapeHtml(r.mesaj)}`}</td>
+            </tr>`).join('')}</tbody>
+        </table>`;
+    }
+    ebRenderList();
+    ebRenderSelected();
+    App.showToast(`${res.ids.length} soru otomatik seçildi.`);
+  }
+
+  /** Havuz durumu: her bölümde kaç birim var, bu şablonla kaç form çıkar. */
+  function ebPoolStatus() {
+    const exam = document.getElementById('ebAutoExam')?.value;
+    const target = document.getElementById('ebAutoTarget')?.value || 'tumu';
+    const rep = document.getElementById('ebAutoReport');
+    const bp = BP();
+    if (!exam || !rep || !bp) return;
+    const units = poolUnits(exam);
+    const seen = seenIdsForTarget(target);
+    const showSeen = target !== 'tumu' && seen.size > 0;
+
+    const rows = [];
+    const forms = { kisa: Infinity, uzun: Infinity, tam: Infinity };
+    const seenForms = { kisa: Infinity, uzun: Infinity, tam: Infinity };
+    const byName = new Map();
+    ['kisa', 'uzun', 'tam'].forEach(m => {
+      const x = bp.get(exam, m);
+      (x ? x.bolumler : []).forEach(b => {
+        if (b.ops) return;
+        const all = sectionUnits(units, b);
+        const fresh = all.filter(u => !u.ids.some(id => seen.has(id)));
+        const count = list => (b.birim === 'grup' ? list.length : list.reduce((t, u) => t + u.ids.length, 0));
+        forms[m] = Math.min(forms[m], Math.floor(count(all) / b.sayi));
+        seenForms[m] = Math.min(seenForms[m], Math.floor(count(fresh) / b.sayi));
+        if (!byName.has(b.ad)) byName.set(b.ad, { ad: b.ad, birim: b.birim, have: count(all), fresh: count(fresh), need: {} });
+        byName.get(b.ad).need[m] = b.sayi;
+      });
+    });
+    byName.forEach(v => rows.push(v));
+    const fmt = n => (isFinite(n) ? n : 0);
+
+    rep.innerHTML = `
+      <div class="eb-auto-sum">📊 <strong>${escapeHtml(exam)}</strong> havuzu: ${App.state.questions.filter(q => q.sinav_turu === exam).length} soru.
+        Bu havuzla çıkabilecek tam form sayısı → Kısa: <strong>${fmt(forms.kisa)}</strong> · Uzun: <strong>${fmt(forms.uzun)}</strong> · Tam: <strong>${fmt(forms.tam)}</strong>
+        ${showSeen ? `<br><small>Seçili hedef için (görülen sorular hariç) → Kısa: ${fmt(seenForms.kisa)} · Uzun: ${fmt(seenForms.uzun)} · Tam: ${fmt(seenForms.tam)}</small>` : ''}
+        <br><small>Tekrarsız 1 seviye tespit + 2 deneme için her satırda en az "Tam" sütununun 3 katı kadar soru önerilir.</small>
+      </div>
+      <table class="eb-auto-table">
+        <thead><tr><th>Bölüm</th><th>Havuzda</th>${showSeen ? '<th>Hedefin görmediği</th>' : ''}<th>Kısa</th><th>Uzun</th><th>Tam</th></tr></thead>
+        <tbody>${rows.map(r => {
+          const low = r.have < (r.need.tam || r.need.uzun || r.need.kisa || 0);
+          return `<tr class="${low ? 'is-missing' : ''}">
+            <td>${escapeHtml(r.ad)}</td>
+            <td>${r.have} ${r.birim === 'grup' ? 'grup' : 'soru'}</td>
+            ${showSeen ? `<td>${r.fresh}</td>` : ''}
+            <td>${r.need.kisa || '–'}</td><td>${r.need.uzun || '–'}</td><td>${r.need.tam || '–'}</td>
+          </tr>`;
+        }).join('')}</tbody>
+      </table>`;
   }
 
   async function assignOnlineExamFromSelection() {
@@ -2691,6 +2970,7 @@ const AdminModule = (() => {
     fillFormFromJson,
     bulkImportJsonQuestions,
     cleanOptionLettersTool,
+    ebAutoGenerate, ebAutoExamChanged, ebAutoTargetChanged, ebPoolStatus,
     ebRender: renderExamBuilder, ebToggle, ebAddFiltered, ebAddRandom, ebMove, ebRemove, ebClear, ebSortBySkill, ebTogglePreview,
     renderQuestionsPool,
     toggleSelectAllPool,

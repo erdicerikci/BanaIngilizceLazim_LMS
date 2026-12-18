@@ -1612,3 +1612,16 @@ body.pool-full-open::after {
 .eb-prev-block { margin-bottom: 14px; padding-bottom: 6px; border-bottom: 2px solid var(--border); }
 .eb-prev-card { margin: 8px 0; }
 .eb-open-hint { color: var(--muted); font-size: .88rem; padding: 8px 0; }
+
+
+/* Otomatik oluşturucu */
+.eb-auto { margin-top: 12px; padding: 12px; border-radius: 14px; border: 1px solid #c7d2fe; background: #f5f7ff; }
+.eb-auto-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; }
+.eb-auto-grid label { margin-bottom: 4px; }
+.eb-auto-grid select { margin: 0; }
+.eb-auto-sum { margin-top: 10px; padding: 10px 12px; border-radius: 10px; background: #fff; border: 1px solid var(--border); font-size: .9rem; }
+.eb-auto-sum.ok { border-color: #86efac; background: #f0fdf4; }
+.eb-auto-sum.warn { border-color: #fcd34d; background: #fffbeb; }
+.eb-auto-table { width: 100%; margin-top: 8px; font-size: .86rem; background: #fff; border-radius: 10px; overflow: hidden; }
+.eb-auto-table th, .eb-auto-table td { padding: 6px 10px; text-align: left; }
+.eb-auto-table tr.is-missing td { background: #fffbeb; color: #92400e; }

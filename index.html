@@ -497,6 +497,22 @@
               </div>
             </div>
 
+            <div class="eb-auto">
+              <div class="eb-pane-title">⚡ Otomatik oluştur <small style="font-weight:500; color:var(--muted);">— şablona göre havuzdan rastgele, öğrencinin daha önce gördüğü sorular hariç</small></div>
+              <div class="eb-auto-grid">
+                <div><label for="ebAutoExam">Sınav</label><select id="ebAutoExam" onchange="AdminModule.ebAutoExamChanged()"></select></div>
+                <div><label for="ebAutoMode">Format</label><select id="ebAutoMode"></select></div>
+                <div><label for="ebAutoTarget">Öğrenci / Grup</label><select id="ebAutoTarget" onchange="AdminModule.ebAutoTargetChanged(this.value)"><option value="tumu">Tümü</option></select></div>
+              </div>
+              <label class="eb-check" style="margin-top:8px;"><input type="checkbox" id="ebAutoWriting" /> Kısa sürüme 1 kısa Writing ekle</label>
+              <div class="row-flex" style="margin-top:10px;">
+                <button type="button" class="btn-primary btn-sm" onclick="AdminModule.ebAutoGenerate()">⚡ Otomatik Oluştur</button>
+                <button type="button" class="btn-secondary btn-sm" onclick="AdminModule.ebPoolStatus()">📊 Havuz durumu</button>
+                <small id="ebAutoNote" class="eb-count" style="margin:0;"></small>
+              </div>
+              <div id="ebAutoReport"></div>
+            </div>
+
             <div class="eb-wrap">
               <div class="eb-pane">
                 <div class="eb-pane-title">1 · Havuzdan soru seçin</div>
@@ -928,6 +944,7 @@
   <script src="report.js"></script>
   <script src="runner.js"></script>
   <script src="student.js"></script>
+  <script src="blueprints.js"></script>
   <script src="admin.js"></script>
   <script src="adminui.js"></script>
   <script src="app.js"></script>
