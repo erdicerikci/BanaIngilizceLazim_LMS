@@ -227,7 +227,7 @@ const AdminModule = (() => {
     const quickDelBody = document.getElementById('quickStudentsDeleteBody');
 
     const examOptions = [
-      'Genel İngilizce (A1-C1)', 'YDS', 'YÖKDİL', 'YÖKDİL Fen', 'YÖKDİL Sağlık', 'YÖKDİL Sosyal', 'YDT',
+      'Genel İngilizce (A1-C1)', 'YDS', 'YÖKDİL Fen', 'YÖKDİL Sağlık', 'YÖKDİL Sosyal', 'YDT',
       'IELTS', 'TOEFL', 'PTE', 'iTEP', 'Linguaskill'
     ];
 
@@ -254,7 +254,7 @@ const AdminModule = (() => {
           <td><code>${escapeHtml(s.kullanici_adi)}</code></td>
           <td>
             <select id="stu-exam-${escapeAttr(s.id)}" style="width:auto; min-width:165px; padding:6px 8px;">
-              ${examOptions.map(ex => `<option value="${escapeAttr(ex)}" ${s.hedef_sinav === ex ? 'selected' : ''}>${escapeHtml(ex)}</option>`).join('')}
+              ${(s.hedef_sinav && !examOptions.includes(s.hedef_sinav) ? [s.hedef_sinav, ...examOptions] : examOptions).map(ex => `<option value="${escapeAttr(ex)}" ${s.hedef_sinav === ex ? 'selected' : ''}>${escapeHtml(ex)}</option>`).join('')}
             </select>
           </td>
           <td><span class="badge">${escapeHtml(s.durum || 'aktif')}</span></td>

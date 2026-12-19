@@ -289,10 +289,10 @@ const ExamBlueprints = (() => {
     }
   };
 
-  // YÖKDİL alanları (Fen / Sağlık / Sosyal) aynı şablonu kullanır; sorular sınav türüne göre ayrı tutulur.
+  // YÖKDİL yalnızca alanlarıyla listelenir (Fen / Sağlık / Sosyal); üçü aynı şablonu kullanır.
   const BB = {};
   Object.keys(B).forEach(k => {
-    BB[k] = B[k];
+    if (k !== 'YÖKDİL') BB[k] = B[k];
     if (k === 'YÖKDİL') {
       ['Fen', 'Sağlık', 'Sosyal'].forEach(a => {
         BB['YÖKDİL ' + a] = Object.assign({}, B[k], { not: B[k].not.replace('YÖKDİL:', 'YÖKDİL ' + a + ':') });
