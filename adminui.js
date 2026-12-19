@@ -419,7 +419,7 @@ const AdminUI = (() => {
   }
   function goAddQuestion() {
     App.openPanel('panel-adm-pool');
-    document.getElementById('qWizard')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    AdminModule.openQuestionEditor('new');
   }
 
   /* ======================================================================
@@ -510,6 +510,7 @@ const AdminUI = (() => {
     const go = (id, ic, lb) => `<button type="button" onclick="App.openPanel('${id}'); AdminUI.closeMore()"><span>${ic}</span>${lb}</button>`;
     card.innerHTML = `<div class="mm-grid">
       ${admin ? `
+        ${go('panel-adm-exam', '📝', 'Sınav Oluştur')}
         ${go('panel-adm-add-student', '➕', 'Öğrenci Ekle')}
         ${go('panel-adm-notes', '📚', 'Ders & Notlar')}
         ${go('panel-adm-settings', '⚙️', 'Ayarlar')}

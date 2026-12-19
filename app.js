@@ -36,7 +36,8 @@ const App = (() => {
     'panel-adm-add-student': 'Öğrenci Ekle & Yönet',
     'panel-adm-students': 'Öğrenciler & Grafikler',
     'panel-adm-student-profile': 'Öğrenci Profili',
-    'panel-adm-pool': 'Soru Havuzu & Sınav PDF',
+    'panel-adm-pool': 'Soru Havuzu',
+    'panel-adm-exam': 'Sınav Oluştur',
     'panel-adm-notes': 'Canlı Ders & Notlar',
     'panel-adm-assignments': 'Ödevler & AI Onay',
     'panel-adm-settings': 'Sistem Ayarları',
@@ -472,6 +473,29 @@ const App = (() => {
       kullanici_adi: eff.kullanici_adi
     });
     await refreshAll();
+  }
+
+  async function clearNotifications() {
+    const eff = getEffectiveUser();
+    if (!eff) return;
+    if (!state.notifications.length) return showToast('Temizlenecek bildirim yok.');
+    if (!confirm(`${state.notifications.length} bildirim silinsin mi? Bu işlem geri alınamaz.`)) return;
+    const btn = document.getElementById('bellClearBtn');
+    if (btn) btn.disabled = true;
+    try {
+      const res = await apiCall({
+        action: 'clearNotifications',
+        rol: isEffectiveAdmin() ? 'admin' : 'ogrenci',
+        kullanici_adi: eff.kullanici_adi
+      });
+      if (!res.ok) return showToast(res.error || 'Bildirimler temizlenemedi.');
+      state.notifications = [];
+      renderNotifications();
+      showToast('Bildirimler temizlendi.');
+      await refreshAll();
+    } finally {
+      if (btn) btn.disabled = false;
+    }
   }
 
   async function replyStudentQuestionPrompt(studentUsername, refId, bildirimId) {
@@ -1009,6 +1033,7 @@ const App = (() => {
     toggleBellDropdown,
     onNotificationClick,
     markAllNotificationsRead,
+    clearNotifications,
     replyStudentQuestionPrompt,
     renderMediaPlayerHtml,
     splitMedia,

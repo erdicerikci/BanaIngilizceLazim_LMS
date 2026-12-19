@@ -597,16 +597,12 @@ const AdminModule = (() => {
     previewQuestionMedia();
 
     setEditBanner();
-    App.openPanel('panel-adm-pool');
     AdminUI.wzGo(1);
-    document.getElementById('qWizard')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    showQuestionEditor(false);
   }
 
   function cancelEditQuestion() {
-    editingQuestionId = '';
-    resetQuestionForm();
-    setEditBanner();
-    AdminUI.wzGo(1);
+    closeQuestionEditor();
   }
 
   async function saveQuestionToPool() {
@@ -616,22 +612,28 @@ const AdminModule = (() => {
     }
 
     if (editingQuestionId) {
-      const res = await App.apiCall({ action: 'updateQuestion', soru_id: editingQuestionId, updates: q });
+      const editedId = editingQuestionId;
+      const res = await App.apiCall({ action: 'updateQuestion', soru_id: editedId, updates: q });
       if (!res.ok) return App.showToast(res.error || 'Soru güncellenemedi.');
       App.showToast('Soru güncellendi.');
       editingQuestionId = '';
       resetQuestionForm();
       setEditBanner();
       await App.refreshAll();
+      hideQuestionEditor();
+      // Önizlemeden gelindiyse aynı soruya geri dön
+      if (qp.returnTo === editedId) openQuestionPreview(editedId);
+      qp.returnTo = '';
       return;
     }
 
     const res = await App.apiCall({ action: 'addQuestion', question: q });
     if (!res.ok) return App.showToast(res.error || 'Soru kaydedilemedi.');
 
-    App.showToast('Soru havuza eklendi.');
+    App.showToast('Soru havuza eklendi. Yeni soruyu yazabilir veya pencereyi kapatabilirsiniz.');
     resetQuestionForm();
     await App.refreshAll();
+    editorSnapshot = editorState();
   }
 
   function parseJsonSafe(raw) {
@@ -694,93 +696,15 @@ const AdminModule = (() => {
       if (!res.ok) return App.showToast(res.error || 'Toplu aktarım başarısız.');
 
       document.getElementById('jsonPasteBox').value = '';
-      App.showToast(`${res.count || list.length} soru havuza aktarıldı. Medya eklemek için listeden seçip "Medya" butonunu kullanın.`);
+      App.showToast(`${res.count || list.length} soru havuza aktarıldı. Medya eklemek için listeden seçip "Medya ekle"yi kullanın.`);
       await App.refreshAll();
+      hideQuestionEditor();
+      App.openPanel('panel-adm-pool');
       const mf = document.getElementById('poolFilterMedia');
       if (mf) { mf.value = 'none'; renderQuestionsPool(); }
-      document.getElementById('poolTableBody')?.closest('.card')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     } catch (err) {
       App.showToast('JSON hatası: ' + err.message);
     }
-  }
-
-  /* ======================================================================
-     ŞIK HARFİ TEMİZLİĞİ ("A) drink" → "drink"); medya ve ödevler etkilenmez
-     ====================================================================== */
-  async function cleanOptionLettersTool() {
-    const pre = await App.apiCall({ action: 'cleanOptionLetters', uygula: false });
-    if (!pre.ok) return App.showToast(pre.error || 'Kontrol yapılamadı. Kod.gs güncel mi?');
-    if (!pre.sayi) return App.showToast('Temizlenecek soru yok: tüm şıklar zaten harfsiz.');
-
-    const ex = (pre.ornekler || []).slice(0, 3).map(o =>
-      `• ${o.soru_id}: ${(o.once || []).slice(0, 2).join(' / ')} → ${(o.sonra || []).slice(0, 2).join(' / ')}`
-    ).join('\n');
-    const msg = `${pre.sayi} soruda şıkların başındaki harf (A) B) C) D)) silinecek.\n` +
-      `Doğru cevaplar da aynı şekilde güncellenir. Ses/medya, soru numaraları ve verilmiş ödevler değişmez.\n\n` +
-      `Örnekler:\n${ex}\n\nDevam edilsin mi?`;
-    if (!confirm(msg)) return;
-
-    const res = await App.apiCall({ action: 'cleanOptionLetters', uygula: true });
-    if (!res.ok) return App.showToast(res.error || 'Temizlik başarısız.');
-    App.showToast(`${res.sayi} sorunun şıkları temizlendi.`);
-    await App.refreshAll();
-  }
-
-  /* ======================================================================
-     YÖNERGE ÇEVİRİSİ — yabancı sınavlardaki Türkçe yönerge cümlelerini İngilizceye çevirir
-     Yalnızca bilinen yönerge kalıplarını değiştirir; ses bağlantıları ve diğer içerik korunur.
-     ====================================================================== */
-  const FOREIGN_EXAMS = ['itep', 'toefl', 'ielts', 'pte', 'linguaskill'];
-  const isForeignExam = exam => FOREIGN_EXAMS.some(e => String(exam || '').toLowerCase().includes(e));
-  const plural = (n, w) => `${n} ${w}${String(n) === '1' ? '' : 's'}`;
-  const INSTRUCTION_RULES = [
-    [/Hazırlık:\s*(\d+)\s*saniye\.\s*Konuşma:\s*(\d+)\s*saniye\.\s*Sesli yanıtınızı kaydedin\./g,
-      (m, a, b) => `Preparation time: ${plural(a, 'second')}. Speaking time: ${plural(b, 'second')}. Record your answer.`],
-    [/Hazırlık:\s*(\d+)\s*saniye\.\s*Konuşma:\s*(\d+)\s*dakika\.\s*Sesli yanıtınızı kaydedin\./g,
-      (m, a, b) => `Preparation time: ${plural(a, 'second')}. Speaking time: ${plural(b, 'minute')}. Record your answer.`],
-    [/Hazırlık süresi yok\.\s*Her soruya\s*(\d+)\s*saniye yanıt verin\./g,
-      (m, a) => `There is no preparation time. You have ${plural(a, 'second')} to answer each question.`],
-    [/Sesli yanıtınızı verin veya konuşma ana hatlarınızı\/transkriptinizi yazın\s*\(([^)]*)\)\./g,
-      (m, a) => `Record your spoken answer (${a.replace(/saniye/g, 'seconds').replace(/dakika/g, 'minutes')}).`],
-    [/Sesli yanıtınızı kaydedin\./g, () => 'Record your answer.']
-  ];
-  const TR_CHARS = /[çğıöşüÇĞİÖŞÜ]/;
-
-  function translateInstructionText(raw) {
-    let out = String(raw || '');
-    INSTRUCTION_RULES.forEach(([re, fn]) => { out = out.replace(re, fn); });
-    return out;
-  }
-
-  async function translateInstructionsTool() {
-    const plan = [];
-    const leftovers = [];
-    App.state.questions.filter(q => isForeignExam(q.sinav_turu)).forEach(q => {
-      const before = String(q.ust_metin_veya_ses || '');
-      const after = translateInstructionText(before);
-      if (after !== before) plan.push({ q, after });
-      // Hâlâ Türkçe karakter içeren yönerge parçası varsa elle kontrol için listele
-      App.splitMedia(after).forEach(part => {
-        if (/^\[Yönerge\]/i.test(part) && TR_CHARS.test(part.replace(/^\[Yönerge\]/i, ''))) leftovers.push(q.soru_id);
-      });
-    });
-    if (!plan.length) {
-      return App.showToast(leftovers.length
-        ? `Çevrilecek bilinen kalıp yok. ${leftovers.length} soruda Türkçe yönerge kaldı; bunları elle düzenleyin.`
-        : 'Yabancı sınavlarda Türkçe yönerge bulunamadı.');
-    }
-    const ex = plan.slice(0, 2).map(p => `• ${p.q.soru_id}: …${p.after.replace(/\s+/g, ' ').slice(0, 110)}…`).join('\n');
-    if (!confirm(`${plan.length} sorudaki Türkçe yönerge İngilizceye çevrilecek (iTEP, TOEFL, IELTS, PTE, Linguaskill).\n` +
-      `Ses bağlantıları ve soru içeriği değişmez.\n\nÖrnek:\n${ex}\n\nDevam edilsin mi?`)) return;
-
-    let ok = 0;
-    for (const p of plan) {
-      const res = await App.apiCall({ action: 'updateQuestion', soru_id: p.q.soru_id, updates: { ust_metin_veya_ses: p.after } });
-      if (res.ok) ok++;
-    }
-    App.showToast(`${ok} / ${plan.length} sorunun yönergesi İngilizceye çevrildi.` +
-      (leftovers.length ? ` ${leftovers.length} soruda elle kontrol gereken Türkçe yönerge var.` : ''));
-    await App.refreshAll();
   }
 
   /* ======================================================================
@@ -1077,24 +1001,24 @@ const AdminModule = (() => {
     }
 
     tbody.innerHTML = list.map(q => `
-      <tr>
+      <tr class="pool-row" data-id="${escapeAttr(q.soru_id)}" title="Önizlemek için tıklayın">
         <td><input type="checkbox" class="pool-row-check" value="${escapeAttr(q.soru_id)}" /></td>
         <td><code>${escapeHtml(q.soru_id)}</code></td>
         <td><span class="badge">${escapeHtml(q.sinav_turu)}</span></td>
         <td><span class="badge">${escapeHtml(q.beceri)}</span></td>
         <td>
-          <div><strong>${escapeHtml(q.soru_kok || '(Üst İçerik Sorusu)')}</strong></div>
+          <div class="pool-stem"><strong>${escapeHtml(q.soru_kok || '(Üst İçerik Sorusu)')}</strong></div>
           <div class="me-chips">${mediaChipsHtml(q)}</div>
         </td>
         <td>
-          <div class="row-flex" style="flex-wrap:nowrap;">
-            <button type="button" class="btn-primary btn-sm" onclick="AdminModule.editQuestion('${escapeAttr(q.soru_id)}')">✏️ Düzenle</button>
-            <button type="button" class="btn-accent btn-sm" onclick="AdminModule.openMediaEditor(['${escapeAttr(q.soru_id)}'])">🎧 Medya</button>
-            <button type="button" class="btn-danger btn-sm" onclick="AdminModule.deleteSingleQuestion('${escapeAttr(q.soru_id)}')">Sil</button>
+          <div class="row-flex pool-acts" style="flex-wrap:nowrap;">
+            <button type="button" class="btn-secondary btn-sm" title="Düzenle" aria-label="Düzenle" onclick="AdminModule.editQuestionFromPool('${escapeAttr(q.soru_id)}')">✏️</button>
+            <button type="button" class="btn-secondary btn-sm" title="Medya" aria-label="Medya" onclick="AdminModule.openMediaEditor(['${escapeAttr(q.soru_id)}'])">🎧</button>
           </div>
         </td>
       </tr>
     `).join('');
+    updatePoolSelBar();
   }
 
   function toggleSelectAllPool(checked) {
@@ -1102,6 +1026,7 @@ const AdminModule = (() => {
     document.querySelectorAll('.pool-row-check').forEach(cb => {
       cb.checked = checked && cb.closest('tr').style.display !== 'none';
     });
+    updatePoolSelBar();
   }
 
   async function deleteSingleQuestion(soruId) {
@@ -1289,6 +1214,7 @@ const AdminModule = (() => {
     if (!box) return;
     const cnt = document.getElementById('ebSelCount');
     if (cnt) cnt.textContent = `${examSel.length} soru`;
+    updateEbSticky();
 
     const sum = document.getElementById('ebSelSummary');
     if (sum) {
@@ -1836,6 +1762,7 @@ const AdminModule = (() => {
     if (!res.ok) return App.showToast(res.error || 'Sınav atanamadı.');
     App.showToast(`"${title}" (${modulLabel}) öğrenci paneline atandı.`);
     await App.refreshAll();
+    App.openPanel('panel-adm-assignments');
   }
 
   function buildPrintableExamSheet() {
@@ -3018,6 +2945,262 @@ const AdminModule = (() => {
     }[c]));
   }
 
+
+  /* ======================================================================
+     SORU PENCERESİ — Yeni soru / Düzenle / JSON aktar (Soru Havuzu üstünde açılır)
+     ====================================================================== */
+  let editorSnapshot = '';
+  function editorState() {
+    try { return JSON.stringify([collectQuestionFromForm(), document.getElementById('jsonPasteBox')?.value || '']); }
+    catch { return ''; }
+  }
+  function showQuestionEditor(withJson) {
+    const m = document.getElementById('qEditorModal');
+    if (!m) return;
+    if (withJson) {
+      document.getElementById('poolSplit')?.classList.remove('json-hidden');
+      const t = document.getElementById('poolJsonToggle');
+      if (t) t.textContent = '{ } JSON panelini gizle';
+    }
+    m.style.display = 'flex';
+    document.body.classList.add('q-modal-open');
+    editorSnapshot = editorState();
+    setTimeout(() => {
+      const f = withJson ? document.getElementById('jsonPasteBox') : document.getElementById(editingQuestionId ? 'qStem' : 'qExam');
+      try { f?.focus({ preventScroll: true }); } catch { /* yok say */ }
+    }, 30);
+  }
+  function hideQuestionEditor() {
+    const m = document.getElementById('qEditorModal');
+    if (!m) return;
+    if (document.getElementById('poolJsonCard')?.classList.contains('is-full')) AdminUI.poolJsonFull(false);
+    m.querySelectorAll('audio, video').forEach(el => { try { el.pause(); } catch { /* yok say */ } });
+    m.style.display = 'none';
+    if (!isPreviewOpen()) document.body.classList.remove('q-modal-open');
+  }
+  function isEditorOpen() { return document.getElementById('qEditorModal')?.style.display === 'flex'; }
+
+  function openQuestionEditor(mode) {
+    if (mode !== 'json' || editingQuestionId) {
+      if (editingQuestionId) { editingQuestionId = ''; setEditBanner(); }
+      resetQuestionForm();
+      AdminUI.wzGo(1);
+    }
+    qp.returnTo = '';
+    showQuestionEditor(mode === 'json');
+  }
+
+  function closeQuestionEditor() {
+    if (editorState() !== editorSnapshot &&
+        !confirm('Kaydedilmemiş değişiklikler var. Pencere kapatılsın mı?')) return;
+    const back = qp.returnTo;
+    if (editingQuestionId) { editingQuestionId = ''; resetQuestionForm(); setEditBanner(); AdminUI.wzGo(1); }
+    qp.returnTo = '';
+    hideQuestionEditor();
+    if (back) openQuestionPreview(back);
+  }
+
+  function editQuestionFromPool(id) {
+    qp.returnTo = '';
+    editQuestion(id);
+  }
+
+  /* ======================================================================
+     SORU ÖNİZLEME PENCERESİ — satıra tıklayınca; ‹ › ile filtrelenmiş listede gezinme
+     ====================================================================== */
+  const qp = { id: '', returnTo: '' };
+  function isPreviewOpen() { return document.getElementById('qPreviewModal')?.style.display === 'flex'; }
+
+  /** Tablodaki sırayla (sıralama + arama dahil) gezilecek soru kimlikleri. */
+  function poolNavIds() {
+    const body = document.getElementById('poolTableBody');
+    if (!body) return [];
+    const q = (body.closest('table')?.parentElement?.querySelector('.tk-search')?.value || '').trim().toLowerCase();
+    return Array.from(body.querySelectorAll('tr.pool-row'))
+      .filter(tr => !q || tr.textContent.toLowerCase().includes(q))
+      .map(tr => tr.dataset.id);
+  }
+
+  function poolRowClick(e) {
+    if (e.target.closest('input, button, a, label, audio, video, .act-wrap')) return;
+    const tr = e.target.closest('tr.pool-row');
+    if (tr) openQuestionPreview(tr.dataset.id);
+  }
+
+  function sameAnswer(a, b) {
+    const n = v => String(v || '').trim().replace(/\s+/g, ' ').toLowerCase();
+    return n(a) === n(b);
+  }
+
+  function previewBodyHtml(q) {
+    let opts = [], ans = [];
+    try { opts = JSON.parse(q.secenekler_json || '[]'); } catch { opts = []; }
+    try { ans = JSON.parse(q.dogru_cevap_json || '[]'); } catch { ans = []; }
+    if (!Array.isArray(opts)) opts = [];
+    if (!Array.isArray(ans)) ans = [ans];
+    const key = groupKeyOf(q);
+    const mates = key ? App.state.questions.filter(x => groupKeyOf(x) === key).length : 1;
+    const media = String(q.ust_metin_veya_ses || '').trim();
+    const optHtml = opts.length ? `<div class="options-list">${opts.map((o, i) => {
+      const ok = ans.some(a => sameAnswer(a, o));
+      return `<div class="option-item qp-opt${ok ? ' is-correct' : ''}"><span class="option-letter">${String.fromCharCode(65 + i)}</span><span class="option-text">${escapeHtml(o)}</span>${ok ? '<span class="qp-ok">✓ Doğru</span>' : ''}</div>`;
+    }).join('')}</div>`
+      : `<div class="eb-open-hint">✍️ Açık uçlu yanıt${ans.length && ans.join('') ? ` · Beklenen: <b>${escapeHtml(ans.join(' | '))}</b>` : ''}</div>`;
+    const meta = [
+      q.seviye_konu ? `<div><span>Seviye / konu</span>${escapeHtml(q.seviye_konu)}</div>` : '',
+      q.kazanim ? `<div><span>Kazanım</span>${escapeHtml(q.kazanim)}</div>` : '',
+      q.aciklama ? `<div><span>Açıklama</span>${escapeHtml(q.aciklama)}</div>` : '',
+      mates > 1 ? `<div><span>Ortak kayıt/parça</span>${mates} soru aynı ${key.startsWith('a:') ? 'dinleme kaydını' : 'okuma parçasını'} paylaşıyor</div>` : ''
+    ].join('');
+    return `
+      ${media ? `<div class="qp-media">${App.renderMediaPlayerHtml(media, false)}</div>` : ''}
+      <p class="quiz-question-stem qp-stem">${escapeHtml(q.soru_kok || '(Üst içerik sorusu)')}</p>
+      ${optHtml}
+      ${meta ? `<div class="qp-meta">${meta}</div>` : ''}`;
+  }
+
+  function openQuestionPreview(id) {
+    const q = qById(id);
+    const modal = document.getElementById('qPreviewModal');
+    if (!q || !modal) return App.showToast('Soru bulunamadı.');
+    const body = document.getElementById('qpBody');
+    body.querySelectorAll('audio, video').forEach(el => { try { el.pause(); } catch { /* yok say */ } });
+    qp.id = String(q.soru_id);
+    const nav = poolNavIds();
+    const i = nav.indexOf(qp.id);
+    document.getElementById('qpPos').textContent = i >= 0 ? `${i + 1} / ${nav.length}` : '';
+    document.getElementById('qpTitle').innerHTML = [q.sinav_turu, q.beceri, levelLabel(q), q.soru_tipi]
+      .filter(Boolean).map(t => `<span class="badge">${escapeHtml(t)}</span>`).join('') + `<code class="qp-id">${escapeHtml(q.soru_id)}</code>`;
+    body.innerHTML = previewBodyHtml(q);
+    body.scrollTop = 0;
+    App.hydrateDriveAudioPlayers(body);
+    modal.style.display = 'flex';
+    document.body.classList.add('q-modal-open');
+  }
+
+  function closeQuestionPreview() {
+    const modal = document.getElementById('qPreviewModal');
+    if (!modal) return;
+    modal.querySelectorAll('audio, video').forEach(el => { try { el.pause(); } catch { /* yok say */ } });
+    modal.style.display = 'none';
+    document.getElementById('qpBody').innerHTML = '';
+    if (!isEditorOpen()) document.body.classList.remove('q-modal-open');
+  }
+
+  function qpStep(dir) {
+    const nav = poolNavIds();
+    if (!nav.length) return;
+    let i = nav.indexOf(qp.id);
+    i = i < 0 ? 0 : (i + dir + nav.length) % nav.length;
+    openQuestionPreview(nav[i]);
+  }
+
+  function qpEdit() {
+    const id = qp.id;
+    closeQuestionPreview();
+    editQuestion(id);
+    qp.returnTo = id;
+  }
+
+  function qpMedia() {
+    const id = qp.id;
+    closeQuestionPreview();
+    openMediaEditor([id]);
+  }
+
+  async function qpDelete() {
+    const id = qp.id;
+    if (!confirm(`${id} numaralı soru havuzdan silinsin mi?`)) return;
+    const nav = poolNavIds();
+    const next = nav[nav.indexOf(id) + 1] || nav[nav.indexOf(id) - 1] || '';
+    const res = await App.apiCall({ action: 'deleteQuestion', soru_id: id });
+    if (!res.ok) return App.showToast(res.error || 'Soru silinemedi.');
+    App.showToast('Soru silindi.');
+    await App.refreshAll();
+    if (next && qById(next)) openQuestionPreview(next); else closeQuestionPreview();
+  }
+
+  document.addEventListener('keydown', e => {
+    if (isPreviewOpen()) {
+      const tag = (e.target.tagName || '').toLowerCase();
+      if (e.key === 'Escape') { closeQuestionPreview(); e.preventDefault(); return; }
+      if (['input', 'textarea', 'select', 'audio', 'video'].includes(tag)) return;
+      if (e.key === 'ArrowRight') { qpStep(1); e.preventDefault(); }
+      else if (e.key === 'ArrowLeft') { qpStep(-1); e.preventDefault(); }
+      return;
+    }
+    if (e.key === 'Escape' && isEditorOpen()
+        && document.getElementById('mediaEditorModal')?.style.display !== 'flex'
+        && !document.getElementById('poolJsonCard')?.classList.contains('is-full')) {
+      closeQuestionEditor();
+    }
+  }, true);
+
+  /* ======================================================================
+     HAVUZ SEÇİM ŞERİDİ — seçim yapılınca görünür
+     ====================================================================== */
+  function selectedPoolIds() {
+    return Array.from(document.querySelectorAll('.pool-row-check:checked')).map(cb => cb.value);
+  }
+  function updatePoolSelBar() {
+    const bar = document.getElementById('poolSelBar');
+    if (!bar) return;
+    const n = selectedPoolIds().length;
+    bar.style.display = n ? 'flex' : 'none';
+    const t = document.getElementById('poolSelText');
+    if (t) t.textContent = `${n} soru seçildi`;
+    const all = document.getElementById('poolSelectAll');
+    if (all && !n) all.checked = false;
+  }
+  function clearPoolSelection() {
+    document.querySelectorAll('.pool-row-check:checked').forEach(cb => { cb.checked = false; });
+    updatePoolSelBar();
+  }
+  function examFromSelectedPool() {
+    const ids = selectedPoolIds();
+    if (!ids.length) return App.showToast('Önce soru seçin.');
+    const before = examSel.length;
+    let extra = 0;
+    ids.forEach(id => {
+      const q = qById(id);
+      if (!q) return;
+      const unit = unitIdsOf(q);
+      extra += unit.length - 1;
+      ebAddIds(unit);
+    });
+    const added = examSel.length - before;
+    clearPoolSelection();
+    App.openPanel('panel-adm-exam');
+    renderExamBuilder();
+    App.showToast(`${added} soru sınava eklendi${extra > 0 ? ' (ortak kayıt/parça soruları dahil)' : ''}.`);
+  }
+
+  /* ======================================================================
+     SINAV OLUŞTUR — alttaki sabit özet çubuğu
+     ====================================================================== */
+  function updateEbSticky() {
+    const el = document.getElementById('ebStickySummary');
+    if (!el) return;
+    if (!examSel.length) { el.textContent = 'Henüz soru seçilmedi'; return; }
+    const dur = document.getElementById('onlineExamDuration')?.value || '?';
+    const lp = document.getElementById('onlineExamListenPlays')?.value;
+    const listen = lp === '0' ? 'sınırsız dinleme' : `${lp || 1} dinleme`;
+    const tSel = document.getElementById('onlineExamTarget');
+    const target = tSel?.selectedOptions?.[0]?.textContent?.trim() || 'Tümü';
+    el.textContent = `${examSel.length} soru · ${dur} dk · ${listen} · ${target}`;
+  }
+  function ebStickyPreview() {
+    if (!examSel.length) return App.showToast('Önizlemek için önce soru ekleyin.');
+    ebTogglePreview(ebPreviewMode || 'student');
+    document.getElementById('ebPreviewWrap')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+  document.addEventListener('DOMContentLoaded', () => {
+    ['onlineExamDuration', 'onlineExamListenPlays', 'onlineExamTarget'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) { el.addEventListener('input', updateEbSticky); el.addEventListener('change', updateEbSticky); }
+    });
+  });
+
   function escapeAttr(s) {
     return escapeHtml(s).replace(/`/g, '&#96;');
   }
@@ -3044,8 +3227,9 @@ const AdminModule = (() => {
     saveQuestionToPool,
     fillFormFromJson,
     bulkImportJsonQuestions,
-    cleanOptionLettersTool,
-    translateInstructionsTool,
+    openQuestionEditor, closeQuestionEditor, editQuestionFromPool,
+    openQuestionPreview, closeQuestionPreview, qpStep, qpEdit, qpDelete, qpMedia,
+    poolRowClick, updatePoolSelBar, clearPoolSelection, examFromSelectedPool, ebStickyPreview,
     ebAutoGenerate, ebAutoExamChanged, ebAutoTargetChanged, ebPoolStatus,
     ebRender: renderExamBuilder, ebToggle, ebAddFiltered, ebAddRandom, ebMove, ebRemove, ebClear, ebSortBySkill, ebTogglePreview,
     renderQuestionsPool,

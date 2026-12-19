@@ -80,6 +80,7 @@
           <button type="button" class="menu-sub" data-panel="panel-adm-students" onclick="App.openPanel('panel-adm-students')"><span class="mi">👥</span>Öğrenciler</button>
           <button type="button" class="menu-sub" data-panel="panel-adm-add-student" onclick="App.openPanel('panel-adm-add-student')"><span class="mi">➕</span>Öğrenci Ekle</button>
           <button type="button" class="menu-sub" data-panel="panel-adm-pool" onclick="App.openPanel('panel-adm-pool')"><span class="mi">❓</span>Soru Havuzu</button>
+          <button type="button" class="menu-sub" data-panel="panel-adm-exam" onclick="App.openPanel('panel-adm-exam')"><span class="mi">📝</span>Sınav Oluştur</button>
           <button type="button" class="menu-sub" data-panel="panel-adm-assignments" onclick="App.openPanel('panel-adm-assignments')"><span class="mi">✅</span>Ödevler &amp; Onay <span id="navPendingBadge" class="nav-badge" style="display:none;">0</span></button>
           <button type="button" class="menu-sub" data-panel="panel-adm-notes" onclick="App.openPanel('panel-adm-notes')"><span class="mi">📚</span>Ders &amp; Notlar</button>
           <button type="button" class="menu-sub" data-panel="panel-adm-settings" onclick="App.openPanel('panel-adm-settings')"><span class="mi">⚙️</span>Ayarlar</button>
@@ -138,7 +139,10 @@
             <div id="bellDropdown" class="bell-dropdown">
               <div class="row-flex" style="justify-content:space-between; margin-bottom:10px;">
                 <strong>Bildirimlerim</strong>
-                <button type="button" class="btn-secondary btn-sm" onclick="App.markAllNotificationsRead()">Tümünü Okundu Yap</button>
+                <div class="row-flex" style="gap:6px;">
+                  <button type="button" class="btn-secondary btn-sm" onclick="App.markAllNotificationsRead()">Okundu yap</button>
+                  <button type="button" class="btn-secondary btn-sm" id="bellClearBtn" onclick="App.clearNotifications()" title="Tüm bildirimleri siler">🗑 Temizle</button>
+                </div>
               </div>
               <div id="bellListContainer"></div>
             </div>
@@ -296,177 +300,55 @@
         </section>
 
         <section id="panel-adm-pool" class="panel">
-          <div class="pool-split" id="poolSplit">
-            <div class="card wz-card" id="qWizard">
-              <div class="row-flex" style="justify-content:space-between;">
-                <h3 style="margin:0;" id="wzTitle">Soru Ekle</h3>
-                <div class="row-flex">
-                  <button type="button" class="btn-secondary btn-sm" id="poolJsonToggle" onclick="AdminUI.poolToggleJson()" title="JSON panelini gizle / göster">{ } JSON panelini gizle</button>
-                  <span class="badge" id="wzStepBadge">Adım 1 / 3</span>
-                </div>
-              </div>
-              <div id="wzEditBanner" class="wz-edit-banner" style="display:none;"><span>✏️ Düzenleniyor: <code id="wzEditId"></code> <small>(soru numarası değişmez, verilmiş ödevler etkilenmez)</small></span><button type="button" class="btn-secondary btn-sm" onclick="AdminModule.cancelEditQuestion()">Vazgeç</button></div>
-              <div class="wz-steps">
-                <button type="button" class="wz-tab active" data-step="1" onclick="AdminUI.wzGo(1)"><b>1</b> Tür &amp; Seviye</button>
-                <button type="button" class="wz-tab" data-step="2" onclick="AdminUI.wzGo(2)"><b>2</b> İçerik &amp; Medya</button>
-                <button type="button" class="wz-tab" data-step="3" onclick="AdminUI.wzGo(3)"><b>3</b> Şıklar &amp; Cevap</button>
-              </div>
-
-              <div class="wz-layout">
-                <div class="wz-form">
-                  <div class="wz-step active" data-step="1">
-                    <div class="grid-2">
-                      <div><label for="qExam">Sınav / Ders Türü</label><select id="qExam">
-                    <option value="Genel İngilizce (A1-C1)">Genel İngilizce (A1-C1)</option>
-                    <option value="IELTS">IELTS</option>
-                    <option value="iTEP">iTEP</option>
-                    <option value="TOEFL">TOEFL</option>
-                    <option value="PTE">PTE</option>
-                    <option value="Linguaskill">Linguaskill</option>
-                    <option value="YDS">YDS</option>
-                    <option value="YÖKDİL">YÖKDİL</option>
-                    <option value="YDT">YDT</option>
-                    <option value="Diğer">Diğer</option>
-                  </select></div>
-                      <div><label for="qSkill">Beceri</label><select id="qSkill">
-                    <option value="Reading">Reading</option>
-                    <option value="Listening">Listening</option>
-                    <option value="Writing">Writing</option>
-                    <option value="Speaking">Speaking</option>
-                    <option value="Grammar & Vocabulary">Grammar & Vocabulary</option>
-                  </select></div>
-                      <div><label for="qType">Soru Tipi</label><select id="qType">
-                    <option value="Çoktan Seçmeli (Tek Cevap)">Çoktan Seçmeli (Tek Cevap)</option>
-                    <option value="Çoktan Seçmeli (Çoklu Cevap)">Çoktan Seçmeli (Çoklu Cevap)</option>
-                    <option value="Boşluk Doldurma">Boşluk Doldurma</option>
-                    <option value="True / False / Not Given">True / False / Not Given</option>
-                    <option value="Yes / No / Not Given">Yes / No / Not Given</option>
-                    <option value="Eşleştirme (Matching)">Eşleştirme (Matching)</option>
-                    <option value="Paragraf Başlığı Eşleştirme">Paragraf Başlığı Eşleştirme</option>
-                    <option value="Cümle Tamamlama">Cümle Tamamlama</option>
-                    <option value="Kısa Yanıt (Short Answer)">Kısa Yanıt (Short Answer)</option>
-                    <option value="Yazılı (Writing)">Yazılı (Writing)</option>
-                    <option value="Konuşma (Speaking)">Konuşma (Speaking)</option>
-                  </select></div>
-                      <div><label for="qCefr">Seviye (CEFR)</label><select id="qCefr">
-                    <option value="A1">A1</option>
-                    <option value="A2">A2</option>
-                    <option value="B1">B1</option>
-                    <option value="B2">B2</option>
-                    <option value="C1">C1</option>
-                    <option value="C2">C2</option>
-                  </select></div>
-                      <div><label for="qTopic">Konu <small class="wz-hint">(analiz raporları bu alana göre çalışır)</small></label>
-                        <input type="text" id="qTopic" placeholder="ör: Past Simple, Inference..." oninput="AdminUI.wzPreview()" /></div>
-                      <div><label for="qOutcome">Kazanım</label>
-                        <input type="text" id="qOutcome" placeholder="Kazanımı yazın..." /></div>
-                    </div>
-                  </div>
-
-                  <div class="wz-step" data-step="2">
-                    <label>İçerik / Medya Ekle <small class="wz-hint">(isteğe bağlı: metin, görsel, video, ses)</small></label>
-                    <div class="media-quick-tabs">
-                      <button type="button" class="btn-primary btn-sm media-tab-btn" data-kind="Okuma Parçası" onclick="AdminModule.selectMediaKind('Okuma Parçası')">📄 Metin</button>
-                      <button type="button" class="btn-secondary btn-sm media-tab-btn" data-kind="Görsel Bağlantısı (URL)" onclick="AdminModule.selectMediaKind('Görsel Bağlantısı (URL)')">🖼️ Görsel</button>
-                      <button type="button" class="btn-secondary btn-sm media-tab-btn" data-kind="Video Bağlantısı (URL)" onclick="AdminModule.selectMediaKind('Video Bağlantısı (URL)')">🎬 Video</button>
-                      <button type="button" class="btn-secondary btn-sm media-tab-btn" data-kind="Ses Bağlantısı (Drive/URL)" onclick="AdminModule.selectMediaKind('Ses Bağlantısı (Drive/URL)')">🎧 MP3 / Ses</button>
-                    </div>
-                    <input type="hidden" id="qMediaKind" value="Okuma Parçası" />
-                    <label for="qPassage" id="qPassageLabel">Metin / Okuma Parçası</label>
-                    <textarea id="qPassage" placeholder="Okuma parçasını veya yönerge metnini buraya yazın..." oninput="AdminModule.previewQuestionMedia(); AdminUI.wzPreview()"></textarea>
-                    <div id="qMediaLivePreview" style="margin-top:8px;"></div>
-                    <label for="qStem">Soru Kökü <span class="wz-req">*</span></label>
-                    <textarea id="qStem" rows="2" placeholder="Soru cümlesini yazın..." oninput="AdminUI.wzPreview()"></textarea>
-                  </div>
-
-                  <div class="wz-step" data-step="3">
-                    <div id="wzOptionsBox">
-                      <label>Şıklar <small class="wz-hint">(en az 2 dolu şık)</small></label>
-                      <div id="optionsContainer" oninput="AdminUI.wzPreview()"></div>
-                      <button type="button" class="btn-secondary btn-sm" style="margin-top:8px;" onclick="AdminModule.addOptionRow(); AdminUI.wzPreview()">+ Şık Ekle</button>
-                    </div>
-                    <label for="qTextAnswer">Doğru Yanıt <small class="wz-hint">(şık metniyle birebir aynı; birden fazlaysa | ile ayırın)</small></label>
-                    <input type="text" id="qTextAnswer" placeholder="ör: although | even though" oninput="AdminUI.wzPreview()" />
-                    <div id="wzAnswerPicker" class="wz-picker"></div>
-                    <label for="qExplanation">Açıklama / Çözüm Notu</label>
-                    <input type="text" id="qExplanation" placeholder="Practice test raporunda ve sahne modunda görünür..." oninput="AdminUI.wzPreview()" />
-                  </div>
-
-                  <div id="wzErrors" class="wz-errors" role="alert"></div>
-                  <div class="row-flex wz-nav">
-                    <button type="button" id="wzPrev" class="btn-secondary" onclick="AdminUI.wzPrev()">← Geri</button>
-                    <button type="button" id="wzNext" class="btn-primary" onclick="AdminUI.wzNext()">İleri →</button>
-                    <button type="button" id="wzSave" class="btn-primary" style="display:none;" onclick="AdminUI.wzSave()">✓ Havuzda Kaydet</button>
-                  </div>
-                </div>
-
-                <aside class="wz-preview">
-                  <div class="wz-prev-title">👁 Öğrenci Önizlemesi</div>
-                  <div id="wzPreviewBody"></div>
-                </aside>
-              </div>
-            </div>
-
-            <div class="pool-split-handle" id="poolSplitHandle" role="separator" aria-orientation="vertical" tabindex="0" title="Sürükleyerek genişliği ayarlayın · çift tık: varsayılan"></div>
-
-            <div class="card pool-json-card" id="poolJsonCard">
-              <div class="row-flex" style="justify-content:space-between;">
-                <h3 style="margin:0;">JSON Yapıştırarak Havuza Aktar</h3>
-                <div class="row-flex">
-                  <button type="button" class="btn-secondary btn-sm" id="poolJsonFullBtn" onclick="AdminUI.poolJsonFull()" title="Tam ekran (Esc ile çıkılır)">⛶ Tam ekran</button>
-                  <button type="button" class="btn-secondary btn-sm" onclick="AdminUI.poolToggleJson()" title="Paneli gizle">✕</button>
-                </div>
-              </div>
-              <textarea id="jsonPasteBox" placeholder='[{"sinav_turu":"iTEP","beceri":"Grammar & Vocabulary",...}]'></textarea>
-              <div class="row-flex" style="margin-top:10px;">
-                <button type="button" class="btn-secondary btn-sm" onclick="AdminModule.fillFormFromJson()">Tek Soruyu Forma Aktar</button>
-                <button type="button" class="btn-primary btn-sm" onclick="AdminModule.bulkImportJsonQuestions()">Tüm JSON Listesini Havuza Aktar</button>
-              </div>
-            </div>
-          </div>
-
           <div class="card">
-            <div class="row-flex" style="justify-content:space-between;">
-              <h3 style="margin:0;">Kayıtlı Soru Havuzu <span id="poolCountBadge" class="badge" style="vertical-align:middle;"></span></h3>
+            <div class="row-flex pool-head">
+              <h3 style="margin:0;">Soru Havuzu <span id="poolCountBadge" class="badge" style="vertical-align:middle;"></span></h3>
               <div class="row-flex">
-                <button type="button" class="btn-accent btn-sm" onclick="AdminModule.openMediaEditorForSelected()">🎧 Seçililere Medya Ekle</button>
-                <button type="button" class="btn-secondary btn-sm" onclick="AdminModule.cleanOptionLettersTool()" title="Şıkların başındaki A) B) C) D) harflerini siler">🧹 Şık Harflerini Temizle</button>
-                <button type="button" class="btn-secondary btn-sm" onclick="AdminModule.translateInstructionsTool()" title="iTEP, TOEFL, IELTS, PTE ve Linguaskill sorularındaki Türkçe yönergeleri İngilizceye çevirir">🌐 Yönergeleri İngilizceye Çevir</button>
-                <button type="button" class="btn-danger btn-sm" onclick="AdminModule.deleteSelectedQuestions()">Seçilenleri Sil</button>
-                <select id="poolFilterExam" style="width:auto; min-width:170px;" onchange="AdminModule.renderQuestionsPool()">
-                  <option value="">Tüm Sınavlar</option>
-                  <option value="Genel İngilizce (A1-C1)">Genel İngilizce (A1-C1)</option>
-                  <option value="IELTS">IELTS</option>
-                  <option value="iTEP">iTEP</option>
-                  <option value="TOEFL">TOEFL</option>
-                  <option value="PTE">PTE</option>
-                  <option value="Linguaskill">Linguaskill</option>
-                  <option value="YDS">YDS</option>
-                  <option value="YÖKDİL">YÖKDİL</option>
-                  <option value="YDT">YDT</option>
-                  <option value="Diğer">Diğer</option>
-                </select>
-                <select id="poolFilterMedia" style="width:auto; min-width:170px;" onchange="AdminModule.renderQuestionsPool()">
-                  <option value="">Tüm Medya Durumları</option>
-                  <option value="none">Medyası Olmayanlar</option>
-                  <option value="any">Medyası Olanlar</option>
-                  <option value="audio">🎧 Ses</option>
-                  <option value="image">🖼️ Görsel</option>
-                  <option value="video">🎬 Video</option>
-                  <option value="text">📄 Metin</option>
-                </select>
-                <select id="poolFilterSkill" style="width:auto; min-width:170px;" onchange="AdminModule.renderQuestionsPool()">
-                  <option value="">Tüm Beceriler</option>
-                  <option value="Reading">Reading</option>
-                  <option value="Listening">Listening</option>
-                  <option value="Writing">Writing</option>
-                  <option value="Speaking">Speaking</option>
-                  <option value="Grammar & Vocabulary">Grammar & Vocabulary</option>
-                </select>
+                <button type="button" class="btn-secondary btn-sm" onclick="AdminModule.openQuestionEditor('json')">⬆ JSON Aktar</button>
+                <button type="button" class="btn-primary btn-sm" onclick="AdminModule.openQuestionEditor('new')">+ Yeni Soru</button>
               </div>
             </div>
-            <div style="overflow-x:auto; margin-top:12px;">
-              <table>
+            <div class="row-flex pool-filters">
+              <select id="poolFilterExam" onchange="AdminModule.renderQuestionsPool()">
+                <option value="">Tüm Sınavlar</option>
+                <option value="Genel İngilizce (A1-C1)">Genel İngilizce (A1-C1)</option>
+                <option value="IELTS">IELTS</option>
+                <option value="iTEP">iTEP</option>
+                <option value="TOEFL">TOEFL</option>
+                <option value="PTE">PTE</option>
+                <option value="Linguaskill">Linguaskill</option>
+                <option value="YDS">YDS</option>
+                <option value="YÖKDİL">YÖKDİL</option>
+                <option value="YDT">YDT</option>
+                <option value="Diğer">Diğer</option>
+              </select>
+              <select id="poolFilterSkill" onchange="AdminModule.renderQuestionsPool()">
+                <option value="">Tüm Beceriler</option>
+                <option value="Reading">Reading</option>
+                <option value="Listening">Listening</option>
+                <option value="Writing">Writing</option>
+                <option value="Speaking">Speaking</option>
+                <option value="Grammar & Vocabulary">Grammar & Vocabulary</option>
+              </select>
+              <select id="poolFilterMedia" onchange="AdminModule.renderQuestionsPool()">
+                <option value="">Tüm Medya Durumları</option>
+                <option value="none">Medyası Olmayanlar</option>
+                <option value="any">Medyası Olanlar</option>
+                <option value="audio">🎧 Ses</option>
+                <option value="image">🖼️ Görsel</option>
+                <option value="video">🎬 Video</option>
+                <option value="text">📄 Metin</option>
+              </select>
+            </div>
+            <div id="poolSelBar" class="pool-selbar" style="display:none;">
+              <span id="poolSelText">0 soru seçildi</span>
+              <button type="button" class="btn-secondary btn-sm" onclick="AdminModule.openMediaEditorForSelected()">🎧 Medya ekle</button>
+              <button type="button" class="btn-primary btn-sm" onclick="AdminModule.examFromSelectedPool()">📝 Seçilenlerle sınav oluştur →</button>
+              <button type="button" class="btn-danger btn-sm" onclick="AdminModule.deleteSelectedQuestions()">Sil</button>
+              <button type="button" class="btn-secondary btn-sm" onclick="AdminModule.clearPoolSelection()">Seçimi kaldır</button>
+            </div>
+            <div style="overflow-x:auto; margin-top:8px;">
+              <table class="pool-table">
                 <thead>
                   <tr>
                     <th style="width:36px;"><input type="checkbox" id="poolSelectAll" onchange="AdminModule.toggleSelectAllPool(this.checked)" /></th>
@@ -477,13 +359,16 @@
                     <th>İşlem</th>
                   </tr>
                 </thead>
-                <tbody id="poolTableBody"></tbody>
+                <tbody id="poolTableBody" onclick="AdminModule.poolRowClick(event)" onchange="AdminModule.updatePoolSelBar()"></tbody>
               </table>
             </div>
+            <small class="pool-hint">Satıra tıklayın: önizleme · ✏️ düzenle</small>
           </div>
+        </section>
 
+        <section id="panel-adm-exam" class="panel">
           <div class="card">
-            <h3>Sınav / Seviye Tespit Oluşturucu (Panelden Süreli Çözüm veya PDF)</h3>
+            <div class="row-flex" style="justify-content:space-between;"><h3 style="margin:0;">Sınav / Seviye Tespit Oluştur</h3><button type="button" class="btn-secondary btn-sm" onclick="App.openPanel('panel-adm-pool')">❓ Soru havuzuna git</button></div>
             <div class="grid-2">
               <div>
                 <label for="examSheetTitle">Sınav / Çalışma Kağıdı Başlığı</label>
@@ -599,12 +484,15 @@
               </div>
             </div>
 
-            <div class="row-flex" style="margin-top:14px;">
-              <button type="button" class="btn-primary" onclick="AdminModule.assignOnlineExamFromSelection()">⏱ Öğrenci Paneline Süreli Sınav Olarak Ata</button>
-              <button type="button" class="btn-accent" onclick="AdminModule.buildPrintableExamSheet()">🖨️ PDF / Yazdırılabilir Kağıt Oluştur</button>
+            <div id="printableExamPreview" style="margin-top:18px;"></div>
+
+            <div class="eb-sticky" id="ebSticky">
+              <span id="ebStickySummary" class="eb-sticky-sum">Henüz soru seçilmedi</span>
+              <button type="button" class="btn-secondary btn-sm" onclick="AdminModule.ebStickyPreview()">👁 Önizle</button>
+              <button type="button" class="btn-secondary btn-sm" onclick="AdminModule.buildPrintableExamSheet()">🖨️ PDF</button>
+              <button type="button" class="btn-primary btn-sm" onclick="AdminModule.assignOnlineExamFromSelection()">⏱ Ata ve ödevlere git</button>
             </div>
 
-            <div id="printableExamPreview" style="margin-top:18px;"></div>
           </div>
         </section>
 
@@ -688,7 +576,10 @@
           </div>
 
           <div class="card">
-            <h3>Öğrenci Teslimleri, Seviye Tespit Raporu, AI Taslak & Öğretmen Onayı</h3>
+            <div class="row-flex" style="justify-content:space-between;">
+              <h3 style="margin:0;">Öğrenci Teslimleri, Seviye Tespit Raporu, AI Taslak & Öğretmen Onayı</h3>
+              <button type="button" class="btn-primary btn-sm" onclick="App.openPanel('panel-adm-exam')">+ Yeni sınav</button>
+            </div>
             <div id="admAssignmentsList"></div>
           </div>
         </section>
@@ -844,6 +735,162 @@
 
 
   <!-- ==================== SORU MEDYA EDİTÖRÜ ==================== -->
+
+  <!-- SORU EKLE / DÜZENLE / JSON AKTAR PENCERESİ -->
+  <div id="qEditorModal" class="modal-backdrop q-editor-modal" style="display:none;">
+    <div class="modal-card q-editor-card">
+          <div class="pool-split" id="poolSplit">
+            <div class="card wz-card" id="qWizard">
+              <div class="row-flex" style="justify-content:space-between;">
+                <h3 style="margin:0;" id="wzTitle">Soru Ekle</h3>
+                <div class="row-flex">
+                  <button type="button" class="btn-secondary btn-sm" id="poolJsonToggle" onclick="AdminUI.poolToggleJson()" title="JSON panelini gizle / göster">{ } JSON panelini gizle</button>
+                  <span class="badge" id="wzStepBadge">Adım 1 / 3</span>
+                  <button type="button" class="btn-secondary btn-sm" onclick="AdminModule.closeQuestionEditor()" title="Kapat (Esc)">✕ Kapat</button>
+                </div>
+              </div>
+              <div id="wzEditBanner" class="wz-edit-banner" style="display:none;"><span>✏️ Düzenleniyor: <code id="wzEditId"></code> <small>(soru numarası değişmez, verilmiş ödevler etkilenmez)</small></span><button type="button" class="btn-secondary btn-sm" onclick="AdminModule.cancelEditQuestion()">Vazgeç</button></div>
+              <div class="wz-steps">
+                <button type="button" class="wz-tab active" data-step="1" onclick="AdminUI.wzGo(1)"><b>1</b> Tür &amp; Seviye</button>
+                <button type="button" class="wz-tab" data-step="2" onclick="AdminUI.wzGo(2)"><b>2</b> İçerik &amp; Medya</button>
+                <button type="button" class="wz-tab" data-step="3" onclick="AdminUI.wzGo(3)"><b>3</b> Şıklar &amp; Cevap</button>
+              </div>
+
+              <div class="wz-layout">
+                <div class="wz-form">
+                  <div class="wz-step active" data-step="1">
+                    <div class="grid-2">
+                      <div><label for="qExam">Sınav / Ders Türü</label><select id="qExam">
+                    <option value="Genel İngilizce (A1-C1)">Genel İngilizce (A1-C1)</option>
+                    <option value="IELTS">IELTS</option>
+                    <option value="iTEP">iTEP</option>
+                    <option value="TOEFL">TOEFL</option>
+                    <option value="PTE">PTE</option>
+                    <option value="Linguaskill">Linguaskill</option>
+                    <option value="YDS">YDS</option>
+                    <option value="YÖKDİL">YÖKDİL</option>
+                    <option value="YDT">YDT</option>
+                    <option value="Diğer">Diğer</option>
+                  </select></div>
+                      <div><label for="qSkill">Beceri</label><select id="qSkill">
+                    <option value="Reading">Reading</option>
+                    <option value="Listening">Listening</option>
+                    <option value="Writing">Writing</option>
+                    <option value="Speaking">Speaking</option>
+                    <option value="Grammar & Vocabulary">Grammar & Vocabulary</option>
+                  </select></div>
+                      <div><label for="qType">Soru Tipi</label><select id="qType">
+                    <option value="Çoktan Seçmeli (Tek Cevap)">Çoktan Seçmeli (Tek Cevap)</option>
+                    <option value="Çoktan Seçmeli (Çoklu Cevap)">Çoktan Seçmeli (Çoklu Cevap)</option>
+                    <option value="Boşluk Doldurma">Boşluk Doldurma</option>
+                    <option value="True / False / Not Given">True / False / Not Given</option>
+                    <option value="Yes / No / Not Given">Yes / No / Not Given</option>
+                    <option value="Eşleştirme (Matching)">Eşleştirme (Matching)</option>
+                    <option value="Paragraf Başlığı Eşleştirme">Paragraf Başlığı Eşleştirme</option>
+                    <option value="Cümle Tamamlama">Cümle Tamamlama</option>
+                    <option value="Kısa Yanıt (Short Answer)">Kısa Yanıt (Short Answer)</option>
+                    <option value="Yazılı (Writing)">Yazılı (Writing)</option>
+                    <option value="Konuşma (Speaking)">Konuşma (Speaking)</option>
+                  </select></div>
+                      <div><label for="qCefr">Seviye (CEFR)</label><select id="qCefr">
+                    <option value="A1">A1</option>
+                    <option value="A2">A2</option>
+                    <option value="B1">B1</option>
+                    <option value="B2">B2</option>
+                    <option value="C1">C1</option>
+                    <option value="C2">C2</option>
+                  </select></div>
+                      <div><label for="qTopic">Konu <small class="wz-hint">(analiz raporları bu alana göre çalışır)</small></label>
+                        <input type="text" id="qTopic" placeholder="ör: Past Simple, Inference..." oninput="AdminUI.wzPreview()" /></div>
+                      <div><label for="qOutcome">Kazanım</label>
+                        <input type="text" id="qOutcome" placeholder="Kazanımı yazın..." /></div>
+                    </div>
+                  </div>
+
+                  <div class="wz-step" data-step="2">
+                    <label>İçerik / Medya Ekle <small class="wz-hint">(isteğe bağlı: metin, görsel, video, ses)</small></label>
+                    <div class="media-quick-tabs">
+                      <button type="button" class="btn-primary btn-sm media-tab-btn" data-kind="Okuma Parçası" onclick="AdminModule.selectMediaKind('Okuma Parçası')">📄 Metin</button>
+                      <button type="button" class="btn-secondary btn-sm media-tab-btn" data-kind="Görsel Bağlantısı (URL)" onclick="AdminModule.selectMediaKind('Görsel Bağlantısı (URL)')">🖼️ Görsel</button>
+                      <button type="button" class="btn-secondary btn-sm media-tab-btn" data-kind="Video Bağlantısı (URL)" onclick="AdminModule.selectMediaKind('Video Bağlantısı (URL)')">🎬 Video</button>
+                      <button type="button" class="btn-secondary btn-sm media-tab-btn" data-kind="Ses Bağlantısı (Drive/URL)" onclick="AdminModule.selectMediaKind('Ses Bağlantısı (Drive/URL)')">🎧 MP3 / Ses</button>
+                    </div>
+                    <input type="hidden" id="qMediaKind" value="Okuma Parçası" />
+                    <label for="qPassage" id="qPassageLabel">Metin / Okuma Parçası</label>
+                    <textarea id="qPassage" placeholder="Okuma parçasını veya yönerge metnini buraya yazın..." oninput="AdminModule.previewQuestionMedia(); AdminUI.wzPreview()"></textarea>
+                    <div id="qMediaLivePreview" style="margin-top:8px;"></div>
+                    <label for="qStem">Soru Kökü <span class="wz-req">*</span></label>
+                    <textarea id="qStem" rows="2" placeholder="Soru cümlesini yazın..." oninput="AdminUI.wzPreview()"></textarea>
+                  </div>
+
+                  <div class="wz-step" data-step="3">
+                    <div id="wzOptionsBox">
+                      <label>Şıklar <small class="wz-hint">(en az 2 dolu şık)</small></label>
+                      <div id="optionsContainer" oninput="AdminUI.wzPreview()"></div>
+                      <button type="button" class="btn-secondary btn-sm" style="margin-top:8px;" onclick="AdminModule.addOptionRow(); AdminUI.wzPreview()">+ Şık Ekle</button>
+                    </div>
+                    <label for="qTextAnswer">Doğru Yanıt <small class="wz-hint">(şık metniyle birebir aynı; birden fazlaysa | ile ayırın)</small></label>
+                    <input type="text" id="qTextAnswer" placeholder="ör: although | even though" oninput="AdminUI.wzPreview()" />
+                    <div id="wzAnswerPicker" class="wz-picker"></div>
+                    <label for="qExplanation">Açıklama / Çözüm Notu</label>
+                    <input type="text" id="qExplanation" placeholder="Practice test raporunda ve sahne modunda görünür..." oninput="AdminUI.wzPreview()" />
+                  </div>
+
+                  <div id="wzErrors" class="wz-errors" role="alert"></div>
+                  <div class="row-flex wz-nav">
+                    <button type="button" id="wzPrev" class="btn-secondary" onclick="AdminUI.wzPrev()">← Geri</button>
+                    <button type="button" id="wzNext" class="btn-primary" onclick="AdminUI.wzNext()">İleri →</button>
+                    <button type="button" id="wzSave" class="btn-primary" style="display:none;" onclick="AdminUI.wzSave()">✓ Havuzda Kaydet</button>
+                  </div>
+                </div>
+
+                <aside class="wz-preview">
+                  <div class="wz-prev-title">👁 Öğrenci Önizlemesi</div>
+                  <div id="wzPreviewBody"></div>
+                </aside>
+              </div>
+            </div>
+
+            <div class="pool-split-handle" id="poolSplitHandle" role="separator" aria-orientation="vertical" tabindex="0" title="Sürükleyerek genişliği ayarlayın · çift tık: varsayılan"></div>
+
+            <div class="card pool-json-card" id="poolJsonCard">
+              <div class="row-flex" style="justify-content:space-between;">
+                <h3 style="margin:0;">JSON Yapıştırarak Havuza Aktar</h3>
+                <div class="row-flex">
+                  <button type="button" class="btn-secondary btn-sm" id="poolJsonFullBtn" onclick="AdminUI.poolJsonFull()" title="Tam ekran (Esc ile çıkılır)">⛶ Tam ekran</button>
+                  <button type="button" class="btn-secondary btn-sm" onclick="AdminUI.poolToggleJson()" title="Paneli gizle">✕</button>
+                </div>
+              </div>
+              <textarea id="jsonPasteBox" placeholder='[{"sinav_turu":"iTEP","beceri":"Grammar & Vocabulary",...}]'></textarea>
+              <div class="row-flex" style="margin-top:10px;">
+                <button type="button" class="btn-secondary btn-sm" onclick="AdminModule.fillFormFromJson()">Tek Soruyu Forma Aktar</button>
+                <button type="button" class="btn-primary btn-sm" onclick="AdminModule.bulkImportJsonQuestions()">Tüm JSON Listesini Havuza Aktar</button>
+              </div>
+            </div>
+          </div>
+    </div>
+  </div>
+
+  <!-- SORU ÖNİZLEME PENCERESİ -->
+  <div id="qPreviewModal" class="modal-backdrop" style="display:none;" onclick="if(event.target===this) AdminModule.closeQuestionPreview()">
+    <div class="modal-card qp-card" role="dialog" aria-modal="true" aria-labelledby="qpTitle">
+      <div class="qp-head">
+        <div id="qpTitle" class="qp-chips"></div>
+        <span id="qpPos" class="qp-pos"></span>
+        <button type="button" class="btn-secondary btn-sm" onclick="AdminModule.qpStep(-1)" title="Önceki (←)">‹</button>
+        <button type="button" class="btn-secondary btn-sm" onclick="AdminModule.qpStep(1)" title="Sonraki (→)">›</button>
+        <button type="button" class="btn-secondary btn-sm" onclick="AdminModule.closeQuestionPreview()" title="Kapat (Esc)">✕</button>
+      </div>
+      <div id="qpBody" class="qp-body"></div>
+      <div class="qp-foot">
+        <button type="button" class="btn-danger btn-sm" onclick="AdminModule.qpDelete()">Sil</button>
+        <button type="button" class="btn-secondary btn-sm" onclick="AdminModule.qpMedia()">🎧 Medya</button>
+        <span style="flex:1;"></span>
+        <button type="button" class="btn-primary btn-sm" onclick="AdminModule.qpEdit()">✏️ Düzenle</button>
+      </div>
+    </div>
+  </div>
+
   <div id="mediaEditorModal" class="modal-backdrop" style="display:none;" onclick="if(event.target===this) AdminModule.closeMediaEditor()">
     <div class="modal-card modal-wide">
       <div class="row-flex" style="justify-content:space-between; margin-bottom:6px;">
