@@ -227,7 +227,7 @@ const AdminModule = (() => {
     const quickDelBody = document.getElementById('quickStudentsDeleteBody');
 
     const examOptions = [
-      'Genel İngilizce (A1-C1)', 'YDS', 'YÖKDİL', 'YDT',
+      'Genel İngilizce (A1-C1)', 'YDS', 'YÖKDİL', 'YÖKDİL Fen', 'YÖKDİL Sağlık', 'YÖKDİL Sosyal', 'YDT',
       'IELTS', 'TOEFL', 'PTE', 'iTEP', 'Linguaskill'
     ];
 

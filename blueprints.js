@@ -289,6 +289,17 @@ const ExamBlueprints = (() => {
     }
   };
 
+  // YÖKDİL alanları (Fen / Sağlık / Sosyal) aynı şablonu kullanır; sorular sınav türüne göre ayrı tutulur.
+  const BB = {};
+  Object.keys(B).forEach(k => {
+    BB[k] = B[k];
+    if (k === 'YÖKDİL') {
+      ['Fen', 'Sağlık', 'Sosyal'].forEach(a => {
+        BB['YÖKDİL ' + a] = Object.assign({}, B[k], { not: B[k].not.replace('YÖKDİL:', 'YÖKDİL ' + a + ':') });
+      });
+    }
+  });
+
   const MODLAR = {
     kisa: 'Kısa Seviye Tespit',
     uzun: 'Uzun Seviye Tespit',
@@ -316,9 +327,9 @@ const ExamBlueprints = (() => {
     return true;
   }
 
-  function exams() { return Object.keys(B); }
-  function get(exam, mod) { return B[exam] && B[exam][mod] ? B[exam][mod] : null; }
-  function note(exam) { return B[exam] ? B[exam].not : ''; }
+  function exams() { return Object.keys(BB); }
+  function get(exam, mod) { return BB[exam] && BB[exam][mod] ? BB[exam][mod] : null; }
+  function note(exam) { return BB[exam] ? BB[exam].not : ''; }
 
   return { exams, get, note, matches, norm, MODLAR };
 })();
