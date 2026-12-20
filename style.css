@@ -1709,3 +1709,21 @@ body.q-modal-open { overflow: hidden; }
   .qp-meta span { min-width: 0; display: block; }
 }
 #panel-adm-exam > .card { overflow: visible; }
+
+/* ==================== ÖDEV MATERYALLERİ v5.5 ==================== */
+.asn-replies { display:flex; flex-wrap:wrap; gap:8px 18px; margin:6px 0 4px; }
+.asn-chk { display:inline-flex; align-items:center; gap:6px; margin:0; font-weight:600; cursor:pointer; }
+.asn-chk input { width:auto; margin:0; }
+.asn-mat-add { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:6px 0; }
+.asn-mat-add input[type=text] { margin:0; }
+.asn-mat-list { display:flex; flex-direction:column; gap:6px; margin-top:6px; }
+.asn-mat-row { display:flex; justify-content:space-between; align-items:center; gap:10px; padding:8px 12px; border:1px solid var(--border); border-radius:10px; background:var(--surface-sunk); }
+.mat-list { display:flex; flex-direction:column; gap:8px; margin-top:6px; }
+.mat-item { display:flex; align-items:center; gap:10px; padding:8px 12px; border:1px solid var(--border); border-radius:12px; background:var(--surface-sunk); }
+.mat-item.mat-video { flex-direction:column; align-items:stretch; }
+.mat-title { font-weight:700; }
+.mat-link { font-weight:700; text-decoration:underline; word-break:break-all; }
+.hw-mats { margin:10px 0; padding:10px 12px; border-radius:12px; border:1px dashed var(--border); }
+.badge-warn { background:#fee2e2; color:#991b1b; }
+input[type="datetime-local"] { width:100%; padding:11px 14px; border:2px solid var(--border); border-radius:12px; font-size:.94rem; font-family:inherit; background:var(--surface); color:var(--text); }
+input[type="datetime-local"]:hover { border-color:#a5b4fc; }

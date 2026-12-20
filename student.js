@@ -833,10 +833,19 @@ const StudentModule = (() => {
       const prev = parse(a.ogrenci_cevabi_json, {});
       const draft = localStorage.getItem(draftKey(a.odev_id));
       const text = draft !== null ? draft : (prev.response_text || '');
-      const speaking = lc(a.modul).includes('speaking') || (meta && meta.audio === true);
+      const Y = meta && meta.yanit && typeof meta.yanit === 'object' ? meta.yanit : null;
+      // Eski ödevler: yazı + dosya; Speaking ise ses de
+      const speaking = Y ? !!Y.ses : (lc(a.modul).includes('speaking') || (meta && meta.audio === true));
+      const wantText = Y ? !!Y.metin : true;
+      const wantFile = Y ? !!Y.dosya : true;
+      const doneOnly = !!(Y && Y.sadece_onay);
       const st = hwState(a.odev_id);
       const id = escAttr(a.odev_id);
       const done = isDone(a);
+      const mats = meta && Array.isArray(meta.materyaller) ? meta.materyaller : [];
+      const due = meta && Number(meta.son_tarih_ms) ? Number(meta.son_tarih_ms) : 0;
+      const overdue = due && !done && Date.now() > due;
+      const dueHtml = due ? `<span class="badge ${overdue ? 'badge-warn' : ''}">⏰ Son teslim: ${esc(new Date(due).toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short' }))}${overdue ? ' (süre geçti)' : ''}</span>` : '';
 
       const audioBlock = speaking ? `
         <div class="rec-box">
@@ -850,27 +859,40 @@ const StudentModule = (() => {
           <div id="hwAudio-${id}" style="margin-top:8px;">${hwAudioHtml(a.odev_id)}</div>
         </div>` : '';
 
+      const textBlock = wantText ? `
+          <label>Yanıtınız</label>
+          <textarea id="stu-ans-${id}" rows="${speaking ? 3 : 8}" placeholder="${speaking ? 'İsterseniz kısa not / transkript yazın...' : 'Yanıtınızı buraya yazın...'}" oninput="StudentModule.hwTyped('${id}', this)">${esc(text)}</textarea>
+          <div class="hw-foot"><span id="hwWc-${id}">${wordCount(text)} kelime</span><span id="hwDraft-${id}" class="ws-muted">${draft !== null ? 'Taslak saklandı' : ''}</span></div>` : '';
+
+      const fileBlock = wantFile ? `
+          <div class="hw-files" id="hwFiles-${id}">${hwFilesHtml(a.odev_id)}</div>
+          <div class="row-flex" style="margin-top:10px;">
+            <label class="btn-secondary btn-sm" style="cursor:pointer; margin:0;">📎 Fotoğraf / PDF Ekle
+              <input type="file" accept="image/*,application/pdf" style="display:none;" onchange="StudentModule.hwAttachFile(event, '${id}')" />
+            </label>
+          </div>
+          ${mats.some(m => m.mime === 'application/pdf') ? '<small class="ws-muted">PDF’yi indirip çıktısını alabilir, çözüp fotoğrafını çekerek buraya yükleyebilirsiniz.</small>' : ''}` : '';
+
+      const submitLabel = doneOnly ? (done ? '✓ Tamamlandı' : '✅ Tamamladım') : (done ? 'Tekrar Teslim Et' : 'Teslim Et');
+
       return `
         <div class="card hw-card" data-hw="${id}">
           <div class="row-flex" style="justify-content:space-between;">
             <div class="row-flex">
               <strong>${esc(a.baslik)}</strong>
               <span class="badge">${esc(a.modul)}</span>
-              <span class="badge">${done ? 'Teslim edildi' : 'Bekliyor'}</span>
+              <span class="badge">${done ? (doneOnly ? 'Tamamlandı' : 'Teslim edildi') : 'Bekliyor'}</span>
+              ${dueHtml}
             </div>
             <button type="button" class="btn-secondary btn-sm" onclick="StudentModule.openAskTeacherModal('${escAttr(a.baslik)}', '${id}')">💬 Hocaya Sor</button>
           </div>
           ${promptText ? `<div class="hw-prompt">${esc(promptText)}</div>` : ''}
+          ${mats.length ? `<div class="hw-mats"><b>📎 Materyaller</b>${App.renderMaterialsHtml(mats)}</div>` : ''}
           ${audioBlock}
-          <label>Yanıtınız</label>
-          <textarea id="stu-ans-${id}" rows="${speaking ? 3 : 8}" placeholder="${speaking ? 'İsterseniz kısa not / transkript yazın...' : 'Yanıtınızı buraya yazın...'}" oninput="StudentModule.hwTyped('${id}', this)">${esc(text)}</textarea>
-          <div class="hw-foot"><span id="hwWc-${id}">${wordCount(text)} kelime</span><span id="hwDraft-${id}" class="ws-muted">${draft !== null ? 'Taslak saklandı' : ''}</span></div>
-          <div class="hw-files" id="hwFiles-${id}">${hwFilesHtml(a.odev_id)}</div>
+          ${textBlock}
+          ${fileBlock}
           <div class="row-flex" style="margin-top:10px;">
-            <label class="btn-secondary btn-sm" style="cursor:pointer; margin:0;">📎 Fotoğraf / PDF Ekle
-              <input type="file" accept="image/*,application/pdf" style="display:none;" onchange="StudentModule.hwAttachFile(event, '${id}')" />
-            </label>
-            <button type="button" class="btn-primary btn-sm" onclick="StudentModule.submitAssignment('${id}')">${done ? 'Tekrar Teslim Et' : 'Teslim Et'}</button>
+            <button type="button" class="btn-primary btn-sm" onclick="StudentModule.submitAssignment('${id}')">${submitLabel}</button>
           </div>
           ${feedbackHtml(a)}
         </div>`;
@@ -1049,7 +1071,10 @@ const StudentModule = (() => {
     if (st.files.some(f => f.uploading)) return App.showToast('Ekler yükleniyor, lütfen bekleyin.');
     const files = st.files.filter(f => f.file_id).map(f => ({ file_id: f.file_id, ad: f.ad, mime: f.mime }));
 
-    if (!text && !(au && au.file_id) && !files.length) {
+    const asg = App.state.assignments.find(x => x.odev_id === odevId);
+    const ameta = parse(asg?.soru_veya_icerik_json, {});
+    const doneOnly = !!(ameta && ameta.yanit && ameta.yanit.sadece_onay);
+    if (!doneOnly && !text && !(au && au.file_id) && !files.length) {
       return App.showToast('Lütfen bir yanıt yazın, ses kaydedin veya dosya ekleyin.');
     }
 
@@ -1059,6 +1084,7 @@ const StudentModule = (() => {
       ogrenci_kullanici_adi: eff.kullanici_adi,
       ogrenci_cevabi_json: {
         response_text: text,
+        tamamlandi_isareti: doneOnly || undefined,
         kelime: wordCount(text),
         audio_file_id: au?.file_id || '',
         audio_sure_sn: au?.dur || 0,

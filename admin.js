@@ -18,6 +18,7 @@ const AdminModule = (() => {
     renderAdminNotes();
     renderNoteFlashcardPreview();
     renderAdminAssignments();
+    renderAsnMaterials();
     populateSettingsForm();
     if (profileState.username && document.getElementById('panel-adm-student-profile')?.classList.contains('active')) {
       renderStudentProfile();
@@ -1875,13 +1876,99 @@ const AdminModule = (() => {
     `).join('');
   }
 
+  // ---- ödev materyalleri (PDF yükleme / bağlantı / YouTube)
+  let asnMaterials = [];
+  const ASN_DEFAULTS = {
+    'Writing': { text: 1, audio: 0, file: 1, done: 0 },
+    'Speaking': { text: 0, audio: 1, file: 0, done: 0 },
+    'Pronunciation': { text: 0, audio: 1, file: 0, done: 0 },
+    'Reading': { text: 1, audio: 0, file: 1, done: 0 },
+    'Listening': { text: 1, audio: 0, file: 1, done: 0 },
+    'Grammar': { text: 1, audio: 0, file: 1, done: 0 },
+    'Vocabulary': { text: 1, audio: 0, file: 1, done: 0 },
+    'Translation': { text: 1, audio: 0, file: 1, done: 0 },
+    'Worksheet / PDF Çalışma': { text: 0, audio: 0, file: 1, done: 0 },
+    'Video İzleme': { text: 1, audio: 0, file: 0, done: 0 },
+    'Okuma Kitabı': { text: 1, audio: 0, file: 0, done: 0 },
+    'Proje / Araştırma': { text: 1, audio: 0, file: 1, done: 0 },
+    'Tekrar / Revizyon': { text: 0, audio: 0, file: 0, done: 1 },
+    'Genel Ödev': { text: 1, audio: 0, file: 1, done: 0 },
+    'Duyuru / Bilgilendirme': { text: 0, audio: 0, file: 0, done: 1 },
+    'Seviye Tespit / Test': { text: 1, audio: 0, file: 1, done: 0 }
+  };
+
+  function asnModuleChanged() {
+    const d = ASN_DEFAULTS[document.getElementById('asnModule')?.value];
+    if (!d) return;
+    const set = (id, v) => { const el = document.getElementById(id); if (el) el.checked = !!v; };
+    set('asnRText', d.text); set('asnRAudio', d.audio); set('asnRFile', d.file); set('asnRDone', d.done);
+  }
+
+  function renderAsnMaterials() {
+    const box = document.getElementById('asnMatList');
+    if (!box) return;
+    if (!asnMaterials.length) { box.innerHTML = '<small class="ws-muted">Henüz materyal eklenmedi.</small>'; return; }
+    box.innerHTML = asnMaterials.map((m, i) => `
+      <div class="asn-mat-row">
+        <span>${m.file_id ? (m.mime === 'application/pdf' ? '📄' : (/^audio\//.test(m.mime || '') ? '🎧' : '🖼')) : (/youtu/i.test(m.url || '') ? '▶' : '🔗')}
+          <strong>${escapeHtml(m.ad || 'Materyal')}</strong>
+          <small class="ws-muted">${m.file_id ? 'Drive’a yüklendi' : escapeHtml(String(m.url || '').slice(0, 60))}</small></span>
+        <button type="button" class="btn-secondary btn-sm" onclick="AdminModule.asnRemoveMat(${i})">✕</button>
+      </div>`).join('');
+  }
+
+  function asnAddLink() {
+    const url = document.getElementById('asnMatUrl')?.value.trim() || '';
+    let name = document.getElementById('asnMatName')?.value.trim() || '';
+    if (!/^https?:\/\/\S+$/i.test(url)) return App.showToast('Geçerli bir bağlantı girin (https:// ile başlamalı).');
+    if (!name) name = /youtu/i.test(url) ? 'YouTube videosu' : 'Bağlantı';
+    asnMaterials.push({ ad: name, url });
+    document.getElementById('asnMatUrl').value = '';
+    document.getElementById('asnMatName').value = '';
+    renderAsnMaterials();
+  }
+
+  async function asnAddFile(ev) {
+    const f = ev.target.files && ev.target.files[0];
+    ev.target.value = '';
+    if (!f) return;
+    if (f.size > 9 * 1024 * 1024) return App.showToast('Dosya 9 MB altında olmalıdır.');
+    if (asnMaterials.length >= 12) return App.showToast('En fazla 12 materyal eklenebilir.');
+    const entry = { ad: f.name, mime: f.type || 'application/pdf', uploading: true };
+    asnMaterials.push(entry);
+    renderAsnMaterials();
+    App.showToast('Dosya yükleniyor…');
+    const res = await App.uploadBlob(f, 'materyal', { materyal: true });
+    asnMaterials = asnMaterials.filter(x => x !== entry);
+    if (!res.ok) { renderAsnMaterials(); return App.showToast(res.error || 'Dosya yüklenemedi.'); }
+    asnMaterials.push({ ad: f.name, file_id: res.file_id, mime: res.mime || f.type });
+    renderAsnMaterials();
+    App.showToast('Dosya eklendi.');
+  }
+
+  function asnRemoveMat(i) { asnMaterials.splice(i, 1); renderAsnMaterials(); }
+
   async function createAssignment() {
     const title = document.getElementById('asnTitle')?.value.trim() || '';
     const mod = document.getElementById('asnModule')?.value || 'Writing';
     const target = document.getElementById('asnTarget')?.value || 'tumu';
     const prompt = document.getElementById('asnPrompt')?.value.trim() || '';
+    const dueRaw = document.getElementById('asnDue')?.value || '';
+    const chk = id => !!document.getElementById(id)?.checked;
 
-    if (!title || !prompt) return App.showToast('Görev başlığı ve yönergesi zorunludur.');
+    if (!title) return App.showToast('Görev başlığı zorunludur.');
+    if (!prompt && !asnMaterials.length) return App.showToast('Yönerge yazın veya en az bir materyal ekleyin.');
+    if (asnMaterials.some(m => m.uploading)) return App.showToast('Dosya yükleniyor, lütfen bekleyin.');
+
+    const meta = { prompt };
+    const yanit = { metin: chk('asnRText'), ses: chk('asnRAudio'), dosya: chk('asnRFile'), sadece_onay: chk('asnRDone') };
+    meta.yanit = yanit;
+    if (yanit.ses) meta.audio = true;
+    if (asnMaterials.length) meta.materyaller = asnMaterials.map(m => (m.file_id ? { ad: m.ad, file_id: m.file_id, mime: m.mime } : { ad: m.ad, url: m.url }));
+    if (dueRaw) {
+      const ms = new Date(dueRaw).getTime();
+      if (isFinite(ms)) meta.son_tarih_ms = ms;
+    }
 
     const res = await App.apiCall({
       action: 'createAssignment',
@@ -1890,7 +1977,7 @@ const AdminModule = (() => {
         sinav_turu: 'Genel İngilizce (A1-C1)',
         modul: mod,
         hedef_kullanici_veya_grup: target,
-        soru_veya_icerik_json: JSON.stringify({ prompt })
+        soru_veya_icerik_json: JSON.stringify(meta)
       }
     });
 
@@ -1898,6 +1985,9 @@ const AdminModule = (() => {
 
     document.getElementById('asnTitle').value = '';
     document.getElementById('asnPrompt').value = '';
+    const due = document.getElementById('asnDue'); if (due) due.value = '';
+    asnMaterials = [];
+    renderAsnMaterials();
     App.showToast('Görev başarıyla atandı.');
     await App.refreshAll();
   }
@@ -1908,6 +1998,20 @@ const AdminModule = (() => {
     if (!res.ok) return App.showToast(res.error || 'Görev silinemedi.');
     App.showToast('Görev silindi.');
     await App.refreshAll();
+  }
+
+  function assignmentMetaHtml(a) {
+    let m = null;
+    try { m = JSON.parse(a.soru_veya_icerik_json); } catch { m = null; }
+    if (!m || typeof m !== 'object') return '';
+    const bits = [];
+    if (m.son_tarih_ms) bits.push(`<span class="badge">⏰ Son teslim: ${escapeHtml(new Date(Number(m.son_tarih_ms)).toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short' }))}</span>`);
+    if (m.yanit) {
+      const y = [m.yanit.metin && 'yazı', m.yanit.ses && 'ses', m.yanit.dosya && 'dosya/foto', m.yanit.sadece_onay && 'tamamladım'].filter(Boolean);
+      if (y.length) bits.push(`<span class="badge">Yanıt: ${y.join(' · ')}</span>`);
+    }
+    const mats = Array.isArray(m.materyaller) && m.materyaller.length ? `<div style="margin:6px 0;"><span class="pf-k">📎 Materyaller</span>${App.renderMaterialsHtml(m.materyaller)}</div>` : '';
+    return (bits.length ? `<div class="row-flex" style="margin:6px 0;">${bits.join('')}</div>` : '') + mats;
   }
 
   function renderAdminAssignments() {
@@ -1932,7 +2036,7 @@ const AdminModule = (() => {
 
       try {
         parsedAns = JSON.parse(a.ogrenci_cevabi_json);
-        studentAns = parsedAns.response_text || parsedAns.note || '';
+        studentAns = parsedAns.response_text || parsedAns.note || (parsedAns.tamamlandi_isareti ? '✅ Öğrenci "Tamamladım" olarak işaretledi' : '');
         audioData = parsedAns.audio_data_url || '';
         if (parsedAns.audio_file_id) audioFileId = parsedAns.audio_file_id;
         if (Array.isArray(parsedAns.ekler)) attachments = parsedAns.ekler;
@@ -1957,6 +2061,7 @@ const AdminModule = (() => {
             </button>
           </div>
           <p style="margin:8px 0;"><strong>Yönerge:</strong> ${escapeHtml(promptText)}</p>
+          ${assignmentMetaHtml(a)}
           <div style="padding:10px 12px; border-radius:10px; background:var(--surface-sunk); border:1px solid var(--border);">
             <strong>Öğrenci Yanıtı:</strong> ${escapeHtml(studentAns || 'Henüz teslim yapılmadı')}
             ${audioData ? App.renderMediaPlayerHtml(audioData, true) : ''}
@@ -3257,6 +3362,10 @@ const AdminModule = (() => {
     approveReview,
     saveSettings,
     testDrive,
+    asnModuleChanged,
+    asnAddLink,
+    asnAddFile,
+    asnRemoveMat,
     editQuestion,
     cancelEditQuestion,
     openStageMode,

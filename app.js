@@ -824,16 +824,18 @@ const App = (() => {
   }
 
   /** Dosyayı Drive'a yükler; Sheets'e yalnızca dönen file_id yazılmalıdır. */
-  async function uploadBlob(blob, label) {
+  async function uploadBlob(blob, label, opts) {
     try {
       const b64 = await blobToBase64(blob);
-      return await apiCall({
+      const req = {
         action: 'uploadFile',
         base64: b64,
         mime: blob.type || 'application/octet-stream',
         etiket: label || 'dosya',
         ogrenci_kullanici_adi: getEffectiveUser()?.kullanici_adi
-      });
+      };
+      if (opts && opts.materyal) req.materyal = true;   // yalnızca yönetici: ortak materyal klasörü
+      return await apiCall(req);
     } catch (err) {
       return { ok: false, error: 'Dosya hazırlanamadı: ' + err.message };
     }
@@ -860,6 +862,25 @@ const App = (() => {
       <small class="up-file-label">${lbl}</small>
       <span class="print-only">[${lbl} — Drive'da kayıtlı]</span>
     </div>`;
+  }
+
+  /** Ödev materyalleri: yüklenen dosya (PDF/görsel/ses) ve bağlantılar (YouTube oynatıcı dahil). */
+  function renderMaterialsHtml(list) {
+    const items = Array.isArray(list) ? list : [];
+    if (!items.length) return '';
+    return `<div class="mat-list">${items.map(m => {
+      const name = escapeHtml(m.ad || 'Materyal');
+      if (m.file_id) {
+        const kind = m.mime === 'application/pdf' ? 'pdf' : (/^audio\//.test(m.mime || '') ? 'audio' : 'image');
+        return `<div class="mat-item"><span class="mat-ico">${kind === 'pdf' ? '📄' : (kind === 'audio' ? '🎧' : '🖼')}</span><div>${renderUploadedFileHtml(m.file_id, kind, m.ad || 'Dosya')}</div></div>`;
+      }
+      const url = String(m.url || '').trim();
+      if (!/^https?:\/\//i.test(url)) return '';
+      if (/(youtube\.com|youtu\.be)/i.test(url)) {
+        return `<div class="mat-item mat-video"><div class="mat-title">▶ ${name}</div>${renderMediaPlayerHtml('[Video] ' + url, true)}<a class="mat-link" href="${escapeAttr(url)}" target="_blank" rel="noopener noreferrer">YouTube'da aç</a></div>`;
+      }
+      return `<div class="mat-item"><span class="mat-ico">🔗</span><a class="mat-link" href="${escapeAttr(url)}" target="_blank" rel="noopener noreferrer">${name}</a></div>`;
+    }).join('')}</div>`;
   }
 
   async function loadUploadedFile(btn) {
@@ -1049,6 +1070,7 @@ const App = (() => {
     uploadBlob,
     fetchUploadedUrl,
     renderUploadedFileHtml,
+    renderMaterialsHtml,
     loadUploadedFile,
     refreshAll,
     apiCall,
