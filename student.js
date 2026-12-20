@@ -108,6 +108,7 @@ const StudentModule = (() => {
           const q = App.state.questions.find(x => x.soru_id === it.soru_id) || {};
           return Object.assign({}, it, {
             konu: it.konu || String(q.seviye_konu || '').split(' - ').slice(1).join(' - ').trim() || q.kazanim || '',
+            tip: it.tip || (q.soru_id ? App.questionTypeOf(q) : ''),
             aciklama: q.aciklama || '',
             options: parse(q.secenekler_json, [])
           });
@@ -185,6 +186,20 @@ const StudentModule = (() => {
       });
     });
     return items;
+  }
+
+  /** Tüm bitmiş testlerden soru tipi bazında başarı (en zayıf önce). */
+  function typeStats() {
+    const map = new Map();
+    completedAttempts(false).forEach(att => att.answers.forEach(it => {
+      if (it.is_correct !== true && it.is_correct !== false) return;
+      const k = it.tip || '';
+      if (!k) return;
+      if (!map.has(k)) map.set(k, { tip: k, ok: 0, total: 0 });
+      const g = map.get(k); g.total++; if (it.is_correct) g.ok++;
+    }));
+    return [...map.values()].map(g => Object.assign(g, { pct: Math.round(g.ok / g.total * 100) }))
+      .sort((a, b) => a.pct - b.pct || b.total - a.total);
   }
 
   function weakTopics() {
@@ -306,6 +321,18 @@ const StudentModule = (() => {
             <button type="button" class="btn-secondary btn-sm" onclick="StudentModule.openErrors('${escAttr(w.topic)}')">Bu konuyu tekrar et →</button></div>
         </div>`).join('')
         : `<p class="ws-muted">${attempts.length ? 'Harika! Şu an belirgin bir zayıf konun görünmüyor.' : 'İlk testini bitirdiğinde zayıf konuların burada görünecek.'}</p>`;
+    }
+
+    // Soru tipine göre başarı
+    const typeBox = document.getElementById('stuTypeStats');
+    if (typeBox) {
+      const ts = typeStats();
+      typeBox.innerHTML = ts.length ? ts.map(w => `
+        <div class="ws-weak">
+          <div class="ws-weak-top"><strong>${esc(w.tip)}</strong><span>${w.ok}/${w.total} doğru · %${w.pct}${w.total < 5 ? ' <small>(az veri)</small>' : ''}</span></div>
+          <div class="ws-bar"><div style="width:${Math.max(4, w.pct)}%"></div></div>
+        </div>`).join('')
+        : `<p class="ws-muted">Test çözdükçe soru tiplerine göre başarın (çeviri, cloze, paragraf…) burada görünecek.</p>`;
     }
 
     const notesBox = document.getElementById('stuLatestNotes');

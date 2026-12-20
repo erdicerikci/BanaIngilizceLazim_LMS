@@ -939,6 +939,7 @@ const TestRunner = (() => {
         soru_no: qIdx + 1,
         soru_id: q.soru_id,
         beceri: q.beceri,
+        tip: App.questionTypeOf(q),
         konu: lt.slice(1).join(' - ').trim() || q.kazanim || '',
         seviye: lt[0].trim(),
         soru_kok: String(q.soru_kok || '').slice(0, 300),

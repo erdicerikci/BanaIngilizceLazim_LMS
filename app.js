@@ -865,6 +865,43 @@ const App = (() => {
   }
 
   /** Ödev materyalleri: yüklenen dosya (PDF/görsel/ses) ve bağlantılar (YouTube oynatıcı dahil). */
+  // ---------- Soru tipi (YDS/YÖKDİL/TOEFL/iTEP ...) ----------
+  // Sheets'e dokunmadan, sorunun seviye_konu başlığından ("B2 / Cloze Test – Zıtlık") hesaplanır.
+  const QTYPES_TR = ['Paragraf (Okuma)', 'Dil Bilgisi', 'Cümle Tamamlama', 'Cloze Test', 'Kelime Bilgisi',
+    'Çeviri (İng-Tr)', 'Çeviri (Tr-İng)', 'Paragraf Tamamlama', 'Anlam Bütünlüğünü Bozan Cümle',
+    'Diyalog Tamamlama', 'Anlamca En Yakın Cümle', 'Duruma Uygun İfade'];
+  const QTYPES_INTL = ['Academic Passage', 'Read in Daily Life', 'Complete the Words', 'Build a Sentence',
+    'Listen and Choose a Response', 'Choose a Response', 'Conversation', 'Announcement', 'Academic Talk',
+    'Listen and Repeat', 'Take an Interview', 'Write an Email', 'Academic Discussion',
+    'Short Conversation', 'Advising Conversation', 'Academic Lecture', 'Lecture', 'Short Response', 'Opinion Essay',
+    'Personal Description', 'Compare & Justify', 'Error Identification',
+    'Read Aloud', 'Repeat Sentence', 'Describe Image', 'Re-tell Lecture', 'Answer Short Question',
+    'Summarize Group Discussion', 'Respond to a Situation', 'Summarize Written Text', 'Write Essay',
+    'Reading & Writing Fill in the Blanks', 'Reorder Paragraphs', 'Fill in the Blanks', 'Summarize Spoken Text',
+    'Highlight Correct Summary', 'Select Missing Word', 'Highlight Incorrect Words', 'Write from Dictation',
+    'Read and Select', 'Gapped Sentences', 'Multiple-choice Gap-fill', 'Open Gap-fill', 'Extended Reading',
+    'Listen and Select', 'Extended Listening'];
+  const qtypeKey = s => String(s || '').toLocaleLowerCase('tr').replace(/[→>–—]/g, '-').replace(/[\s.]+/g, '');
+  const QTYPE_MAP = new Map();
+  QTYPES_TR.concat(QTYPES_INTL).forEach(n => QTYPE_MAP.set(qtypeKey(n), n));
+
+  function questionTypeOf(q) {
+    if (!q) return 'Belirtilmemiş';
+    const parts = String(q.seviye_konu || '').split('/');
+    const rest = (parts.length > 1 ? parts.slice(1).join('/') : parts[0]).trim();
+    const head = rest.split(/\s+[–—-]\s+/)[0];
+    const st = String(q.soru_tipi || '').trim();
+    const stTail = st.split(/\s+[–—-]\s+/).pop();
+    // 1) elle yazılmış bilinen tip, 2) seviye_konu başlığı, 3) özel soru_tipi, 4) beceri
+    const stParen = (st.match(/\(([^)]+)\)\s*$/) || [])[1];
+    const byType = QTYPE_MAP.get(qtypeKey(st)) || QTYPE_MAP.get(qtypeKey(stTail)) || QTYPE_MAP.get(qtypeKey(stParen));
+    if (byType) return byType;
+    const byHead = QTYPE_MAP.get(qtypeKey(head));
+    if (byHead) return byHead;
+    if (st && !/^çoktan seçmeli/i.test(st)) return st;
+    return q.beceri || 'Genel';
+  }
+
   function renderMaterialsHtml(list) {
     const items = Array.isArray(list) ? list : [];
     if (!items.length) return '';
@@ -1100,6 +1137,7 @@ const App = (() => {
     fetchUploadedUrl,
     renderUploadedFileHtml,
     renderMaterialsHtml,
+    questionTypeOf,
     loadUploadedFile,
     refreshAll,
     apiCall,

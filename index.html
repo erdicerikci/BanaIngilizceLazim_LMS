@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=5.6" />
+  <link rel="stylesheet" href="style.css?v=5.7" />
 </head>
 <body>
 
@@ -334,6 +334,9 @@
                 <option value="Speaking">Speaking</option>
                 <option value="Grammar & Vocabulary">Grammar & Vocabulary</option>
               </select>
+              <select id="poolFilterType" onchange="AdminModule.renderQuestionsPool()">
+                <option value="">Tüm Soru Tipleri</option>
+              </select>
               <select id="poolFilterMedia" onchange="AdminModule.renderQuestionsPool()">
                 <option value="">Tüm Medya Durumları</option>
                 <option value="none">Medyası Olmayanlar</option>
@@ -409,6 +412,7 @@
                 <div class="eb-filters">
                   <select id="ebExam" onchange="AdminModule.ebRender()"><option value="">Tüm sınavlar</option></select>
                   <select id="ebSkill" onchange="AdminModule.ebRender()"><option value="">Tüm beceriler</option></select>
+                  <select id="ebType" onchange="AdminModule.ebRender()"><option value="">Tüm soru tipleri</option></select>
                   <select id="ebLevel" onchange="AdminModule.ebRender()"><option value="">Tüm seviyeler</option></select>
                   <select id="ebMedia" onchange="AdminModule.ebRender()">
                     <option value="">Tüm medya</option>
@@ -676,6 +680,10 @@
               <h3 style="margin-top:0;">💬 Hocamdan Mesajlar</h3>
               <div id="stuTeacherMsgs"></div>
             </div>
+          </div>
+          <div class="card" style="margin-top:16px;">
+            <h3 style="margin-top:0;">🧩 Soru Tipine Göre Başarım <small class="ws-muted">(zayıftan güçlüye)</small></h3>
+            <div id="stuTypeStats"></div>
           </div>
           <div class="grid-2">
             <div class="card">
@@ -1054,13 +1062,13 @@
 
   <div id="toast" class="toast"></div>
 
-  <script src="report.js?v=5.6"></script>
-  <script src="precheck.js?v=5.6"></script>
-  <script src="runner.js?v=5.6"></script>
-  <script src="student.js?v=5.6"></script>
-  <script src="blueprints.js?v=5.6"></script>
-  <script src="admin.js?v=5.6"></script>
-  <script src="adminui.js?v=5.6"></script>
-  <script src="app.js?v=5.6"></script>
+  <script src="report.js?v=5.7"></script>
+  <script src="precheck.js?v=5.7"></script>
+  <script src="runner.js?v=5.7"></script>
+  <script src="student.js?v=5.7"></script>
+  <script src="blueprints.js?v=5.7"></script>
+  <script src="admin.js?v=5.7"></script>
+  <script src="adminui.js?v=5.7"></script>
+  <script src="app.js?v=5.7"></script>
 </body>
 </html>

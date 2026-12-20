@@ -972,10 +972,12 @@ const AdminModule = (() => {
     const examFilter = document.getElementById('poolFilterExam')?.value || '';
     const skillFilter = document.getElementById('poolFilterSkill')?.value || '';
     const mediaFilter = document.getElementById('poolFilterMedia')?.value || '';
+    const typeFilter = document.getElementById('poolFilterType')?.value || '';
 
     return App.state.questions.filter(q => {
       if (examFilter && q.sinav_turu !== examFilter) return false;
       if (skillFilter && q.beceri !== skillFilter) return false;
+      if (typeFilter && App.questionTypeOf(q) !== typeFilter) return false;
       if (mediaFilter) {
         const types = mediaTypesOfQuestion(q);
         if (mediaFilter === 'none' && types.length) return false;
@@ -990,6 +992,9 @@ const AdminModule = (() => {
     const tbody = document.getElementById('poolTableBody');
     if (!tbody) return;
 
+    const pe = document.getElementById('poolFilterExam')?.value || '';
+    const ps = document.getElementById('poolFilterSkill')?.value || '';
+    fillTypeSelect('poolFilterType', App.state.questions.filter(q => (!pe || q.sinav_turu === pe) && (!ps || q.beceri === ps)), 'Tüm Soru Tipleri');
     const list = getFilteredPoolQuestions();
     const countBadge = document.getElementById('poolCountBadge');
     if (countBadge) {
@@ -1109,6 +1114,7 @@ const AdminModule = (() => {
     return {
       exam: document.getElementById('ebExam')?.value || '',
       skill: document.getElementById('ebSkill')?.value || '',
+      type: document.getElementById('ebType')?.value || '',
       level: document.getElementById('ebLevel')?.value || '',
       media: document.getElementById('ebMedia')?.value || '',
       text: (document.getElementById('ebSearch')?.value || '').trim().toLowerCase()
@@ -1120,6 +1126,7 @@ const AdminModule = (() => {
     return App.state.questions.filter(q => {
       if (f.exam && q.sinav_turu !== f.exam) return false;
       if (f.skill && q.beceri !== f.skill) return false;
+      if (f.type && App.questionTypeOf(q) !== f.type) return false;
       if (f.level && !levelsOf(q).includes(f.level)) return false;
       if (f.media) {
         const types = mediaTypesOfQuestion(q);
@@ -1127,7 +1134,7 @@ const AdminModule = (() => {
         if (f.media !== 'none' && !types.includes(f.media)) return false;
       }
       if (f.text) {
-        const hay = `${q.soru_id} ${q.soru_kok} ${q.kazanim} ${q.seviye_konu} ${q.soru_tipi}`.toLowerCase();
+        const hay = `${q.soru_id} ${q.soru_kok} ${q.kazanim} ${q.seviye_konu} ${q.soru_tipi} ${App.questionTypeOf(q)}`.toLowerCase();
         if (!hay.includes(f.text)) return false;
       }
       return true;
@@ -1143,6 +1150,19 @@ const AdminModule = (() => {
     if (values.includes(cur)) el.value = cur;
   }
 
+  /** Soru tipi listesi: sayılarla ("Cloze Test (50)"), seçili sınav/beceriye göre daralır. */
+  function fillTypeSelect(id, qs, allLabel) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    const cur = el.value;
+    const cnt = new Map();
+    qs.forEach(q => { const t = App.questionTypeOf(q); cnt.set(t, (cnt.get(t) || 0) + 1); });
+    const names = Array.from(cnt.keys()).sort((a, b) => a.localeCompare(b, 'tr'));
+    el.innerHTML = `<option value="">${allLabel}</option>` +
+      names.map(v => `<option value="${escapeAttr(v)}">${escapeHtml(v)} (${cnt.get(v)})</option>`).join('');
+    if (names.includes(cur)) el.value = cur;
+  }
+
   function renderExamBuilder() {
     const list = document.getElementById('ebList');
     if (!list) return;
@@ -1152,6 +1172,8 @@ const AdminModule = (() => {
     const uniq = arr => Array.from(new Set(arr.filter(Boolean))).sort((a, b) => a.localeCompare(b, 'tr'));
     ebFillSelect('ebExam', uniq(qs.map(q => q.sinav_turu)), 'Tüm sınavlar');
     ebFillSelect('ebSkill', uniq(qs.map(q => q.beceri)), 'Tüm beceriler');
+    fillTypeSelect('ebType', qs.filter(q => (!document.getElementById('ebExam')?.value || q.sinav_turu === document.getElementById('ebExam').value) &&
+      (!document.getElementById('ebSkill')?.value || q.beceri === document.getElementById('ebSkill').value)), 'Tüm soru tipleri');
     ebFillSelect('ebLevel', LEVELS.filter(l => qs.some(q => levelsOf(q).includes(l))), 'Tüm seviyeler');
 
     ebAutoSync();
@@ -1187,6 +1209,7 @@ const AdminModule = (() => {
             <span class="eb-tags">
               <span class="badge">${escapeHtml(q.sinav_turu)}</span>
               <span class="badge">${escapeHtml(q.beceri)}</span>
+              <span class="badge">${escapeHtml(App.questionTypeOf(q))}</span>
               ${levelLabel(q) ? `<span class="badge">${escapeHtml(levelLabel(q))}</span>` : ''}
               ${size > 1 ? `<span class="badge eb-grp" title="Ortak kayıt/parça: birlikte eklenir">🔗 ${size}'lü grup</span>` : ''}
             </span>

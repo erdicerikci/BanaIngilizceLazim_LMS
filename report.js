@@ -68,6 +68,7 @@ const ReportModule = (() => {
         soru_no: item.soru_no || idx + 1,
         konu: item.konu || lt.slice(1).join(' - ').trim() || q.kazanim || '',
         seviye: item.seviye || lt[0].trim() || '',
+        tip: item.tip || (q.soru_id ? App.questionTypeOf(q) : ''),
         soru_kok: q.soru_kok || item.soru_kok || '',
         aciklama: q.aciklama || '',
         media: q.ust_metin_veya_ses || '',
@@ -156,6 +157,8 @@ const ReportModule = (() => {
       .sort((a, b) => a.ok / a.graded - b.ok / b.graded);
     const tp = groupBy(m.answers, a => a.konu).filter(g => g.graded > 0 && g.name !== 'Belirtilmemiş')
       .sort((a, b) => a.ok / a.graded - b.ok / b.graded);
+    const ty = groupBy(m.answers, a => a.tip).filter(g => g.graded > 0 && g.name !== 'Belirtilmemiş')
+      .sort((a, b) => a.ok / a.graded - b.ok / b.graded);
     if (!sk.length && !tp.length) return '';
     const rows = list => list.map(g => barRow(g.name, Math.round((g.ok / g.graded) * 100), `${g.ok}/${g.graded} · %${Math.round((g.ok / g.graded) * 100)}`)).join('');
     return `
@@ -165,6 +168,7 @@ const ReportModule = (() => {
           <div><h4>Beceriler <small>(zayıftan güçlüye)</small></h4>${sk.length ? rows(sk) : '<p class="rp-muted">Puanlanan beceri yok.</p>'}</div>
           <div><h4>Konular <small>(zayıftan güçlüye)</small></h4>${tp.length ? rows(tp.slice(0, 8)) : '<p class="rp-muted">Konu bilgisi girilmiş soru yok.</p>'}</div>
         </div>
+        ${ty.length > 1 ? `<div style="margin-top:14px;"><h4>Soru Tipleri <small>(zayıftan güçlüye)</small></h4>${rows(ty)}</div>` : ''}
       </section>`;
   }
 
