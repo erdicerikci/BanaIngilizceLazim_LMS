@@ -912,8 +912,12 @@ const App = (() => {
     const adminMode = isEffectiveAdmin();
     const effUser = getEffectiveUser();
 
+    // Sorular ağır: her yenilemede değil, yalnızca gerektiğinde çekilir
+    const qKey = `${state.currentUser.kullanici_adi}|${adminMode ? 'a' : 's'}`;
+    const needQuestions = state.questionsKey !== qKey || state.questionsDirty;
+
     const [qRes, aRes, nRes, pRes, notifRes, setRes] = await Promise.all([
-      apiCall({ action: 'getQuestions' }),
+      needQuestions ? apiCall({ action: 'getQuestions' }) : Promise.resolve(null),
       apiCall(adminMode
         ? { action: 'getAssignments' }
         : { action: 'getAssignments', kullanici_adi: effUser.kullanici_adi, grup_sinif: effUser.grup_sinif }),
@@ -929,8 +933,29 @@ const App = (() => {
       apiCall({ action: 'getPublicSettings' })
     ]);
 
-    if (qRes.ok) state.questions = (qRes.data || []).map(cleanQuestionOptions);
+    if (qRes && qRes.ok) {
+      state.questions = (qRes.data || []).map(cleanQuestionOptions);
+      state.questionsKey = qKey;
+      state.questionsDirty = false;
+    }
     if (aRes.ok) state.assignments = aRes.data || [];
+    // Öğrenci: yeni atanan bir sınavın soruları henüz inmediyse yeniden çek
+    if (!adminMode && aRes.ok && !(qRes && qRes.ok)) {
+      const have = new Set(state.questions.map(q => String(q.soru_id).trim()));
+      const miss = new Set();
+      state.assignments.forEach(a => {
+        try { const m = JSON.parse(a.soru_veya_icerik_json || '{}'); if (Array.isArray(m.question_ids)) m.question_ids.forEach(id => { if (!have.has(String(id).trim())) miss.add(String(id).trim()); }); }
+        catch { /* düz metin ödev */ }
+      });
+      const sig = Array.from(miss).sort().join(',');
+      // Silinmiş sorular sonsuza dek yeniden denenmesin: aynı eksik listesi bir kez denenir
+      if (sig && sig !== state.missingTried) {
+        state.missingTried = sig;
+        const again = await apiCall({ action: 'getQuestions' });
+        if (again.ok) { state.questions = (again.data || []).map(cleanQuestionOptions); state.questionsDirty = false; }
+      }
+    }
+    if (aRes.ok && adminMode) state.missingTried = '';
     if (nRes.ok) state.notes = nRes.data || [];
     if (pRes.ok) state.placementSets = pRes.data || [];
     if (notifRes.ok) state.notifications = notifRes.data || [];
@@ -992,6 +1017,8 @@ const App = (() => {
     });
   }
 
+  const QUESTION_MUTATIONS = new Set(['addQuestion', 'bulkAddQuestions', 'updateQuestion', 'deleteQuestion', 'updateQuestionsMedia']);
+
   async function apiCall(payload) {
     try {
       const body = NO_TOKEN_ACTIONS.has(payload.action) ? payload : { ...payload, token: state.token };
@@ -1004,6 +1031,8 @@ const App = (() => {
       if (data && data.oturum_gecersiz && state.currentUser) {
         sessionExpired('Oturumunuz sona erdi, lütfen yeniden giriş yapın.');
       }
+      // Soru havuzunu değiştiren işlemlerden sonra bir sonraki yenilemede sorular yeniden çekilir
+      if (data && data.ok && QUESTION_MUTATIONS.has(payload.action)) state.questionsDirty = true;
       return data;
     } catch (err) {
       return { ok: false, error: 'Bağlantı hatası: ' + err.message };
