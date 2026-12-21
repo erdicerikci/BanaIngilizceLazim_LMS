@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=5.8" />
+  <link rel="stylesheet" href="style.css?v=5.9" />
 </head>
 <body>
 
@@ -1004,20 +1004,8 @@
           <input type="search" id="stageSearch" placeholder="Soru ara… (Ctrl+K)" autocomplete="off" oninput="AdminModule.stageSearch(this.value)" />
           <div id="stageSearchResults" class="stage-search-results"></div>
         </div>
-        <select id="stageExamFilter" style="width:auto; min-width:150px; padding:7px 10px;" onchange="AdminModule.openStageMode(this.value)">
-          <option value="">Tüm Sorular</option>
-          <option value="IELTS">IELTS</option>
-          <option value="iTEP">iTEP</option>
-          <option value="iTEP Business">iTEP Business</option>
-          <option value="TOEFL">TOEFL</option>
-          <option value="PTE">PTE</option>
-          <option value="Linguaskill">Linguaskill</option>
-          <option value="YDS">YDS</option>
-          <option value="YÖKDİL Fen">YÖKDİL Fen</option>
-          <option value="YÖKDİL Sağlık">YÖKDİL Sağlık</option>
-          <option value="YÖKDİL Sosyal">YÖKDİL Sosyal</option>
-          <option value="YDT">YDT</option>
-        </select>
+        <button type="button" class="btn-secondary btn-sm" id="stageSourceBtn" onclick="AdminModule.stageShowStart()" title="Başka bir soru kaynağı seç">☰ <span id="stageSourceLabel">Kaynak seç</span></button>
+        <button type="button" class="btn-secondary btn-sm" id="stageQueueBtn" onclick="AdminModule.stageQueueToggle()" title="Ders sırasını göster / düzenle">📋 Sıra <span id="stageQueueCount">0</span></button>
         <div class="stage-zoom" role="group" aria-label="Yazı boyutu">
           <button type="button" onclick="AdminModule.stageFont(-1)" title="Yazıyı küçült">A−</button>
           <button type="button" onclick="AdminModule.stageFont(1)" title="Yazıyı büyüt">A+</button>
@@ -1029,8 +1017,10 @@
     </div>
     <div id="stageProgress" class="stage-progress"><span></span></div>
     <div id="stageHelp" class="stage-help" style="display:none;">
-      <b>Klavye:</b> <kbd>←</kbd> <kbd>→</kbd> önceki/sonraki · <kbd>Boşluk</kbd> veya <kbd>S</kbd> çözümü göster/gizle · <kbd>F</kbd> odak modu · <kbd>+</kbd>/<kbd>−</kbd> yazı boyutu · <kbd>Ctrl+K</kbd> soru ara · <kbd>Ctrl+Enter</kbd> notu kaydet · Soru üzerinde bir kelime seçince "kelime ekle" çıkar · <kbd>Esc</kbd> kapat
+      <b>Klavye:</b> <kbd>←</kbd> <kbd>→</kbd> önceki/sonraki · <kbd>Boşluk</kbd> veya <kbd>S</kbd> çözümü göster/gizle · <kbd>F</kbd> odak modu · <kbd>+</kbd>/<kbd>−</kbd> yazı boyutu · <kbd>Ctrl+K</kbd> soru ara ve sıraya ekle · <kbd>Ctrl+Enter</kbd> notu kaydet · Soru üzerinde bir kelime seçince "kelime ekle" çıkar · <kbd>Esc</kbd> kapat
     </div>
+
+    <div id="stageQueue" class="stage-queue"></div>
 
     <div class="stage-board stage-split-layout">
       <div id="stageBoardContent" class="stage-main-pane"></div>
@@ -1066,13 +1056,13 @@
 
   <div id="toast" class="toast"></div>
 
-  <script src="report.js?v=5.8"></script>
-  <script src="precheck.js?v=5.8"></script>
-  <script src="runner.js?v=5.8"></script>
-  <script src="student.js?v=5.8"></script>
-  <script src="blueprints.js?v=5.8"></script>
-  <script src="admin.js?v=5.8"></script>
-  <script src="adminui.js?v=5.8"></script>
-  <script src="app.js?v=5.8"></script>
+  <script src="report.js?v=5.9"></script>
+  <script src="precheck.js?v=5.9"></script>
+  <script src="runner.js?v=5.9"></script>
+  <script src="student.js?v=5.9"></script>
+  <script src="blueprints.js?v=5.9"></script>
+  <script src="admin.js?v=5.9"></script>
+  <script src="adminui.js?v=5.9"></script>
+  <script src="app.js?v=5.9"></script>
 </body>
 </html>

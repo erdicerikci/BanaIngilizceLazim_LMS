@@ -1727,3 +1727,31 @@ body.q-modal-open { overflow: hidden; }
 .badge-warn { background:#fee2e2; color:#991b1b; }
 input[type="datetime-local"] { width:100%; padding:11px 14px; border:2px solid var(--border); border-radius:12px; font-size:.94rem; font-family:inherit; background:var(--surface); color:var(--text); }
 input[type="datetime-local"]:hover { border-color:#a5b4fc; }
+
+/* ---- Sahne Modu: açılış ekranı ve ders sırası (v5.9) ---- */
+.stage-start-title { color:#fff; margin:4px 0 16px; font-size:calc(1.4rem * var(--stage-fs)); }
+.stage-start-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(300px,1fr)); gap:16px; }
+.stage-card { background:#0f172a; border:1px solid #334155; border-radius:16px; padding:16px; display:flex; flex-direction:column; gap:10px; }
+.stage-card h3 { margin:0; color:#f1f5f9; font-size:1.05rem; }
+.stage-card select { width:100%; background:#111c33; color:#f8fafc; border:1px solid #475569; padding:9px 10px; border-radius:10px; }
+.stage-filter-row { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+.stage-muted { color:#94a3b8; font-size:.88rem; margin:0; }
+.stage-check { color:#cbd5e1; font-size:.9rem; display:flex; gap:8px; align-items:center; }
+.stage-test-list { display:flex; flex-direction:column; gap:6px; max-height:260px; overflow:auto; }
+.stage-test { text-align:left; background:#111c33; border:1px solid #334155; color:#f1f5f9; border-radius:10px; padding:9px 12px; cursor:pointer; box-shadow:none; font:inherit; font-size:.92rem; }
+.stage-test:hover { background:#1e293b; border-color:#6366f1; }
+.stage-test small { color:#94a3b8; margin-left:6px; }
+.stage-card button[disabled] { opacity:.45; cursor:not-allowed; }
+.stage-queue { display:none; position:absolute; right:24px; top:64px; width:min(460px,92vw); max-height:60vh; overflow:auto; background:#0f172a; border:1px solid #475569; border-radius:14px; z-index:6; box-shadow:0 18px 40px rgba(0,0,0,.5); }
+.stage-queue.open { display:block; }
+.stage-queue-head { display:flex; justify-content:space-between; align-items:center; padding:10px 12px; color:#f1f5f9; border-bottom:1px solid #1e293b; position:sticky; top:0; background:#0f172a; }
+.stage-queue-head button, .stage-queue-row button { background:none; border:0; color:#cbd5e1; cursor:pointer; box-shadow:none; padding:6px 8px; font:inherit; }
+.stage-queue-row { display:flex; align-items:center; border-bottom:1px solid #1e293b; }
+.stage-queue-row.cur { background:#1e293b; }
+.stage-queue-row .q-main { flex:1; text-align:left; font-size:.88rem; color:#f1f5f9; }
+.stage-queue-row small { color:#94a3b8; margin-left:6px; }
+.stage-sr-row { display:flex; align-items:center; border-bottom:1px solid #1e293b; }
+.stage-sr-row .sr-main { flex:1; border-bottom:0; }
+.stage-sr-row .sr-end { width:auto; flex:none; border-bottom:0; color:#a5b4fc; font-weight:700; }
+.stage-sr-row .sr-in { color:#64748b; font-size:.78rem; padding:0 10px; }
+.stage-overlay.is-start .stage-notes-pane { opacity:.9; }

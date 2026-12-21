@@ -6,6 +6,9 @@ const AdminModule = (() => {
   let stageQuestions = [];
   let stageIndex = 0;
   let stageAnswerVisible = false;
+  let stageMode = 'start';          // 'start' (açılış ekranı) | 'board' (soru)
+  let stageSource = { kind: '', label: '' };
+  let stageFilter = { exam: '', skill: '', type: '', level: '', shuffle: false, student: '' };
   let editingQuestionId = '';
 
   function renderAll() {
@@ -2211,26 +2214,288 @@ const AdminModule = (() => {
     else alert(res.error || 'Test başarısız. Kod.gs güncel sürümü dağıtılmamış olabilir.');
   }
 
-  function openStageMode(examFilter = '') {
-    stageQuestions = examFilter
-      ? App.state.questions.filter(q => q.sinav_turu === examFilter)
-      : [...App.state.questions];
-    stageIndex = 0;
+  const STAGE_LAST_KEY = 'bil_stage_last';
+
+  function openStageMode(examFilter) {
     stageAnswerVisible = false;
     stageLoadPrefs();
     stageApplyFont();
-
-    const sel = document.getElementById('stageExamFilter');
-    if (sel) sel.value = examFilter;
     const si = document.getElementById('stageSearch');
     if (si) si.value = '';
     stageSearch('');
-
     const ov = document.getElementById('stageOverlay');
     ov?.classList.add('active');
     ov?.classList.toggle('focus', stageFocusOn);
     stageRestoreDraft();
+    if (typeof examFilter === 'string' && examFilter) {
+      stageStartWith(App.state.questions.filter(q => q.sinav_turu === examFilter), `${examFilter} (tüm sorular)`, 'filter');
+    } else {
+      stageShowStart();
+    }
+  }
+
+  // ---- Açılış ekranı: ne gösterelim?
+  function stageShowStart() {
+    stageMode = 'start';
+    stageAnswerVisible = false;
+    stageSearch('');
+    stageQueueClose();
     renderStageBoard();
+    stageUpdateHeader();
+  }
+
+  function stageUpdateHeader() {
+    const lab = document.getElementById('stageSourceLabel');
+    if (lab) lab.textContent = stageMode === 'start' ? 'Kaynak seç' : (stageSource.label || 'Kaynak');
+    const cnt = document.getElementById('stageQueueCount');
+    if (cnt) cnt.textContent = stageMode === 'start' ? '0' : String(stageQuestions.length);
+    const ov = document.getElementById('stageOverlay');
+    ov?.classList.toggle('is-start', stageMode === 'start');
+  }
+
+  function stageStartWith(list, label, kind, startIndex = 0) {
+    stageQuestions = list.slice();
+    stageSource = { kind: kind || '', label: label || '' };
+    stageIndex = Math.max(0, Math.min(startIndex, Math.max(0, stageQuestions.length - 1)));
+    stageMode = 'board';
+    stageAnswerVisible = false;
+    stageSearch('');
+    stageQueueClose();
+    renderStageBoard();
+    stageUpdateHeader();
+    stageSaveLast();
+  }
+
+  function stageSaveLast() {
+    try {
+      localStorage.setItem(STAGE_LAST_KEY, JSON.stringify({
+        label: stageSource.label, kind: stageSource.kind, index: stageIndex,
+        ids: stageQuestions.map(q => q.soru_id), t: Date.now()
+      }));
+    } catch { /* sorun değil */ }
+  }
+
+  function stageLast() {
+    try {
+      const d = JSON.parse(localStorage.getItem(STAGE_LAST_KEY) || 'null');
+      if (!d || !Array.isArray(d.ids)) return null;
+      const list = d.ids.map(id => App.state.questions.find(q => q.soru_id === id)).filter(Boolean);
+      return list.length || d.kind === 'empty' ? Object.assign(d, { list }) : null;
+    } catch { return null; }
+  }
+
+  function stageResume() {
+    const d = stageLast();
+    if (!d) return;
+    stageStartWith(d.list, d.label, d.kind, d.index || 0);
+  }
+
+  function stageTestsList() {
+    const seen = new Set();
+    const out = [];
+    (App.state.assignments || []).slice().reverse().forEach(a => {
+      const meta = parseJson(a.soru_veya_icerik_json, {});
+      const ids = Array.isArray(meta.question_ids) ? meta.question_ids : [];
+      if (!ids.length) return;
+      const key = `${a.baslik}|${ids.join(',')}`;
+      if (seen.has(key)) return;
+      seen.add(key);
+      out.push({ key, title: a.baslik || '(adsız)', ids, target: a.hedef_kullanici_veya_grup || '', odev: a.odev_id });
+    });
+    return out;
+  }
+
+  function stageStartTest(idx) {
+    const t = stageTestsList()[idx];
+    if (!t) return;
+    const list = t.ids.map(id => App.state.questions.find(q => q.soru_id === id)).filter(Boolean);
+    stageStartWith(list, t.title, 'test');
+  }
+
+  function stageFilteredPool() {
+    const f = stageFilter;
+    return App.state.questions.filter(q => {
+      if (f.exam && q.sinav_turu !== f.exam) return false;
+      if (f.skill && q.beceri !== f.skill) return false;
+      if (f.type && App.questionTypeOf(q) !== f.type) return false;
+      if (f.level && !levelsOf(q).includes(f.level)) return false;
+      return true;
+    });
+  }
+
+  function stageSetFilter(key, val) {
+    stageFilter[key] = key === 'shuffle' ? Boolean(val) : val;
+    if (key === 'exam' || key === 'skill') stageFilter.type = '';
+    renderStageBoard();
+  }
+
+  function stageStartFilter() {
+    let list = stageFilteredPool();
+    if (stageFilter.shuffle) {
+      list = list.slice();
+      for (let i = list.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [list[i], list[j]] = [list[j], list[i]]; }
+    }
+    const f = stageFilter;
+    const label = [f.exam, f.type, f.level, f.skill].filter(Boolean).join(' · ') || 'Tüm sorular';
+    stageStartWith(list, label, 'filter');
+  }
+
+  function stageWrongIdsOf(username) {
+    const u = lcs(username);
+    const ids = [];
+    (App.state.assignments || []).forEach(a => {
+      if (lcs(a.hedef_kullanici_veya_grup) !== u) return;
+      const p = parseJson(a.ogrenci_cevabi_json, {});
+      (Array.isArray(p.answers) ? p.answers : []).forEach(it => {
+        if (it && it.is_correct === false && it.soru_id && !ids.includes(it.soru_id)) ids.push(it.soru_id);
+      });
+    });
+    return ids.filter(id => App.state.questions.some(q => q.soru_id === id));
+  }
+
+  function stageSetStudent(v) { stageFilter.student = v; renderStageBoard(); }
+
+  function stageStartWrong() {
+    const u = stageFilter.student;
+    if (!u) return;
+    const ids = stageWrongIdsOf(u);
+    const st = App.state.users.find(x => lcs(x.kullanici_adi) === lcs(u));
+    stageStartWith(ids.map(id => App.state.questions.find(q => q.soru_id === id)), `${st?.ad_soyad || u} – yanlışlar`, 'wrong');
+  }
+
+  function stageStartEmpty() {
+    stageStartWith([], 'Boş sahne', 'empty');
+  }
+
+  function renderStageStart(board) {
+    const pool = App.state.questions;
+    const f = stageFilter;
+    const uniq = arr => Array.from(new Set(arr.filter(Boolean))).sort((a, b) => a.localeCompare(b, 'tr'));
+    const sel = (key, opts, allLabel) => `<select onchange="AdminModule.stageSetFilter('${key}', this.value)">
+      <option value="">${allLabel}</option>${opts.map(o => `<option value="${escapeAttr(o.v)}" ${f[key] === o.v ? 'selected' : ''}>${escapeHtml(o.t)}</option>`).join('')}</select>`;
+    const base = pool.filter(q => (!f.exam || q.sinav_turu === f.exam) && (!f.skill || q.beceri === f.skill));
+    const cnt = new Map();
+    base.forEach(q => { const t = App.questionTypeOf(q); cnt.set(t, (cnt.get(t) || 0) + 1); });
+    const typeOpts = Array.from(cnt.keys()).sort((a, b) => a.localeCompare(b, 'tr')).map(t => ({ v: t, t: `${t} (${cnt.get(t)})` }));
+    const matched = stageFilteredPool().length;
+
+    const tests = stageTestsList();
+    const last = stageLast();
+    const students = App.state.users.filter(u => u.rol === 'ogrenci');
+    const wrongN = f.student ? stageWrongIdsOf(f.student).length : 0;
+
+    board.innerHTML = `
+      <h2 class="stage-start-title">Bugün ne gösterelim?</h2>
+      <div class="stage-start-grid">
+        <section class="stage-card">
+          <h3>📝 Hazırladığım testlerden</h3>
+          ${tests.length ? `<div class="stage-test-list">${tests.slice(0, 40).map((t, i) => `
+            <button type="button" class="stage-test" onclick="AdminModule.stageStartTest(${i})">
+              <b>${escapeHtml(t.title)}</b> <small>${t.ids.length} soru · ${escapeHtml(t.target)}</small></button>`).join('')}</div>`
+            : '<p class="stage-muted">Henüz soru içeren bir test/ödev yok. "Sınav Oluştur" ile hazırlayın.</p>'}
+        </section>
+
+        <section class="stage-card">
+          <h3>🔎 Filtreyle seç</h3>
+          <div class="stage-filter-row">
+            ${sel('exam', uniq(pool.map(q => q.sinav_turu)).map(v => ({ v, t: v })), 'Tüm sınavlar')}
+            ${sel('skill', uniq(base.map(q => q.beceri)).map(v => ({ v, t: v })), 'Tüm beceriler')}
+            ${sel('type', typeOpts, 'Tüm soru tipleri')}
+            ${sel('level', LEVELS.filter(l => base.some(q => levelsOf(q).includes(l))).map(v => ({ v, t: v })), 'Tüm seviyeler')}
+          </div>
+          <label class="stage-check"><input type="checkbox" ${f.shuffle ? 'checked' : ''} onchange="AdminModule.stageSetFilter('shuffle', this.checked)"> Rastgele sırala</label>
+          <button type="button" class="btn-primary" ${matched ? '' : 'disabled'} onclick="AdminModule.stageStartFilter()">▶ Başlat · ${matched} soru</button>
+        </section>
+
+        <section class="stage-card">
+          <h3>🧑‍🎓 Öğrencinin yanlışlarından</h3>
+          <select onchange="AdminModule.stageSetStudent(this.value)">
+            <option value="">-- Öğrenci seçin --</option>
+            ${students.map(u => `<option value="${escapeAttr(u.kullanici_adi)}" ${f.student === u.kullanici_adi ? 'selected' : ''}>${escapeHtml(u.ad_soyad)} (@${escapeHtml(u.kullanici_adi)})</option>`).join('')}
+          </select>
+          <p class="stage-muted">${f.student ? (wrongN ? `${wrongN} farklı yanlış soru var.` : 'Bu öğrencinin yanlış yaptığı soru bulunamadı.') : 'Çözdüğü testlerde yanlış yaptığı sorular tek listede açılır.'}</p>
+          <button type="button" class="btn-primary" ${wrongN ? '' : 'disabled'} onclick="AdminModule.stageStartWrong()">▶ Başlat</button>
+        </section>
+
+        <section class="stage-card">
+          <h3>⬜ Boş sahne</h3>
+          <p class="stage-muted">Soru olmadan sadece not alanı. Ders sırasında Ctrl+K ile soru arayıp sıraya ekleyebilirsiniz.</p>
+          <button type="button" class="btn-secondary" onclick="AdminModule.stageStartEmpty()">Boş sahneyi aç</button>
+        </section>
+
+        ${last ? `<section class="stage-card">
+          <h3>↩ Son kaldığım yer</h3>
+          <p class="stage-muted"><b>${escapeHtml(last.label || 'Önceki oturum')}</b> · soru ${Math.min((last.index || 0) + 1, Math.max(last.list.length, 1))} / ${last.list.length}</p>
+          <button type="button" class="btn-accent" onclick="AdminModule.stageResume()">Devam et</button>
+        </section>` : ''}
+      </div>`;
+  }
+
+  // ---- Sıra (ders planı): soru ekle / çıkar / taşı
+  function stageQueueToggle() {
+    const box = document.getElementById('stageQueue');
+    if (!box) return;
+    if (box.classList.contains('open')) { stageQueueClose(); return; }
+    box.classList.add('open');
+    stageRenderQueue();
+  }
+  function stageQueueClose() { document.getElementById('stageQueue')?.classList.remove('open'); }
+
+  function stageRenderQueue() {
+    const box = document.getElementById('stageQueue');
+    if (!box || !box.classList.contains('open')) return;
+    box.innerHTML = `<div class="stage-queue-head"><b>📋 Ders sırası (${stageQuestions.length})</b>
+        <button type="button" onclick="AdminModule.stageQueueClose()">✕</button></div>` +
+      (stageQuestions.length ? stageQuestions.map((q, i) => `
+        <div class="stage-queue-row ${stageMode === 'board' && i === stageIndex ? 'cur' : ''}">
+          <button type="button" class="q-main" onclick="AdminModule.stageGo(${i})"><b>${i + 1}.</b> ${escapeHtml(String(q.soru_kok || '(üst içerik)').slice(0, 70))}
+            <small>${escapeHtml(App.questionTypeOf(q))}</small></button>
+          <button type="button" title="Yukarı" onclick="AdminModule.stageMoveInQueue(${i}, -1)">↑</button>
+          <button type="button" title="Aşağı" onclick="AdminModule.stageMoveInQueue(${i}, 1)">↓</button>
+          <button type="button" title="Sıradan çıkar" onclick="AdminModule.stageRemoveFromQueue(${i})">✕</button>
+        </div>`).join('') : '<div class="stage-search-none">Sıra boş. Ctrl+K ile soru arayıp ekleyin.</div>');
+  }
+
+  function stageQueueChanged() {
+    if (stageIndex >= stageQuestions.length) stageIndex = Math.max(0, stageQuestions.length - 1);
+    stageSaveLast();
+    stageUpdateHeader();
+    stageRenderQueue();
+    if (stageMode === 'board') renderStageBoard();
+  }
+
+  /** Soruyu sıraya ekler. where: 'next' (şu sorudan sonra) | 'end'. */
+  function stageAddToQueue(id, where) {
+    const q = App.state.questions.find(x => x.soru_id === id);
+    if (!q) return;
+    const exist = stageQuestions.findIndex(x => x.soru_id === id);
+    if (exist >= 0) { stageGo(exist); return; }
+    const at = where === 'end' || !stageQuestions.length ? stageQuestions.length
+      : (stageMode === 'board' ? stageIndex + 1 : stageQuestions.length);
+    stageQuestions.splice(at, 0, q);
+    if (!stageSource.label || stageSource.kind === 'empty') stageSource = { kind: stageSource.kind || 'manual', label: stageSource.label || 'Elle hazırlanan sıra' };
+    stageMode = 'board';
+    if (where !== 'end') stageIndex = at; // "şuradan sonra ekle ve aç"
+    stageAnswerVisible = false;
+    stageSearch('');
+    const si = document.getElementById('stageSearch'); if (si) si.value = '';
+    stageQueueChanged();
+    if (where === 'end') stageNoteFlash('Sıraya eklendi');
+  }
+
+  function stageRemoveFromQueue(i) {
+    if (i < 0 || i >= stageQuestions.length) return;
+    stageQuestions.splice(i, 1);
+    if (i < stageIndex) stageIndex--;
+    stageQueueChanged();
+  }
+
+  function stageMoveInQueue(i, d) {
+    const j = i + d;
+    if (j < 0 || j >= stageQuestions.length) return;
+    [stageQuestions[i], stageQuestions[j]] = [stageQuestions[j], stageQuestions[i]];
+    if (stageIndex === i) stageIndex = j; else if (stageIndex === j) stageIndex = i;
+    stageQueueChanged();
   }
 
   function closeStageMode() {
@@ -2242,12 +2507,16 @@ const AdminModule = (() => {
 
   function stageGo(i) {
     if (!stageQuestions.length) return;
+    stageMode = 'board';
     stageIndex = ((i % stageQuestions.length) + stageQuestions.length) % stageQuestions.length;
     stageAnswerVisible = false;
     stageSearch('');
     const si = document.getElementById('stageSearch');
     if (si) si.value = '';
     renderStageBoard();
+    stageUpdateHeader();
+    stageSaveLast();
+    stageRenderQueue();
     document.getElementById('stageBoardContent')?.scrollTo?.(0, 0);
   }
   function nextStageQuestion() { stageGo(stageIndex + 1); }
@@ -2282,12 +2551,21 @@ const AdminModule = (() => {
     const q = String(raw || '').trim().toLocaleLowerCase('tr');
     if (q.length < 2) { box.classList.remove('open'); box.innerHTML = ''; return; }
     const hits = [];
-    stageQuestions.forEach((x, i) => {
-      const hay = [x.soru_kok, x.seviye_konu, x.beceri, x.soru_id, x.kazanim].join(' ').toLocaleLowerCase('tr');
-      if (hay.includes(q)) hits.push([i, x]);
+    App.state.questions.forEach(x => {
+      if (hits.length >= 8) return;
+      const hay = [x.soru_kok, x.seviye_konu, x.beceri, x.soru_id, x.kazanim, App.questionTypeOf(x)].join(' ').toLocaleLowerCase('tr');
+      if (hay.includes(q)) hits.push(x);
     });
     box.innerHTML = hits.length
-      ? hits.slice(0, 8).map(([i, x]) => `<button type="button" onclick="AdminModule.stageGo(${i})"><b>${i + 1}.</b> ${escapeHtml(String(x.soru_kok || '(üst içerik)').slice(0, 80))} <small>${escapeHtml(x.beceri || '')}</small></button>`).join('')
+      ? hits.map(x => {
+        const i = stageQuestions.findIndex(y => y.soru_id === x.soru_id);
+        return `<div class="stage-sr-row">
+          <button type="button" class="sr-main" onclick="AdminModule.stageAddToQueue('${escapeAttr(x.soru_id)}', 'next')">
+            ${i >= 0 ? `<b>${i + 1}.</b> ` : '<b>＋</b> '}${escapeHtml(String(x.soru_kok || '(üst içerik)').slice(0, 80))}
+            <small>${escapeHtml(App.questionTypeOf(x))} · ${escapeHtml(x.sinav_turu || '')}</small></button>
+          ${i >= 0 ? '<span class="sr-in">sırada</span>' : `<button type="button" class="sr-end" title="Sıranın sonuna ekle" onclick="AdminModule.stageAddToQueue('${escapeAttr(x.soru_id)}', 'end')">Sona</button>`}
+        </div>`;
+      }).join('')
       : '<div class="stage-search-none">Eşleşen soru yok.</div>';
     box.classList.add('open');
   }
@@ -2296,11 +2574,18 @@ const AdminModule = (() => {
     const board = document.getElementById('stageBoardContent');
     if (!board) return;
 
+    if (stageMode === 'start') {
+      const pr = document.querySelector('#stageProgress span');
+      if (pr) pr.style.width = '0%';
+      renderStageStart(board);
+      return;
+    }
     const prog = document.querySelector('#stageProgress span');
     if (prog) prog.style.width = stageQuestions.length ? `${((stageIndex + 1) / stageQuestions.length) * 100}%` : '0%';
 
     if (!stageQuestions.length) {
-      board.innerHTML = `<p style="color:#cbd5e1;">Bu filtre için gösterilecek soru bulunmuyor. Sağ taraftan canlı ders notu almaya devam edebilirsiniz.</p>`;
+      board.innerHTML = `<p style="color:#cbd5e1;">Sahnede soru yok. <b>Ctrl+K</b> ile soru arayıp sıraya ekleyebilir, sağ taraftan ders notu alabilirsiniz.</p>
+        <button type="button" class="btn-secondary" onclick="AdminModule.stageShowStart()">☰ Kaynak seç</button>`;
       return;
     }
 
@@ -2469,6 +2754,7 @@ const AdminModule = (() => {
       return;
     }
     if (typing) return;
+    if (stageMode === 'start') return;
     if (e.key === 'ArrowRight' || e.key === 'PageDown') { e.preventDefault(); nextStageQuestion(); }
     else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); prevStageQuestion(); }
     else if (e.key === ' ' || e.key.toLowerCase() === 's') { e.preventDefault(); toggleStageAnswer(); }
@@ -3392,6 +3678,8 @@ const AdminModule = (() => {
     editQuestion,
     cancelEditQuestion,
     openStageMode,
+    stageShowStart, stageStartTest, stageSetFilter, stageStartFilter, stageSetStudent, stageStartWrong, stageStartEmpty, stageResume,
+    stageQueueToggle, stageQueueClose, stageAddToQueue, stageRemoveFromQueue, stageMoveInQueue,
     closeStageMode,
     nextStageQuestion,
     prevStageQuestion,
