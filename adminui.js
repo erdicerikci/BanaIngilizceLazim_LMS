@@ -512,6 +512,7 @@ const AdminUI = (() => {
       ${admin ? `
         ${go('panel-adm-exam', '📝', 'Sınav Oluştur')}
         ${go('panel-adm-add-student', '➕', 'Öğrenci Ekle')}
+        ${go('panel-adm-lessonprep', '🎓', 'Ders Hazırlığı')}
         ${go('panel-adm-notes', '📚', 'Ders & Notlar')}
         ${go('panel-adm-settings', '⚙️', 'Ayarlar')}
         <button type="button" onclick="AdminUI.closeMore(); AdminModule.openStageMode()"><span>🎥</span>Sahne Modu</button>

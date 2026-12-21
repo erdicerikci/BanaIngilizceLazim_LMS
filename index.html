@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=5.9" />
+  <link rel="stylesheet" href="style.css?v=6.0" />
 </head>
 <body>
 
@@ -82,6 +82,7 @@
           <button type="button" class="menu-sub" data-panel="panel-adm-pool" onclick="App.openPanel('panel-adm-pool')"><span class="mi">❓</span>Soru Havuzu</button>
           <button type="button" class="menu-sub" data-panel="panel-adm-exam" onclick="App.openPanel('panel-adm-exam')"><span class="mi">📝</span>Sınav Oluştur</button>
           <button type="button" class="menu-sub" data-panel="panel-adm-assignments" onclick="App.openPanel('panel-adm-assignments')"><span class="mi">✅</span>Ödevler &amp; Onay <span id="navPendingBadge" class="nav-badge" style="display:none;">0</span></button>
+          <button type="button" class="menu-sub" data-panel="panel-adm-lessonprep" onclick="App.openPanel('panel-adm-lessonprep')"><span class="mi">🎓</span>Ders Hazırlığı</button>
           <button type="button" class="menu-sub" data-panel="panel-adm-notes" onclick="App.openPanel('panel-adm-notes')"><span class="mi">📚</span>Ders &amp; Notlar</button>
           <button type="button" class="menu-sub" data-panel="panel-adm-settings" onclick="App.openPanel('panel-adm-settings')"><span class="mi">⚙️</span>Ayarlar</button>
         </nav>
@@ -504,6 +505,10 @@
             </div>
 
           </div>
+        </section>
+
+        <section id="panel-adm-lessonprep" class="panel">
+          <div id="lessonPrepRoot"></div>
         </section>
 
         <section id="panel-adm-notes" class="panel">
@@ -1005,6 +1010,7 @@
           <div id="stageSearchResults" class="stage-search-results"></div>
         </div>
         <button type="button" class="btn-secondary btn-sm" id="stageSourceBtn" onclick="AdminModule.stageShowStart()" title="Başka bir soru kaynağı seç">☰ <span id="stageSourceLabel">Kaynak seç</span></button>
+        <button type="button" class="btn-accent btn-sm" id="stagePackBtn" onclick="AdminModule.stageSendPack()" title="Hata defterine eklediğiniz kartları öğrenciye gönder">📤 Gönder <span id="stagePackCount">0</span></button>
         <button type="button" class="btn-secondary btn-sm" id="stageQueueBtn" onclick="AdminModule.stageQueueToggle()" title="Ders sırasını göster / düzenle">📋 Sıra <span id="stageQueueCount">0</span></button>
         <div class="stage-zoom" role="group" aria-label="Yazı boyutu">
           <button type="button" onclick="AdminModule.stageFont(-1)" title="Yazıyı küçült">A−</button>
@@ -1056,13 +1062,14 @@
 
   <div id="toast" class="toast"></div>
 
-  <script src="report.js?v=5.9"></script>
-  <script src="precheck.js?v=5.9"></script>
-  <script src="runner.js?v=5.9"></script>
-  <script src="student.js?v=5.9"></script>
-  <script src="blueprints.js?v=5.9"></script>
-  <script src="admin.js?v=5.9"></script>
-  <script src="adminui.js?v=5.9"></script>
-  <script src="app.js?v=5.9"></script>
+  <script src="report.js?v=6.0"></script>
+  <script src="precheck.js?v=6.0"></script>
+  <script src="runner.js?v=6.0"></script>
+  <script src="student.js?v=6.0"></script>
+  <script src="blueprints.js?v=6.0"></script>
+  <script src="lessonprep.js?v=6.0"></script>
+  <script src="admin.js?v=6.0"></script>
+  <script src="adminui.js?v=6.0"></script>
+  <script src="app.js?v=6.0"></script>
 </body>
 </html>

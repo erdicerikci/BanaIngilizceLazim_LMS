@@ -22,6 +22,8 @@ const App = (() => {
     users: [],
     inviteCodes: [],
     questions: [],
+    lessonPlans: [],
+    myCards: [],
     assignments: [],
     notes: [],
     placementSets: [],
@@ -39,6 +41,7 @@ const App = (() => {
     'panel-adm-pool': 'Soru Havuzu',
     'panel-adm-exam': 'Sınav Oluştur',
     'panel-adm-notes': 'Canlı Ders & Notlar',
+    'panel-adm-lessonprep': 'Ders Hazırlığı',
     'panel-adm-assignments': 'Ödevler & AI Onay',
     'panel-adm-settings': 'Sistem Ayarları',
     'panel-stu-workspace': 'Çalışma Masam',
@@ -458,6 +461,7 @@ const App = (() => {
     } else {
       if (tip === 'yeni_odev' || tip === 'geri_bildirim') openPanel('panel-stu-assignments');
       else if (tip === 'ders_notu') openPanel('panel-stu-notes');
+      else if (tip === 'hata_karti') openPanel('panel-stu-errors');
     }
 
     await refreshAll();
@@ -835,6 +839,7 @@ const App = (() => {
         ogrenci_kullanici_adi: getEffectiveUser()?.kullanici_adi
       };
       if (opts && opts.materyal) req.materyal = true;   // yalnızca yönetici: ortak materyal klasörü
+      if (opts && opts.ders) req.ders = true;           // yalnızca yönetici: ders hazırlığı (öğrenci okuyamaz)
       return await apiCall(req);
     } catch (err) {
       return { ok: false, error: 'Dosya hazırlanamadı: ' + err.message };
@@ -997,6 +1002,15 @@ const App = (() => {
     if (pRes.ok) state.placementSets = pRes.data || [];
     if (notifRes.ok) state.notifications = notifRes.data || [];
     if (setRes.ok) state.settings = setRes.data || {};
+
+    // Öğrencinin hocadan gelen okunur kartları (Hata Defteri) / yöneticinin ders planları
+    if (!adminMode) {
+      const cardRes = await apiCall({ action: 'getMyCards', kullanici_adi: effUser.kullanici_adi });
+      if (cardRes.ok) state.myCards = cardRes.data || [];
+    } else if (state.currentUser.rol === 'admin') {
+      const planRes = await apiCall({ action: 'getLessonPlans' });
+      if (planRes.ok) state.lessonPlans = planRes.data || [];
+    }
 
     if (state.currentUser.rol === 'admin') {
       const [uRes, cRes] = await Promise.all([

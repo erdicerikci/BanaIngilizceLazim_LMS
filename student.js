@@ -560,13 +560,53 @@ const StudentModule = (() => {
     renderErrors();
   }
 
+
+  // ---------- Hocadan gelen okunur kartlar (v6) ----------
+  const cardReadKey = () => `bil_cards_read_${uname()}`;
+  function toggleCardRead(id) {
+    const set = new Set(lsGet(cardReadKey(), []));
+    if (set.has(id)) set.delete(id); else set.add(id);
+    localStorage.setItem(cardReadKey(), JSON.stringify([...set]));
+    renderErrors();
+  }
+
+  function teacherCardsHtml() {
+    const cards = (App.state.myCards || []).slice().sort((a, b) => String(b.olusturma_tarihi).localeCompare(String(a.olusturma_tarihi)));
+    if (!cards.length) return '';
+    const read = new Set(lsGet(cardReadKey(), []));
+    const body = cards.map(c => {
+      const ic = parse(c.icerik_json, {});
+      const isRead = read.has(c.kart_id);
+      const correct = (ic.dogru_cevap || []).map(x => String(x).trim().toLowerCase());
+      return `<div class="card err-card tcard ${isRead ? 'mastered' : ''}">
+        <div class="row-flex" style="justify-content:space-between;">
+          <div class="row-flex"><span class="badge">👩‍🏫 Hocamdan</span>${ic.konu ? `<span class="badge">${esc(ic.konu)}</span>` : ''}${isRead ? '<span class="badge">✅ Okudum</span>' : ''}</div>
+          <small class="ws-muted">${esc(c.baslik || '')} · ${esc(String(c.olusturma_tarihi || '').slice(0, 10))}</small>
+        </div>
+        ${ic.ust_metin ? `<p class="tcard-passage">${esc(ic.ust_metin)}</p>` : ''}
+        <p class="quiz-question-stem" style="margin:10px 0;">${esc(ic.soru_kok || '')}</p>
+        ${(ic.secenekler || []).length ? `<div class="options-list">${ic.secenekler.map((o, i) => `
+          <div class="option-item tcard-opt ${correct.includes(String(o).trim().toLowerCase()) ? 'is-correct' : ''}"><span class="option-letter">${String.fromCharCode(65 + i)}</span><span class="option-text">${esc(o)}</span>${correct.includes(String(o).trim().toLowerCase()) ? '<em class="tcard-tick">✓</em>' : ''}</div>`).join('')}</div>` : ''}
+        ${!(ic.secenekler || []).length && (ic.dogru_cevap || []).length ? `<div class="err-correct"><b>Cevap:</b> ${esc(ic.dogru_cevap.join(' | '))}</div>` : ''}
+        ${ic.aciklama ? `<div class="err-expl"><b>Açıklama:</b> ${esc(ic.aciklama)}</div>` : ''}
+        <div class="err-expl tcard-note">${esc(ic.not || 'Derste birlikte çalıştığımız soru — bilgin olsun, bir göz at.')}</div>
+        <div class="row-flex" style="margin-top:8px;"><button type="button" class="btn-secondary btn-sm" onclick="StudentModule.toggleCardRead('${escAttr(c.kart_id)}')">${isRead ? 'Tekrar oku listesine al' : 'Okudum ✓'}</button></div>
+      </div>`;
+    }).join('');
+    const unread = cards.filter(c => !read.has(c.kart_id)).length;
+    return `<div class="card"><div class="row-flex" style="justify-content:space-between;">
+        <h3 style="margin:0;">👩‍🏫 Hocamdan gelen kartlar</h3><span class="badge">${unread} okunmadı · ${cards.length} kart</span></div>
+        <p class="ws-muted" style="margin:6px 0 0;">Derste birlikte çalıştığınız sorular. Çözmen gerekmez; doğru cevabı ve açıklamayı oku.</p></div>${body}`;
+  }
+
   function renderErrors() {
     const root = document.getElementById('stuErrorsRoot');
     if (!root) return;
     const all = errorItems();
+    const tcards = teacherCardsHtml();
     if (!all.length) {
-      root.innerHTML = `<div class="card"><h3>📓 Hata Defterim</h3>
-        <p class="ws-muted" style="margin:0;">Practice testlerde yanlış yaptığın sorular burada otomatik toplanır. Henüz kayıtlı bir hatan yok — harika!</p></div>`;
+      root.innerHTML = tcards + (tcards ? '' : `<div class="card"><h3>📓 Hata Defterim</h3>
+        <p class="ws-muted" style="margin:0;">Practice testlerde yanlış yaptığın sorular burada otomatik toplanır. Henüz kayıtlı bir hatan yok — harika!</p></div>`);
       return;
     }
     const topics = [...new Set(all.map(x => x.topic))].sort();
@@ -574,7 +614,7 @@ const StudentModule = (() => {
     let list = all.filter(x => (!errFilter.topic || x.topic === errFilter.topic) && (!errFilter.skill || x.skill === errFilter.skill) && (!errFilter.onlyOpen || !x.mastered));
     const open = all.filter(x => !x.mastered).length;
 
-    root.innerHTML = `
+    root.innerHTML = tcards + `
       <div class="card">
         <div class="row-flex" style="justify-content:space-between;">
           <h3 style="margin:0;">📓 Hata Defterim</h3>
@@ -1188,7 +1228,7 @@ const StudentModule = (() => {
   return {
     renderAll, onLogout,
     startAssignedTest, showSavedPracticeReport,
-    openErrors, setErrFilter, errPick, errReveal, errMark, errReset,
+    openErrors, setErrFilter, errPick, errReveal, errMark, errReset, toggleCardRead,
     openVocab, flipVocabCard, gradeVocab, setVocabMode, toggleVocabShuffle, restartVocab, speakTerm,
     hwTyped, hwToggleRecord, hwAttachAudio, hwRetry, hwAttachFile, hwRemoveFile, submitAssignment,
     openAskTeacherModal, closeAskTeacherModal, submitAskTeacherQuestion
