@@ -293,6 +293,10 @@ const ExamBlueprints = (() => {
   const BB = {};
   Object.keys(B).forEach(k => {
     if (k !== 'YÖKDİL') BB[k] = B[k];
+    if (k === 'iTEP') {
+      // iTEP Business-Plus: Academic ile aynı bölüm yapısı, iş hayatı içerikli sorular
+      BB['iTEP Business'] = Object.assign({}, B[k], { not: 'iTEP Business (Business-Plus formatı, iş hayatı içerikli). Kısa: Core\'un yarısı · Uzun: Business-Core · Tam: Business-Plus.' });
+    }
     if (k === 'YÖKDİL') {
       ['Fen', 'Sağlık', 'Sosyal'].forEach(a => {
         BB['YÖKDİL ' + a] = Object.assign({}, B[k], { not: B[k].not.replace('YÖKDİL:', 'YÖKDİL ' + a + ':') });
