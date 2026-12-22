@@ -52,7 +52,22 @@ const App = (() => {
     'panel-stu-notes': 'Ders Notlarım'
   };
 
+  /** Öğrenci oynatıcılarında indirme seçeneğini ve sağ tık menüsünü kapatır (admin etkilenmez). */
+  function lockAudioDownload() {
+    const apply = el => { if (el && el.tagName === 'AUDIO' && !el.getAttribute('controlslist')) el.setAttribute('controlslist', 'nodownload noplaybackrate'); };
+    const sweep = root => { (root.querySelectorAll ? root.querySelectorAll('audio') : []).forEach(apply); apply(root); };
+    const isStudent = () => state.currentUser && state.currentUser.rol !== 'admin';
+    new MutationObserver(muts => {
+      if (!isStudent()) return;
+      muts.forEach(m => m.addedNodes.forEach(n => { if (n.nodeType === 1) sweep(n); }));
+    }).observe(document.documentElement, { childList: true, subtree: true });
+    document.addEventListener('contextmenu', e => {
+      if (isStudent() && e.target && e.target.tagName === 'AUDIO') e.preventDefault();
+    }, true);
+  }
+
   function init() {
+    lockAudioDownload();
     localStorage.removeItem('bil_lms_session_v4'); // eski, jetonsuz oturum
     const remembered = localStorage.getItem(REMEMBER_KEY);
     const userInp = document.getElementById('loginUsername');
