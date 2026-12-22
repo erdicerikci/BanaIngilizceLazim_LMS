@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=6.0" />
+  <link rel="stylesheet" href="style.css?v=6.1" />
 </head>
 <body>
 
@@ -399,6 +399,11 @@
                 <div><label for="ebAutoExam">Sınav</label><select id="ebAutoExam" onchange="AdminModule.ebAutoExamChanged()"></select></div>
                 <div><label for="ebAutoMode">Format</label><select id="ebAutoMode"></select></div>
                 <div><label for="ebAutoTarget">Öğrenci / Grup</label><select id="ebAutoTarget" onchange="AdminModule.ebAutoTargetChanged(this.value)"><option value="tumu">Tümü</option></select></div>
+              </div>
+              <div class="eb-auto-grid" style="margin-top:8px;">
+                <div><label for="ebAutoLevelMin">En düşük seviye</label><select id="ebAutoLevelMin" onchange="AdminModule.ebAutoLevelChanged()"><option value="">Sınır yok</option><option value="A1">A1</option><option value="A2">A2</option><option value="B1">B1</option><option value="B2">B2</option><option value="C1">C1</option><option value="C2">C2</option></select></div>
+                <div><label for="ebAutoLevelMax">En yüksek seviye</label><select id="ebAutoLevelMax" onchange="AdminModule.ebAutoLevelChanged()"><option value="">Sınır yok</option><option value="A1">A1</option><option value="A2">A2</option><option value="B1">B1</option><option value="B2">B2</option><option value="C1">C1</option><option value="C2">C2</option></select></div>
+                <div style="align-self:end;"><small id="ebAutoLevelInfo" class="eb-count" style="margin:0;"></small></div>
               </div>
               <label class="eb-check" style="margin-top:8px;"><input type="checkbox" id="ebAutoWriting" /> Kısa sürüme 1 kısa Writing ekle</label>
               <div class="row-flex" style="margin-top:10px;">
@@ -1062,14 +1067,14 @@
 
   <div id="toast" class="toast"></div>
 
-  <script src="report.js?v=6.0"></script>
-  <script src="precheck.js?v=6.0"></script>
-  <script src="runner.js?v=6.0"></script>
-  <script src="student.js?v=6.0"></script>
-  <script src="blueprints.js?v=6.0"></script>
-  <script src="lessonprep.js?v=6.0"></script>
-  <script src="admin.js?v=6.0"></script>
-  <script src="adminui.js?v=6.0"></script>
-  <script src="app.js?v=6.0"></script>
+  <script src="report.js?v=6.1"></script>
+  <script src="precheck.js?v=6.1"></script>
+  <script src="runner.js?v=6.1"></script>
+  <script src="student.js?v=6.1"></script>
+  <script src="blueprints.js?v=6.1"></script>
+  <script src="lessonprep.js?v=6.1"></script>
+  <script src="admin.js?v=6.1"></script>
+  <script src="adminui.js?v=6.1"></script>
+  <script src="app.js?v=6.1"></script>
 </body>
 </html>

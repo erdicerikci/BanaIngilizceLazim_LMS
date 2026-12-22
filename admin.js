@@ -1513,7 +1513,24 @@ const AdminModule = (() => {
   }
 
   /** Havuzu birimlere (tek soru veya ortak kayıt/parça grubu) ayırır. */
-  function poolUnits(exam) {
+  /** Otomatik oluşturucudaki seviye aralığı (En düşük – En yüksek). Boşsa sınır yok. */
+  function autoLevelRange() {
+    const lo = document.getElementById('ebAutoLevelMin')?.value || '';
+    const hi = document.getElementById('ebAutoLevelMax')?.value || '';
+    if (!lo && !hi) return null;
+    let a = lo ? LEVELS.indexOf(lo) : 0;
+    let b = hi ? LEVELS.indexOf(hi) : LEVELS.length - 1;
+    if (a > b) [a, b] = [b, a];
+    return { a, b, label: a === b ? LEVELS[a] : `${LEVELS[a]}–${LEVELS[b]}` };
+  }
+
+  function unitLevelSpan(u) {
+    const idx = [];
+    u.qs.forEach(q => levelsOf(q).forEach(l => idx.push(LEVELS.indexOf(l))));
+    return idx.length ? { lo: Math.min(...idx), hi: Math.max(...idx) } : null;
+  }
+
+  function poolUnits(exam, range) {
     const byKey = new Map();
     const units = [];
     App.state.questions.filter(q => q.sinav_turu === exam).forEach(q => {
@@ -1528,7 +1545,17 @@ const AdminModule = (() => {
       u.level = Math.min(...lv);
       u.ids = u.qs.map(q => q.soru_id);
     });
-    return units;
+    if (!range) return units;
+    // Seviye filtresi: grup (ortak metin/kayıt) bölünmez; seviyesi yazılmamış sorular hariç tutulur
+    const kept = [];
+    let unlabeled = 0;
+    units.forEach(u => {
+      const sp = unitLevelSpan(u);
+      if (!sp) { unlabeled += u.ids.length; return; }
+      if (sp.hi >= range.a && sp.lo <= range.b) kept.push(u);
+    });
+    kept.unlabeled = unlabeled;
+    return kept;
   }
 
   function sectionUnits(units, bolum) {
@@ -1550,12 +1577,12 @@ const AdminModule = (() => {
     return out;
   }
 
-  function generateFromBlueprint(exam, mod, target, withWriting) {
+  function generateFromBlueprint(exam, mod, target, withWriting, range) {
     const bp = BP() && BP().get(exam, mod);
     if (!bp) return { ok: false, error: 'Bu sınav için şablon yok.' };
     const seen = seenIdsForTarget(target);
     const use = usageCounts();
-    const units = poolUnits(exam);
+    const units = poolUnits(exam, range);
     const taken = new Set();
     const report = [];
     const order = [];
@@ -1630,12 +1657,41 @@ const AdminModule = (() => {
     }
     const note = document.getElementById('ebAutoNote');
     if (note) note.textContent = bp.note(exam);
+    ebAutoRestoreLevel();
+    ebAutoLevelInfo();
   }
 
   function ebAutoExamChanged() {
     ebAutoSync();
     const rep = document.getElementById('ebAutoReport');
     if (rep) rep.innerHTML = '';
+  }
+
+  function ebAutoLevelChanged() {
+    try { localStorage.setItem('bil_auto_level', JSON.stringify({ lo: document.getElementById('ebAutoLevelMin')?.value || '', hi: document.getElementById('ebAutoLevelMax')?.value || '' })); } catch { /* sorun değil */ }
+    const rep = document.getElementById('ebAutoReport');
+    if (rep) rep.innerHTML = '';
+    ebAutoLevelInfo();
+  }
+
+  function ebAutoLevelInfo() {
+    const info = document.getElementById('ebAutoLevelInfo');
+    if (!info) return;
+    const range = autoLevelRange();
+    const exam = document.getElementById('ebAutoExam')?.value;
+    if (!range || !exam) { info.textContent = 'Seviye sınırı yok: havuzdaki tüm seviyeler kullanılır.'; return; }
+    const u = poolUnits(exam, range);
+    const total = App.state.questions.filter(q => q.sinav_turu === exam).length;
+    info.innerHTML = `${escapeHtml(range.label)} aralığında <strong>${u.reduce((n, x) => n + x.ids.length, 0)}</strong> / ${total} soru kullanılacak${u.unlabeled ? ` · ${u.unlabeled} seviyesiz soru hariç` : ''}.`;
+  }
+
+  function ebAutoRestoreLevel() {
+    try {
+      const d = JSON.parse(localStorage.getItem('bil_auto_level') || 'null');
+      if (!d) return;
+      const lo = document.getElementById('ebAutoLevelMin'), hi = document.getElementById('ebAutoLevelMax');
+      if (lo && !lo.dataset.restored) { lo.value = d.lo || ''; hi.value = d.hi || ''; lo.dataset.restored = '1'; }
+    } catch { /* sorun değil */ }
   }
 
   function ebAutoTargetChanged(v) {
@@ -1651,13 +1707,14 @@ const AdminModule = (() => {
     if (!exam) return;
     if (examSel.length && !confirm(`Mevcut ${examSel.length} soruluk seçim, otomatik oluşturulan sınavla değiştirilsin mi?`)) return;
 
-    const res = generateFromBlueprint(exam, mod, target, withWriting);
+    const range = autoLevelRange();
+    const res = generateFromBlueprint(exam, mod, target, withWriting, range);
     if (!res.ok) return App.showToast(res.error);
     examSel = res.ids;
 
     // Form alanlarını şablona göre doldur
     const set = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
-    set('examSheetTitle', `${exam} ${BP().MODLAR[mod]}`);
+    set('examSheetTitle', `${exam} ${BP().MODLAR[mod]}${range ? ' (' + range.label + ')' : ''}`);
     set('onlineExamDuration', res.sure);
     set('onlineExamListenPlays', String(res.dinleme));
     set('onlineExamCategory', mod === 'tam' ? 'practice' : 'placement');
@@ -1673,6 +1730,7 @@ const AdminModule = (() => {
           ${missing.length
             ? `⚠ ${res.ids.length} soru seçildi; ${missing.length} bölüm eksik kaldı. Havuza soru ekleyin veya listeden elle tamamlayın.`
             : `✓ ${res.ids.length} soruluk sınav hazır (~${res.sure} dk). Aşağıdaki listeden düzenleyip önizleyebilirsiniz.`}
+          ${range ? `<br><small>Seviye filtresi: <strong>${escapeHtml(range.label)}</strong> — bu aralığın dışındaki sorular kullanılmadı.</small>` : ''}
           ${res.seenCount ? `<br><small>Hedefin bu sınavdan daha önce gördüğü ${res.seenCount} soru hariç tutuldu.</small>` : ''}
         </div>
         <table class="eb-auto-table">
@@ -1698,7 +1756,8 @@ const AdminModule = (() => {
     const rep = document.getElementById('ebAutoReport');
     const bp = BP();
     if (!exam || !rep || !bp) return;
-    const units = poolUnits(exam);
+    const range = autoLevelRange();
+    const units = poolUnits(exam, range);
     const seen = seenIdsForTarget(target);
     const showSeen = target !== 'tumu' && seen.size > 0;
 
@@ -1723,7 +1782,7 @@ const AdminModule = (() => {
     const fmt = n => (isFinite(n) ? n : 0);
 
     rep.innerHTML = `
-      <div class="eb-auto-sum">📊 <strong>${escapeHtml(exam)}</strong> havuzu: ${App.state.questions.filter(q => q.sinav_turu === exam).length} soru.
+      <div class="eb-auto-sum">📊 <strong>${escapeHtml(exam)}</strong> havuzu: ${App.state.questions.filter(q => q.sinav_turu === exam).length} soru${range ? ` · seviye filtresi <strong>${escapeHtml(range.label)}</strong>: ${units.reduce((n, u) => n + u.ids.length, 0)} soru${units.unlabeled ? ` (${units.unlabeled} seviyesiz soru hariç)` : ''}` : ''}.
         Bu havuzla çıkabilecek tam form sayısı → Kısa: <strong>${fmt(forms.kisa)}</strong> · Uzun: <strong>${fmt(forms.uzun)}</strong> · Tam: <strong>${fmt(forms.tam)}</strong>
         ${showSeen ? `<br><small>Seçili hedef için (görülen sorular hariç) → Kısa: ${fmt(seenForms.kisa)} · Uzun: ${fmt(seenForms.uzun)} · Tam: ${fmt(seenForms.tam)}</small>` : ''}
         <br><small>Tekrarsız 1 seviye tespit + 2 deneme için her satırda en az "Tam" sütununun 3 katı kadar soru önerilir.</small>
@@ -3848,7 +3907,7 @@ const AdminModule = (() => {
     openQuestionEditor, closeQuestionEditor, editQuestionFromPool,
     openQuestionPreview, closeQuestionPreview, qpStep, qpEdit, qpDelete, qpMedia,
     poolRowClick, updatePoolSelBar, clearPoolSelection, examFromSelectedPool, ebStickyPreview,
-    ebAutoGenerate, ebAutoExamChanged, ebAutoTargetChanged, ebPoolStatus,
+    ebAutoGenerate, ebAutoExamChanged, ebAutoTargetChanged, ebAutoLevelChanged, ebPoolStatus,
     ebRender: renderExamBuilder, ebToggle, ebAddFiltered, ebAddRandom, ebMove, ebRemove, ebClear, ebSortBySkill, ebTogglePreview,
     renderQuestionsPool,
     toggleSelectAllPool,
