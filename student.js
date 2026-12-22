@@ -52,6 +52,7 @@ const StudentModule = (() => {
     renderVocabFlashcards();
     renderAssignments();
     renderNotes();
+    if (typeof Documents !== 'undefined') Documents.renderStudent();
   }
 
   function onLogout() {

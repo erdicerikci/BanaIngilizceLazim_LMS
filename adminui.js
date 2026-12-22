@@ -513,12 +513,14 @@ const AdminUI = (() => {
         ${go('panel-adm-exam', '📝', 'Sınav Oluştur')}
         ${go('panel-adm-add-student', '➕', 'Öğrenci Ekle')}
         ${go('panel-adm-lessonprep', '🎓', 'Ders Hazırlığı')}
+        ${go('panel-adm-documents', '📁', 'Belgeler')}
         ${go('panel-adm-notes', '📚', 'Ders & Notlar')}
         ${go('panel-adm-settings', '⚙️', 'Ayarlar')}
         <button type="button" onclick="AdminUI.closeMore(); AdminModule.openStageMode()"><span>🎥</span>Sahne Modu</button>
         <button type="button" onclick="AdminUI.closeMore(); document.getElementById('gsearchInput').focus()"><span>🔎</span>Ara</button>` : `
         ${go('panel-stu-errors', '📓', 'Hata Defterim')}
-        ${go('panel-stu-notes', '📚', 'Ders Notlarım')}`}
+        ${go('panel-stu-notes', '📚', 'Ders Notlarım')}
+        ${go('panel-stu-documents', '📁', 'Belgelerim')}`}
       <button type="button" onclick="AdminUI.closeMore(); App.openPasswordModal(false)"><span>🔑</span>Şifre</button>
       <button type="button" onclick="AdminUI.closeMore(); App.logout()"><span>🚪</span>Çıkış</button>
     </div>`;

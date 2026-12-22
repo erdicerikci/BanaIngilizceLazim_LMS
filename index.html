@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=6.5" />
+  <link rel="stylesheet" href="style.css?v=6.6" />
 </head>
 <body>
 
@@ -83,6 +83,7 @@
           <button type="button" class="menu-sub" data-panel="panel-adm-exam" onclick="App.openPanel('panel-adm-exam')"><span class="mi">📝</span>Sınav Oluştur</button>
           <button type="button" class="menu-sub" data-panel="panel-adm-assignments" onclick="App.openPanel('panel-adm-assignments')"><span class="mi">✅</span>Ödevler &amp; Onay <span id="navPendingBadge" class="nav-badge" style="display:none;">0</span></button>
           <button type="button" class="menu-sub" data-panel="panel-adm-lessonprep" onclick="App.openPanel('panel-adm-lessonprep')"><span class="mi">🎓</span>Ders Hazırlığı</button>
+          <button type="button" class="menu-sub" data-panel="panel-adm-documents" onclick="App.openPanel('panel-adm-documents')"><span class="mi">📁</span>Belgeler</button>
           <button type="button" class="menu-sub" data-panel="panel-adm-notes" onclick="App.openPanel('panel-adm-notes')"><span class="mi">📚</span>Ders &amp; Notlar</button>
           <button type="button" class="menu-sub" data-panel="panel-adm-settings" onclick="App.openPanel('panel-adm-settings')"><span class="mi">⚙️</span>Ayarlar</button>
         </nav>
@@ -103,6 +104,7 @@
           <button type="button" class="menu-sub" data-panel="panel-stu-vocab" onclick="App.openPanel('panel-stu-vocab')"><span class="mi">🃏</span>Flash Kartlar</button>
           <button type="button" class="menu-sub" data-panel="panel-stu-assignments" onclick="App.openPanel('panel-stu-assignments')"><span class="mi">✍️</span>Ödevlerim</button>
           <button type="button" class="menu-sub" data-panel="panel-stu-notes" onclick="App.openPanel('panel-stu-notes')"><span class="mi">📚</span>Ders Notlarım</button>
+          <button type="button" class="menu-sub" data-panel="panel-stu-documents" onclick="App.openPanel('panel-stu-documents')"><span class="mi">📁</span>Belgelerim</button>
         </nav>
       </div>
 
@@ -516,6 +518,10 @@
           <div id="lessonPrepRoot"></div>
         </section>
 
+        <section id="panel-adm-documents" class="panel">
+          <div id="docAdminRoot"></div>
+        </section>
+
         <section id="panel-adm-notes" class="panel">
           <div class="card">
             <div class="row-flex" style="justify-content:space-between;">
@@ -746,6 +752,10 @@
 
         <section id="panel-stu-notes" class="panel">
           <div id="stuNotesList"></div>
+        </section>
+
+        <section id="panel-stu-documents" class="panel">
+          <div id="stuDocsList"></div>
         </section>
 
       </main>
@@ -1070,14 +1080,15 @@
 
   <div id="toast" class="toast"></div>
 
-  <script src="report.js?v=6.5"></script>
-  <script src="precheck.js?v=6.5"></script>
-  <script src="runner.js?v=6.5"></script>
-  <script src="student.js?v=6.5"></script>
-  <script src="blueprints.js?v=6.5"></script>
-  <script src="lessonprep.js?v=6.5"></script>
-  <script src="admin.js?v=6.5"></script>
-  <script src="adminui.js?v=6.5"></script>
-  <script src="app.js?v=6.5"></script>
+  <script src="report.js?v=6.6"></script>
+  <script src="precheck.js?v=6.6"></script>
+  <script src="runner.js?v=6.6"></script>
+  <script src="student.js?v=6.6"></script>
+  <script src="blueprints.js?v=6.6"></script>
+  <script src="lessonprep.js?v=6.6"></script>
+  <script src="documents.js?v=6.6"></script>
+  <script src="admin.js?v=6.6"></script>
+  <script src="adminui.js?v=6.6"></script>
+  <script src="app.js?v=6.6"></script>
 </body>
 </html>

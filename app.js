@@ -24,6 +24,7 @@ const App = (() => {
     questions: [],
     lessonPlans: [],
     myCards: [],
+    documents: [],
     assignments: [],
     notes: [],
     placementSets: [],
@@ -42,6 +43,7 @@ const App = (() => {
     'panel-adm-exam': 'Sınav Oluştur',
     'panel-adm-notes': 'Canlı Ders & Notlar',
     'panel-adm-lessonprep': 'Ders Hazırlığı',
+    'panel-adm-documents': 'Belgeler',
     'panel-adm-assignments': 'Ödevler & AI Onay',
     'panel-adm-settings': 'Sistem Ayarları',
     'panel-stu-workspace': 'Çalışma Masam',
@@ -49,7 +51,8 @@ const App = (() => {
     'panel-stu-errors': 'Hata Defterim',
     'panel-stu-vocab': 'Kelime Flash Kartları',
     'panel-stu-assignments': 'Ödevlerim',
-    'panel-stu-notes': 'Ders Notlarım'
+    'panel-stu-notes': 'Ders Notlarım',
+    'panel-stu-documents': 'Belgelerim'
   };
 
   /** Öğrenci oynatıcılarında indirme seçeneğini ve sağ tık menüsünü kapatır (admin etkilenmez). */
@@ -477,6 +480,7 @@ const App = (() => {
       if (tip === 'yeni_odev' || tip === 'geri_bildirim') openPanel('panel-stu-assignments');
       else if (tip === 'ders_notu') openPanel('panel-stu-notes');
       else if (tip === 'hata_karti') openPanel('panel-stu-errors');
+      else if (tip === 'belge') openPanel('panel-stu-documents');
     }
 
     await refreshAll();
@@ -855,6 +859,7 @@ const App = (() => {
       };
       if (opts && opts.materyal) req.materyal = true;   // yalnızca yönetici: ortak materyal klasörü
       if (opts && opts.ders) req.ders = true;           // yalnızca yönetici: ders hazırlığı (öğrenci okuyamaz)
+      if (opts && opts.belge) { req.belge = true; req.dosya_adi = opts.dosya_adi || ''; }   // yalnızca yönetici: Belgeler
       return await apiCall(req);
     } catch (err) {
       return { ok: false, error: 'Dosya hazırlanamadı: ' + err.message };
@@ -975,7 +980,7 @@ const App = (() => {
 
     // Yönetici: hafif liste (tam soru gerektiğinde ensureFull ile gelir). Eski Kod.gs ise tam listeye dönülür.
     const qAction = adminMode ? 'getQuestionIndex' : 'getQuestions';
-    const [qRes0, aRes, nRes, pRes, notifRes, setRes] = await Promise.all([
+    const [qRes0, aRes, nRes, pRes, notifRes, setRes, docRes] = await Promise.all([
       needQuestions ? apiCall({ action: qAction }) : Promise.resolve(null),
       apiCall(adminMode
         ? { action: 'getAssignments' }
@@ -989,7 +994,8 @@ const App = (() => {
         rol: adminMode ? 'admin' : 'ogrenci',
         kullanici_adi: effUser.kullanici_adi
       }),
-      apiCall({ action: 'getPublicSettings' })
+      apiCall({ action: 'getPublicSettings' }),
+      apiCall({ action: 'getDocuments' })   // yönetici hepsini, öğrenci kendisine yönelik olanları alır
     ]);
 
     let qRes = qRes0;
@@ -1026,6 +1032,7 @@ const App = (() => {
     if (pRes.ok) state.placementSets = pRes.data || [];
     if (notifRes.ok) state.notifications = notifRes.data || [];
     if (setRes.ok) state.settings = setRes.data || {};
+    if (docRes && docRes.ok) state.documents = docRes.data || [];
 
     // Öğrencinin hocadan gelen okunur kartları (Hata Defteri) / yöneticinin ders planları
     if (!adminMode) {

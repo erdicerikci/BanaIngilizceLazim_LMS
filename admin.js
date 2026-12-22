@@ -24,6 +24,7 @@ const AdminModule = (() => {
     renderAsnMaterials();
     populateSettingsForm();
     if (typeof LessonPrep !== 'undefined') LessonPrep.renderIfIdle();
+    if (typeof Documents !== 'undefined') Documents.renderIfIdle();
     if (profileState.username && document.getElementById('panel-adm-student-profile')?.classList.contains('active')) {
       renderStudentProfile();
     }
