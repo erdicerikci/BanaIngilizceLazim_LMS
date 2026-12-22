@@ -973,8 +973,10 @@ const App = (() => {
     const qKey = `${state.currentUser.kullanici_adi}|${adminMode ? 'a' : 's'}`;
     const needQuestions = state.questionsKey !== qKey || state.questionsDirty;
 
-    const [qRes, aRes, nRes, pRes, notifRes, setRes] = await Promise.all([
-      needQuestions ? apiCall({ action: 'getQuestions' }) : Promise.resolve(null),
+    // Yönetici: hafif liste (tam soru gerektiğinde ensureFull ile gelir). Eski Kod.gs ise tam listeye dönülür.
+    const qAction = adminMode ? 'getQuestionIndex' : 'getQuestions';
+    const [qRes0, aRes, nRes, pRes, notifRes, setRes] = await Promise.all([
+      needQuestions ? apiCall({ action: qAction }) : Promise.resolve(null),
       apiCall(adminMode
         ? { action: 'getAssignments' }
         : { action: 'getAssignments', kullanici_adi: effUser.kullanici_adi, grup_sinif: effUser.grup_sinif }),
@@ -990,8 +992,15 @@ const App = (() => {
       apiCall({ action: 'getPublicSettings' })
     ]);
 
+    let qRes = qRes0;
+    if (adminMode && qRes0 && !qRes0.ok) qRes = await apiCall({ action: 'getQuestions' });
+    else if (qRes && qRes.ok && Array.isArray(qRes.rows)) {
+      // Hafif liste sütun + satır olarak gelir: nesnelere çevir
+      const cols = qRes.cols || [];
+      qRes = { ok: true, data: qRes.rows.map(r => { const o = { _lite: 1 }; cols.forEach((c, i) => { o[c] = r[i]; }); return o; }) };
+    }
     if (qRes && qRes.ok) {
-      state.questions = (qRes.data || []).map(cleanQuestionOptions);
+      state.questions = (qRes.data || []).map(q => (q._lite ? q : cleanQuestionOptions(q)));
       state.questionsKey = qKey;
       state.questionsDirty = false;
     }
@@ -1083,6 +1092,40 @@ const App = (() => {
     });
   }
 
+  /** Yönetici paneli: hafif listedeki soruların tam halini (metin, seçenekler, cevap, açıklama) çeker. Öğrenci tarafında işlem yapmaz. */
+  let fullQueue = Promise.resolve(true);
+  const lite = q => q && q._lite && !q._gone;
+
+  function needsFull(ids) {
+    const byId = new Map(state.questions.map(q => [String(q.soru_id).trim(), q]));
+    return (ids || []).some(id => lite(byId.get(String(id).trim())));
+  }
+
+  function ensureFull(ids) {
+    fullQueue = fullQueue.then(async () => {
+      const byId = new Map(state.questions.map(q => [String(q.soru_id).trim(), q]));
+      const need = Array.from(new Set((ids || []).map(x => String(x).trim()))).filter(id => lite(byId.get(id)));
+      for (let i = 0; i < need.length; i += 120) {
+        const chunk = need.slice(i, i + 120);
+        const res = await apiCall({ action: 'getQuestionsByIds', ids: chunk });
+        if (!res || !res.ok) return false;
+        const got = new Set();
+        (res.data || []).forEach(full => {
+          const id = String(full.soru_id).trim();
+          got.add(id);
+          const cur = byId.get(id);
+          if (!cur) return;
+          Object.assign(cur, cleanQuestionOptions(full));
+          delete cur._lite;
+          delete cur._ms;
+        });
+        chunk.forEach(id => { if (!got.has(id)) { const cur = byId.get(id); if (cur) cur._gone = 1; } });   // arada silinmiş
+      }
+      return true;
+    }).catch(() => false);
+    return fullQueue;
+  }
+
   const QUESTION_MUTATIONS = new Set(['addQuestion', 'bulkAddQuestions', 'updateQuestion', 'deleteQuestion', 'updateQuestionsMedia']);
 
   async function apiCall(payload) {
@@ -1167,6 +1210,8 @@ const App = (() => {
     renderUploadedFileHtml,
     renderMaterialsHtml,
     questionTypeOf,
+    ensureFull,
+    needsFull,
     loadUploadedFile,
     refreshAll,
     apiCall,

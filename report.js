@@ -310,9 +310,18 @@ const ReportModule = (() => {
     return (App.state.assignments || []).find(a => String(a.odev_id) === String(odevId));
   }
 
-  function open(odevId, audience) {
+  function rowQuestionIds(row) {
+    const ids = [];
+    try { (parse(row.ogrenci_cevabi_json, {}).answers || []).forEach(a => a && a.soru_id && ids.push(a.soru_id)); } catch { /* yok say */ }
+    try { (parse(row.soru_veya_icerik_json, {}).question_ids || []).forEach(id => ids.push(id)); } catch { /* yok say */ }
+    return ids;
+  }
+
+  async function open(odevId, audience) {
     const row = findRow(odevId);
     if (!row) return App.showToast('Rapor için kayıt bulunamadı.');
+    const ids = rowQuestionIds(row);
+    if (App.needsFull(ids)) await App.ensureFull(ids);
     const m = buildModel(row);
     const modal = document.getElementById('reportModal');
     const body = document.getElementById('reportBody');
@@ -338,8 +347,8 @@ const ReportModule = (() => {
     setTimeout(() => window.print(), 80);
   }
 
-  function openAndPrint(odevId, audience) {
-    open(odevId, audience);
+  async function openAndPrint(odevId, audience) {
+    await open(odevId, audience);
     setTimeout(print, 250);
   }
 

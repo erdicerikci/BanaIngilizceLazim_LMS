@@ -570,7 +570,8 @@ const AdminModule = (() => {
     if (value) el.value = value;
   }
 
-  function editQuestion(soruId) {
+  async function editQuestion(soruId) {
+    await App.ensureFull([soruId]);
     const q = App.state.questions.find(x => String(x.soru_id) === String(soruId));
     if (!q) return App.showToast('Soru bulunamadı.');
     editingQuestionId = String(q.soru_id);
@@ -726,10 +727,20 @@ const AdminModule = (() => {
   const mediaEditor = { ids: [], items: [], mode: 'degistir', kind: 'Okuma Parçası' };
 
   function mediaTypesOfQuestion(q) {
+    if (q._lite) return (q._ms || []).map(x => x[0]);
     return App.splitMedia(q.ust_metin_veya_ses).map(part => App.mediaTypeOf(part));
   }
 
   function mediaChipsHtml(q) {
+    if (q._lite) {
+      const ms = q._ms || [];
+      if (!ms.length) return '<span class="me-chip me-chip-empty">Medya yok</span>';
+      return ms.map(([type, txt]) => {
+        const info = MEDIA_TYPE_INFO[type] || MEDIA_TYPE_INFO.text;
+        const short = type === 'text' ? txt.slice(0, 42) + (txt.length > 42 ? '…' : '') : '';
+        return `<span class="me-chip me-chip-${type}">${info.icon} ${info.label}${short ? ': ' + escapeHtml(short) : ''}</span>`;
+      }).join('');
+    }
     const parts = App.splitMedia(q.ust_metin_veya_ses);
     if (!parts.length) return '<span class="me-chip me-chip-empty">Medya yok</span>';
     return parts.map(part => {
@@ -741,9 +752,10 @@ const AdminModule = (() => {
     }).join('');
   }
 
-  function openMediaEditor(ids) {
+  async function openMediaEditor(ids) {
     const list = (ids || []).filter(Boolean);
     if (!list.length) return App.showToast('Önce en az bir soru seçin.');
+    if (list.length === 1) await App.ensureFull(list);
 
     mediaEditor.ids = list;
     mediaEditor.kind = 'Okuma Parçası';
@@ -938,6 +950,16 @@ const AdminModule = (() => {
     await App.refreshAll();
   }
 
+  function mediaSummaryOf(q) {
+    if (q._lite) {
+      return (q._ms || []).map(([type, txt]) => {
+        const info = MEDIA_TYPE_INFO[type] || MEDIA_TYPE_INFO.text;
+        return type === 'text' ? txt : `${info.icon} ${info.label}`;
+      }).join(' · ');
+    }
+    return mediaSummaryText(q.ust_metin_veya_ses);
+  }
+
   function mediaSummaryText(raw) {
     const parts = App.splitMedia(raw);
     if (!parts.length) return '';
@@ -1078,6 +1100,7 @@ const AdminModule = (() => {
   /** Ortak kayıt (ses) veya ortak uzun parça (okuma metni) anahtarı; yoksa ''. */
   function groupKeyOf(q) {
     if (q._groupKey !== undefined) return q._groupKey;
+    if (q._gk !== undefined) { q._groupKey = q._gk; return q._gk; }
     let key = '';
     const parts = App.splitMedia(q.ust_metin_veya_ses);
     const audio = parts.find(p => App.mediaTypeOf(p) === 'audio');
@@ -1217,7 +1240,7 @@ const AdminModule = (() => {
               ${levelLabel(q) ? `<span class="badge">${escapeHtml(levelLabel(q))}</span>` : ''}
               ${size > 1 ? `<span class="badge eb-grp" title="Ortak kayıt/parça: birlikte eklenir">🔗 ${size}'lü grup</span>` : ''}
             </span>
-            <span class="eb-stem">${escapeHtml(String(q.soru_kok || mediaSummaryText(q.ust_metin_veya_ses) || '').slice(0, 160))}</span>
+            <span class="eb-stem">${escapeHtml(String(q.soru_kok || mediaSummaryOf(q) || '').slice(0, 160))}</span>
           </span>
         </label>`;
     }).join('') + (rows.length > LIMIT ? `<p class="eb-empty">İlk ${LIMIT} soru gösteriliyor; filtreyi daraltın.</p>` : '')
@@ -1265,7 +1288,7 @@ const AdminModule = (() => {
                 <span class="eb-no">${n}</span>
                 <span class="eb-sel-main">
                   <small>${escapeHtml(q.beceri || '')}${levelLabel(q) ? ' · ' + escapeHtml(levelLabel(q)) : ''}</small>
-                  <span>${escapeHtml(String(q.soru_kok || mediaSummaryText(q.ust_metin_veya_ses) || '').slice(0, 90))}</span>
+                  <span>${escapeHtml(String(q.soru_kok || mediaSummaryOf(q) || '').slice(0, 90))}</span>
                 </span>
                 ${i === 0 ? `
                   <span class="eb-sel-btns">
@@ -1460,6 +1483,11 @@ const AdminModule = (() => {
     if (!box) return;
     const qs = getSelectedExamQuestions();
     if (!qs.length) { box.innerHTML = '<p class="eb-empty">Önizlemek için soru ekleyin.</p>'; return; }
+    if (App.needsFull(examSel)) {
+      box.innerHTML = '<p class="eb-empty">⏳ Sorular yükleniyor…</p>';
+      App.ensureFull(examSel).then(ok => { if (ok) ebRenderPreview(); else box.innerHTML = '<p class="eb-empty">Sorular yüklenemedi. Sayfayı yenileyip tekrar deneyin.</p>'; });
+      return;
+    }
     const title = document.getElementById('examSheetTitle')?.value.trim() || 'Sınav';
     box.innerHTML = ebPreviewMode === 'paper' ? paperSheetHtml(qs, title, false) : studentPreviewHtml(qs);
   }
@@ -1852,7 +1880,8 @@ const AdminModule = (() => {
     App.openPanel('panel-adm-assignments');
   }
 
-  function buildPrintableExamSheet() {
+  async function buildPrintableExamSheet() {
+    await App.ensureFull(examSel);
     const title = document.getElementById('examSheetTitle')?.value.trim() || 'Çalışma Kağıdı';
     const qs = getSelectedExamQuestions();
     const preview = document.getElementById('printableExamPreview');
@@ -2365,9 +2394,10 @@ const AdminModule = (() => {
     }
   }
 
-  function stageStartPlan(id) {
+  async function stageStartPlan(id) {
     const plan = (App.state.lessonPlans || []).find(p => p.plan_id === id);
     if (!plan) return;
+    try { await App.ensureFull((JSON.parse(plan.ogeler_json || '[]') || []).filter(x => x.tur === 'havuz').map(x => x.soru_id)); } catch { /* sahne tek tek tamamlar */ }
     const items = LessonPrep.toStageItems(plan);
     stageOpenOverlay();
     const sel = document.getElementById('stageNoteStudent');
@@ -2823,6 +2853,18 @@ const AdminModule = (() => {
     </div>`;
   }
 
+  /** Sahne listesindeki kopya hâlâ hafifse, havuzda tam hali inmişse alanları ona taşır. */
+  function stageHydrate(q) {
+    const full = App.state.questions.find(x => x.soru_id === q.soru_id);
+    if (!full || full === q) return;
+    if (full._gone) { q._gone = 1; return; }
+    if (full._lite) return;
+    const keep = {};
+    ['_plan', '_pi', '_student', '_kind'].forEach(k => { if (q[k] !== undefined) keep[k] = q[k]; });
+    Object.assign(q, full, keep);
+    delete q._lite; delete q._ms;
+  }
+
   function renderStageBoard() {
     const board = document.getElementById('stageBoardContent');
     if (!board) return;
@@ -2843,6 +2885,19 @@ const AdminModule = (() => {
     }
 
     const q = stageQuestions[stageIndex];
+    if (q._lite) stageHydrate(q);
+    if (q._lite && !q._gone && !q._tried) {
+      // Tam soru henüz inmedi: bu soruyu ve sıradaki birkaçını çek, sonra yeniden çiz
+      q._tried = 1;
+      board.innerHTML = '<p style="color:#cbd5e1;">⏳ Soru yükleniyor…</p>';
+      App.ensureFull(stageQuestions.slice(stageIndex, stageIndex + 6).map(x => x.soru_id)).then(() => {
+        if (stageIsOpen() && stageQuestions[stageIndex] === q) renderStageBoard();
+      });
+      return;
+    }
+    if (stageQuestions[stageIndex + 1] && stageQuestions[stageIndex + 1]._lite) {
+      App.ensureFull(stageQuestions.slice(stageIndex + 1, stageIndex + 7).map(x => x.soru_id));   // arka planda hazırla
+    }
     if (['file', 'note', 'link', 'words'].includes(q._kind)) {
       board.innerHTML = stageOtherBoardHtml(q);
       if (q._kind === 'file') stageHydrateFiles(board);
@@ -3180,8 +3235,15 @@ const AdminModule = (() => {
     return String(name || '?').trim().split(/\s+/).slice(0, 2).map(w => w[0] || '').join('').toUpperCase() || '?';
   }
 
-  function openStudentProfile(username) {
+  async function openStudentProfile(username) {
     if (!username) return;
+    const u = String(username).trim().toLowerCase();
+    const ids = [];
+    (App.state.assignments || []).forEach(a => {
+      if (String(a.hedef_kullanici_veya_grup || '').trim().toLowerCase() !== u) return;
+      try { (JSON.parse(a.ogrenci_cevabi_json || '{}').answers || []).forEach(x => x && x.soru_id && ids.push(x.soru_id)); } catch { /* yok say */ }
+    });
+    if (ids.length) await App.ensureFull(ids);
     profileState.username = username;
     profileState.tab = 'overview';
     renderStudentProfile();
@@ -3736,8 +3798,8 @@ const AdminModule = (() => {
       ${meta ? `<div class="qp-meta">${meta}</div>` : ''}`;
   }
 
-  function openQuestionPreview(id) {
-    const q = qById(id);
+  async function openQuestionPreview(id) {
+    let q = qById(id);
     const modal = document.getElementById('qPreviewModal');
     if (!q || !modal) return App.showToast('Soru bulunamadı.');
     const body = document.getElementById('qpBody');
@@ -3745,6 +3807,18 @@ const AdminModule = (() => {
     qp.id = String(q.soru_id);
     const nav = poolNavIds();
     const i = nav.indexOf(qp.id);
+    if (q._lite) {
+      // Tam soru henüz inmedi: pencereyi hemen aç, soruyu çekince doldur
+      body.innerHTML = '<p class="eb-empty">⏳ Soru yükleniyor…</p>';
+      modal.style.display = 'flex';
+      document.body.classList.add('q-modal-open');
+      await App.ensureFull([id]);
+      if (qp.id !== String(id)) return;      // bu arada başka soruya geçildi
+      q = qById(id);
+      if (!q || q._lite) { body.innerHTML = '<p class="eb-empty">Soru yüklenemedi.</p>'; return; }
+    }
+    // Komşu soruları arka planda hazırla (ileri/geri gezinme anında olsun)
+    if (i >= 0) App.ensureFull(nav.slice(Math.max(0, i - 2), i + 6));
     document.getElementById('qpPos').textContent = i >= 0 ? `${i + 1} / ${nav.length}` : '';
     document.getElementById('qpTitle').innerHTML = [q.sinav_turu, q.beceri, levelLabel(q), q.soru_tipi]
       .filter(Boolean).map(t => `<span class="badge">${escapeHtml(t)}</span>`).join('') + `<code class="qp-id">${escapeHtml(q.soru_id)}</code>`;

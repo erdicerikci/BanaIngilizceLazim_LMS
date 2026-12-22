@@ -279,6 +279,10 @@ const TestRunner = (() => {
   function start(assignment, isPlacement, precheck) {
     const meta = parse(assignment.soru_veya_icerik_json, {});
     const qIds = meta.question_ids || [];
+    if (App.needsFull(qIds)) {      // yönetici hafif listesi: tam soruları çekip yeniden başlat
+      App.ensureFull(qIds).then(() => start(assignment, isPlacement, precheck));
+      return;
+    }
     const questions = qIds.map(id => App.state.questions.find(q => q.soru_id === id)).filter(Boolean);
     if (!questions.length) return App.showToast('Bu teste ait soru bulunamadı.');
 
