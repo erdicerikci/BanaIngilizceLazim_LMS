@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=6.3" />
+  <link rel="stylesheet" href="style.css?v=6.5" />
 </head>
 <body>
 
@@ -1007,7 +1007,7 @@
     <div class="stage-header">
       <div>
         <strong style="font-size:1.1rem;">🎥 Canlı Ders Sahne Modu</strong>
-        <div style="font-size:0.82rem; color:#cbd5e1;">Ekran paylaşımı için soru, çözüm ve canlı ders notu sahnesi</div>
+        <div class="stage-sub" style="font-size:0.82rem;">Ekran paylaşımı için soru, çözüm ve canlı ders notu sahnesi</div>
       </div>
       <div class="row-flex stage-tools">
         <div class="stage-search-wrap">
@@ -1021,6 +1021,8 @@
           <button type="button" onclick="AdminModule.stageFont(-1)" title="Yazıyı küçült">A−</button>
           <button type="button" onclick="AdminModule.stageFont(1)" title="Yazıyı büyüt">A+</button>
         </div>
+        <button type="button" class="btn-secondary btn-sm" id="stageThemeBtn" onclick="AdminModule.stageSetTheme()" title="Koyu / Standart tema">🌙</button>
+        <button type="button" class="btn-secondary btn-sm" id="stagePaletteBtn" onclick="AdminModule.stagePaletteToggle()" title="Renkler: yazı rengi ve vurgu rengi">🎨</button>
         <button type="button" class="btn-secondary btn-sm" id="stageFocusBtn" onclick="AdminModule.stageFocus()" title="Notları gizle, soruyu tam ekran göster (F)">⛶ Odak</button>
         <button type="button" class="btn-secondary btn-sm" onclick="AdminModule.stageHelp()" title="Klavye kısayolları">⌨ ?</button>
         <button type="button" class="btn-danger btn-sm" onclick="AdminModule.closeStageMode()">Sahneyi Kapat</button>
@@ -1032,26 +1034,27 @@
     </div>
 
     <div id="stageQueue" class="stage-queue"></div>
+    <div id="stagePalette" class="stage-palette"></div>
 
     <div class="stage-board stage-split-layout">
       <div id="stageBoardContent" class="stage-main-pane"></div>
 
       <aside class="stage-notes-pane">
-        <h3 style="margin-top:0; color:#f8fafc;">📝 Canlı Ders Tahtası & Notlar</h3>
-        <p style="font-size:0.82rem; color:#94a3b8; margin-top:0;">Ders sırasında aldığınız notları ve kelimeleri doğrudan ders notlarına kaydedin.</p>
+        <h3 class="stage-pane-title" style="margin-top:0;">📝 Canlı Ders Tahtası & Notlar</h3>
+        <p class="stage-pane-hint" style="font-size:0.82rem; margin-top:0;">Ders sırasında aldığınız notları ve kelimeleri doğrudan ders notlarına kaydedin.</p>
 
-        <label for="stageNoteStudent" style="color:#e2e8f0;">Öğrenci (İsteğe Bağlı)</label>
+        <label for="stageNoteStudent">Öğrenci (İsteğe Bağlı)</label>
         <select id="stageNoteStudent">
           <option value="">-- Tüm Öğrenciler / Genel --</option>
         </select>
 
-        <label for="stageNoteTitle" style="color:#e2e8f0;">Ders Konusu</label>
+        <label for="stageNoteTitle">Ders Konusu</label>
         <input type="text" id="stageNoteTitle" placeholder="ör: Relative Clauses & Canlı Çözüm" />
 
-        <label for="stageNoteBody" style="color:#e2e8f0;">Canlı Ders Notu</label>
+        <label for="stageNoteBody">Canlı Ders Notu</label>
         <textarea id="stageNoteBody" rows="7" placeholder="Tahtaya yazılan kurallar, örnek cümleler..."></textarea>
 
-        <label for="stageNoteVocab" style="color:#e2e8f0;">Ders Kelimeleri (Virgülle ayırın)</label>
+        <label for="stageNoteVocab">Ders Kelimeleri (Virgülle ayırın)</label>
         <input type="text" id="stageNoteVocab" placeholder="ör: assume, clarify, demonstrate" />
 
         <div style="margin-top:14px;">
@@ -1067,14 +1070,14 @@
 
   <div id="toast" class="toast"></div>
 
-  <script src="report.js?v=6.3"></script>
-  <script src="precheck.js?v=6.3"></script>
-  <script src="runner.js?v=6.3"></script>
-  <script src="student.js?v=6.3"></script>
-  <script src="blueprints.js?v=6.3"></script>
-  <script src="lessonprep.js?v=6.3"></script>
-  <script src="admin.js?v=6.3"></script>
-  <script src="adminui.js?v=6.3"></script>
-  <script src="app.js?v=6.3"></script>
+  <script src="report.js?v=6.5"></script>
+  <script src="precheck.js?v=6.5"></script>
+  <script src="runner.js?v=6.5"></script>
+  <script src="student.js?v=6.5"></script>
+  <script src="blueprints.js?v=6.5"></script>
+  <script src="lessonprep.js?v=6.5"></script>
+  <script src="admin.js?v=6.5"></script>
+  <script src="adminui.js?v=6.5"></script>
+  <script src="app.js?v=6.5"></script>
 </body>
 </html>

@@ -1462,6 +1462,8 @@ td.act-inline { white-space:nowrap; }
 .stage-nav { display:flex; justify-content:space-between; gap:10px; margin-top:22px; flex-wrap:wrap; }
 .stage-nav button { min-width:140px; padding:12px 18px; font-size:1rem; }
 .stage-media .audio-card { transform-origin:left top; }
+/* Okuma parçası kutusu açık renkli; Sahne'nin koyu temasındaki açık yazı rengini miras almasın (beyaz üstüne beyaz) */
+.stage-media div[style*="surface-sunk"] { color:#0f172a; }
 .stage-notes-pane label { color:#e2e8f0; }
 .stage-note-status { margin-top:8px; font-size:.85rem; color:#6ee7b7; min-height:1.2em; opacity:0; transition:opacity .2s; }
 .stage-note-status.show { opacity:1; }
@@ -1802,3 +1804,147 @@ input[type="datetime-local"]:hover { border-color:#a5b4fc; }
 .tcard-note { background:#eef2ff; border-radius:10px; padding:8px 12px; }
 .lp-row input, .lp-row select { width:100%; }
 .lp-editor .lp-row input { padding:9px 12px; }
+
+/* ==========================================================================
+   Sahne Modu — tema (Koyu / Standart), yazı rengi ve vurgu rengi paleti
+   ========================================================================== */
+.stage-overlay { --stage-accent: #4f46e5; }
+.stage-sub { color:#cbd5e1; }
+.stage-muted { color:#94a3b8; }
+
+/* Vurgu rengi (yalnızca seçildiyse) */
+.stage-overlay.has-accent .stage-progress span { background: linear-gradient(90deg, color-mix(in srgb, var(--stage-accent) 60%, white), var(--stage-accent)); }
+.stage-overlay.has-accent .stage-header { border-bottom: 2px solid var(--stage-accent); }
+.stage-overlay.has-accent .stage-qhead .badge { background: color-mix(in srgb, var(--stage-accent) 24%, transparent); color: color-mix(in srgb, var(--stage-accent) 55%, white); }
+.stage-overlay.has-accent .stage-opt .option-letter { background: color-mix(in srgb, var(--stage-accent) 28%, white); color: #111827; }
+.stage-overlay.has-accent .stage-nav .btn-primary,
+.stage-overlay.has-accent .stage-card .btn-primary,
+.stage-overlay.has-accent #stageFocusBtn.on,
+.stage-overlay.has-accent .stage-selbar { background: var(--stage-accent); color: #fff; }
+.stage-overlay.has-accent .stage-test:hover { border-color: var(--stage-accent); }
+.stage-overlay.has-accent .stage-actions button:hover { border-color: var(--stage-accent); }
+
+/* Yazı rengi (yalnızca seçildiyse) */
+.stage-overlay.has-text .stage-main-pane,
+.stage-overlay.has-text .stage-stem,
+.stage-overlay.has-text .stage-opt,
+.stage-overlay.has-text .stage-counter,
+.stage-overlay.has-text .stage-note-body,
+.stage-overlay.has-text .stage-start-title { color: var(--stage-text); }
+
+/* Standart (açık) tema */
+.stage-overlay.light { background:#f1f5f9; color:#0f172a; }
+.stage-overlay.light .stage-header { background:#ffffff; border-bottom-color:#e2e8f0; }
+.stage-overlay.light .stage-sub { color:#64748b; }
+.stage-overlay.light .stage-muted { color:#64748b; }
+.stage-overlay.light .stage-main-pane,
+.stage-overlay.light .stage-notes-pane { background:#ffffff; border-color:#e2e8f0; box-shadow:0 10px 26px rgba(15,23,42,.08); }
+.stage-overlay.light .stage-main-pane { color:#0f172a; }
+.stage-overlay.light .stage-notes-pane input,
+.stage-overlay.light .stage-notes-pane select,
+.stage-overlay.light .stage-notes-pane textarea { background:#f8fafc; color:#0f172a; border-color:#cbd5e1; }
+.stage-overlay.light .stage-notes-pane label { color:#334155; }
+.stage-overlay.light .stage-board .card,
+.stage-overlay.light .stage-board .option-item { background:#f8fafc; border-color:#e2e8f0; color:#0f172a; }
+.stage-overlay.light .stage-board .audio-card { background:#f1f5f9; border-color:#cbd5e1; }
+.stage-overlay.light .stage-board .audio-card-head { color:#3730a3; }
+.stage-overlay.light .stage-board .audio-status { color:#475569; }
+.stage-overlay.light .stage-counter { color:#334155; }
+.stage-overlay.light .stage-stem { color:#0f172a; }
+.stage-overlay.light .stage-opt { border-color:#cbd5e1; color:#0f172a; }
+.stage-overlay.light .stage-opt.is-correct { background:#dcfce7; border-color:#16a34a; }
+.stage-overlay.light .stage-tick { color:#15803d; }
+.stage-overlay.light .stage-answer { background:#dcfce7; border-color:#16a34a; color:#14532d; }
+.stage-overlay.light .stage-search-wrap input { background:#ffffff; color:#0f172a; border-color:#cbd5e1; }
+.stage-overlay.light .stage-search-results { background:#ffffff; border-color:#cbd5e1; box-shadow:0 12px 30px rgba(15,23,42,.15); }
+.stage-overlay.light .stage-search-results button { color:#0f172a; border-bottom-color:#e2e8f0; }
+.stage-overlay.light .stage-search-results button:hover { background:#eef2ff; }
+.stage-overlay.light .stage-search-results small,
+.stage-overlay.light .stage-search-none { color:#64748b; }
+.stage-overlay.light .stage-zoom { border-color:#cbd5e1; }
+.stage-overlay.light .stage-zoom button { background:#ffffff; color:#0f172a; }
+.stage-overlay.light .stage-zoom button:hover { background:#eef2ff; }
+.stage-overlay.light .stage-progress { background:#e2e8f0; }
+.stage-overlay.light .stage-help { background:#eef2ff; color:#334155; border-bottom-color:#e2e8f0; }
+.stage-overlay.light .stage-help kbd { background:#ffffff; border-color:#cbd5e1; color:#0f172a; }
+.stage-overlay.light .stage-start-title { color:#0f172a; }
+.stage-overlay.light .stage-card { background:#ffffff; border-color:#e2e8f0; box-shadow:0 8px 22px rgba(15,23,42,.06); }
+.stage-overlay.light .stage-card h3 { color:#0f172a; }
+.stage-overlay.light .stage-card select { background:#f8fafc; color:#0f172a; border-color:#cbd5e1; }
+.stage-overlay.light .stage-check { color:#334155; }
+.stage-overlay.light .stage-test { background:#f8fafc; border-color:#e2e8f0; color:#0f172a; }
+.stage-overlay.light .stage-test:hover { background:#eef2ff; }
+.stage-overlay.light .stage-test small { color:#64748b; }
+.stage-overlay.light .stage-queue { background:#ffffff; border-color:#cbd5e1; box-shadow:0 14px 34px rgba(15,23,42,.18); }
+.stage-overlay.light .stage-queue-head { background:#ffffff; color:#0f172a; border-bottom-color:#e2e8f0; }
+.stage-overlay.light .stage-queue-head button,
+.stage-overlay.light .stage-queue-row button { color:#334155; }
+.stage-overlay.light .stage-queue-row { border-bottom-color:#e2e8f0; }
+.stage-overlay.light .stage-queue-row.cur { background:#eef2ff; }
+.stage-overlay.light .stage-queue-row .q-main { color:#0f172a; }
+.stage-overlay.light .stage-queue-row small { color:#64748b; }
+.stage-overlay.light .stage-sr-row { border-bottom-color:#e2e8f0; }
+.stage-overlay.light .stage-sr-row .sr-end { color:#4338ca; }
+.stage-overlay.light .stage-sr-row .sr-in { color:#64748b; }
+.stage-overlay.light .stage-actions { border-top-color:#cbd5e1; }
+.stage-overlay.light .stage-actions button { background:#ffffff; color:#0f172a; border-color:#cbd5e1; }
+.stage-overlay.light .stage-actions button:hover { background:#eef2ff; }
+.stage-overlay.light .stage-actions button.on { background:#dcfce7; border-color:#16a34a; }
+.stage-overlay.light .stage-actions-note { color:#64748b; }
+.stage-overlay.light .stage-note-body { color:#334155; }
+.stage-overlay.light .stage-word { background:#f8fafc; border-color:#e2e8f0; color:#0f172a; }
+.stage-overlay.light .stage-word span { color:#475569; }
+.stage-overlay.light .stage-file .stage-muted { color:#64748b; }
+.stage-overlay.light .stage-note-status { color:#047857; }
+/* has-text, açık tema kurallarından sonra gelsin */
+.stage-overlay.light.has-text .stage-main-pane,
+.stage-overlay.light.has-text .stage-stem,
+.stage-overlay.light.has-text .stage-opt,
+.stage-overlay.light.has-text .stage-counter,
+.stage-overlay.light.has-text .stage-note-body,
+.stage-overlay.light.has-text .stage-start-title { color: var(--stage-text); }
+
+/* Renk paleti açılır kutusu */
+.stage-palette { display:none; position:absolute; right:24px; top:64px; width:min(340px,92vw); background:#0f172a; border:1px solid #475569; border-radius:16px; z-index:7; padding:12px 14px 14px; box-shadow:0 18px 40px rgba(0,0,0,.45); color:#f1f5f9; }
+.stage-palette.open { display:block; }
+.stage-pal-head { display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; }
+.stage-pal-head button, .stage-pal-foot button { background:none; border:0; color:#cbd5e1; cursor:pointer; box-shadow:none; font:inherit; padding:4px 6px; }
+.stage-pal-row { margin:10px 0; }
+.stage-pal-row > span { display:block; font-size:.8rem; font-weight:800; letter-spacing:.03em; text-transform:uppercase; color:#94a3b8; margin-bottom:6px; }
+.stage-pal-seg { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+.stage-pal-seg button { background:#111c33; border:2px solid #334155; color:#f1f5f9; border-radius:12px; padding:9px 8px; cursor:pointer; box-shadow:none; font:inherit; font-weight:700; }
+.stage-pal-seg button.on { border-color:var(--stage-accent); background:color-mix(in srgb, var(--stage-accent) 22%, #0f172a); }
+.stage-sw-row { display:flex; flex-wrap:wrap; gap:8px; }
+.stage-sw { width:32px; height:32px; border-radius:50%; border:3px solid rgba(148,163,184,.55); cursor:pointer; color:#fff; font-weight:900; font-size:.95rem; line-height:1; display:inline-flex; align-items:center; justify-content:center; padding:0; box-shadow:0 2px 6px rgba(0,0,0,.3); text-shadow:0 1px 2px rgba(0,0,0,.6); transition:transform .12s; }
+.stage-sw:hover { transform:scale(1.12); }
+.stage-sw.on { border-color:#fff; outline:2px solid var(--stage-accent); }
+.stage-pal-foot { text-align:right; margin-top:6px; border-top:1px dashed #334155; padding-top:8px; }
+.stage-overlay.light .stage-palette { background:#ffffff; border-color:#cbd5e1; color:#0f172a; box-shadow:0 18px 40px rgba(15,23,42,.2); }
+.stage-overlay.light .stage-pal-head button, .stage-overlay.light .stage-pal-foot button { color:#475569; }
+.stage-overlay.light .stage-pal-row > span { color:#64748b; }
+.stage-overlay.light .stage-pal-seg button { background:#f8fafc; border-color:#e2e8f0; color:#0f172a; }
+.stage-overlay.light .stage-pal-seg button.on { background:color-mix(in srgb, var(--stage-accent) 14%, white); border-color:var(--stage-accent); }
+.stage-overlay.light .stage-pal-foot { border-top-color:#e2e8f0; }
+.stage-overlay.light .stage-sw { border-color:#cbd5e1; }
+.stage-overlay.light .stage-sw.on { border-color:#0f172a; }
+
+.stage-pane-title { color:#f8fafc; }
+.stage-pane-hint { color:#94a3b8; }
+.stage-overlay.light .stage-pane-title { color:#0f172a; }
+.stage-overlay.light .stage-pane-hint { color:#64748b; }
+.stage-overlay.light .stage-notes-pane input::placeholder,
+.stage-overlay.light .stage-notes-pane textarea::placeholder { color:#64748b; opacity:1; }
+.stage-overlay.light.has-accent .stage-qhead .badge { color: color-mix(in srgb, var(--stage-accent) 72%, black); }
+
+/* Fosforlu kalem (Sahne Modu) */
+mark.stage-hl { color:#0f172a !important; border-radius:4px; padding:0 2px; margin:0 -1px; -webkit-box-decoration-break:clone; box-decoration-break:clone; }
+mark.stage-hl[data-c="y"] { background:#fde047; }
+mark.stage-hl[data-c="g"] { background:#86efac; }
+mark.stage-hl[data-c="p"] { background:#f9a8d4; }
+mark.stage-hl[data-c="c"] { background:#67e8f9; }
+.stage-selbar { align-items:center; }
+.stage-selbar-sep { width:1px; align-self:stretch; background:rgba(255,255,255,.45); margin:2px 2px; }
+.stage-selbar button.hl-dot { width:28px; height:28px; padding:0; border-radius:50%; border:2px solid #fff; box-shadow:0 1px 4px rgba(0,0,0,.35); }
+.stage-selbar button.hl-dot:hover { transform:scale(1.15); }
+.stage-selbar button.hl-erase { padding:5px 9px; }
+#stageHlClear { background:#fef9c3 !important; color:#713f12 !important; border-color:#facc15 !important; }

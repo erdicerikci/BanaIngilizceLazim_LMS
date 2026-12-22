@@ -2296,6 +2296,94 @@ const AdminModule = (() => {
     if (ov) ov.style.setProperty('--stage-fs', String([1.0, 1.15, 1.35, 1.6, 1.9, 2.3][stageFs]));
   }
 
+  // ---- Tema ve renkler (Koyu / Standart, yazı rengi, vurgu rengi) ----
+  const STAGE_THEME_KEY = 'bil_stage_theme';
+  const STAGE_TEXT_COLORS = {
+    dark: [['Varsayılan', ''], ['Sarı', '#fde047'], ['Turkuaz', '#67e8f9'], ['Yeşil', '#86efac'], ['Pembe', '#f9a8d4'], ['Turuncu', '#fdba74'], ['Lavanta', '#c4b5fd']],
+    light: [['Varsayılan', ''], ['Lacivert', '#1d4ed8'], ['Gül', '#be123c'], ['Yeşil', '#047857'], ['Kehribar', '#b45309'], ['Mor', '#6d28d9'], ['Deniz', '#0e7490']]
+  };
+  const STAGE_ACCENTS = [['İndigo', '#4f46e5'], ['Gökyüzü', '#0ea5e9'], ['Zümrüt', '#10b981'], ['Gül', '#f43f5e'], ['Turuncu', '#f97316'], ['Mor', '#8b5cf6'], ['Altın', '#eab308']];
+  let stageTheme = { mode: 'dark', text: { dark: '', light: '' }, accent: '' };
+
+  function stageThemeLoad() {
+    try {
+      const d = JSON.parse(localStorage.getItem(STAGE_THEME_KEY) || 'null');
+      if (d && typeof d === 'object') {
+        stageTheme = {
+          mode: d.mode === 'light' ? 'light' : 'dark',
+          text: { dark: String(d.text?.dark || ''), light: String(d.text?.light || '') },
+          accent: String(d.accent || '')
+        };
+      }
+    } catch { /* sorun değil */ }
+  }
+  function stageThemeSave() { try { localStorage.setItem(STAGE_THEME_KEY, JSON.stringify(stageTheme)); } catch { /* sorun değil */ } }
+
+  function stageApplyTheme() {
+    const ov = document.getElementById('stageOverlay');
+    if (!ov) return;
+    const light = stageTheme.mode === 'light';
+    const txt = stageTheme.text[light ? 'light' : 'dark'];
+    ov.classList.toggle('light', light);
+    ov.classList.toggle('has-text', Boolean(txt));
+    ov.classList.toggle('has-accent', Boolean(stageTheme.accent));
+    if (txt) ov.style.setProperty('--stage-text', txt); else ov.style.removeProperty('--stage-text');
+    if (stageTheme.accent) ov.style.setProperty('--stage-accent', stageTheme.accent); else ov.style.removeProperty('--stage-accent');
+    const b = document.getElementById('stageThemeBtn');
+    if (b) { b.textContent = light ? '☀️' : '🌙'; b.title = light ? 'Standart tema (koyuya geç)' : 'Koyu tema (standarta geç)'; }
+    stageRenderPalette();
+  }
+
+  /** mode verilmezse koyu ↔ standart arasında geçer. */
+  function stageSetTheme(mode) {
+    stageTheme.mode = mode ? (mode === 'light' ? 'light' : 'dark') : (stageTheme.mode === 'light' ? 'dark' : 'light');
+    stageThemeSave();
+    stageApplyTheme();
+  }
+  function stagePickText(color) {
+    stageTheme.text[stageTheme.mode] = color || '';
+    stageThemeSave(); stageApplyTheme();
+  }
+  function stagePickAccent(color) {
+    stageTheme.accent = color || '';
+    stageThemeSave(); stageApplyTheme();
+  }
+  function stageThemeReset() {
+    stageTheme = { mode: stageTheme.mode, text: { dark: '', light: '' }, accent: '' };
+    stageThemeSave(); stageApplyTheme();
+  }
+  function stagePaletteToggle() {
+    const p = document.getElementById('stagePalette');
+    if (!p) return;
+    p.classList.toggle('open');
+    stageRenderPalette();
+  }
+  function stagePaletteClose() { document.getElementById('stagePalette')?.classList.remove('open'); }
+
+  function stageRenderPalette() {
+    const p = document.getElementById('stagePalette');
+    if (!p) return;
+    const light = stageTheme.mode === 'light';
+    const curText = stageTheme.text[light ? 'light' : 'dark'];
+    const sw = (list, cur, fn, plain) => list.map(([name, c]) => {
+      const on = (c || '') === (cur || '');
+      const bg = c || (plain ? (light ? '#0f172a' : '#f8fafc') : '#4f46e5');
+      return `<button type="button" class="stage-sw${on ? ' on' : ''}" style="background:${bg}" title="${escapeAttr(name)}" aria-label="${escapeAttr(name)}" onclick="AdminModule.${fn}('${c}')">${on ? '✓' : ''}</button>`;
+    }).join('');
+    p.innerHTML = `
+      <div class="stage-pal-head"><strong>🎨 Renkler</strong><button type="button" onclick="AdminModule.stagePaletteClose()" aria-label="Kapat">✕</button></div>
+      <div class="stage-pal-row">
+        <span>Tema</span>
+        <div class="stage-pal-seg">
+          <button type="button" class="${light ? '' : 'on'}" onclick="AdminModule.stageSetTheme('dark')">🌙 Koyu</button>
+          <button type="button" class="${light ? 'on' : ''}" onclick="AdminModule.stageSetTheme('light')">☀️ Standart</button>
+        </div>
+      </div>
+      <div class="stage-pal-row"><span>Yazı rengi</span><div class="stage-sw-row">${sw(STAGE_TEXT_COLORS[light ? 'light' : 'dark'], curText, 'stagePickText', true)}</div></div>
+      <div class="stage-pal-row"><span>Vurgu rengi</span><div class="stage-sw-row">${sw([['Varsayılan', '']].concat(STAGE_ACCENTS), stageTheme.accent, 'stagePickAccent', false)}</div></div>
+      <div class="stage-pal-foot"><button type="button" onclick="AdminModule.stageThemeReset()">↺ Varsayılana dön</button></div>`;
+  }
+
   async function testDrive() {
     App.showToast('Drive bağlantısı test ediliyor…');
     const res = await App.apiCall({ action: 'testDriveUpload' });
@@ -2309,6 +2397,8 @@ const AdminModule = (() => {
     stageAnswerVisible = false;
     stageLoadPrefs();
     stageApplyFont();
+    stageThemeLoad();
+    stageApplyTheme();
     const si = document.getElementById('stageSearch');
     if (si) si.value = '';
     stageSearch('');
@@ -2772,6 +2862,8 @@ const AdminModule = (() => {
 
   function closeStageMode() {
     stageSaveDraft();
+    stagePaletteClose();
+    stageHl = {};
     document.getElementById('stageOverlay')?.classList.remove('active');
   }
 
@@ -2847,6 +2939,7 @@ const AdminModule = (() => {
     const inPack = u && stagePackOf(u).some(c => c.key === String(q.soru_id));
     const stu = App.state.users.find(x => lcs(x.kullanici_adi) === u);
     return `<div class="stage-actions">
+      <button type="button" id="stageHlClear" style="display:none" onclick="AdminModule.stageHlClear()" title="Bu sorudaki tüm fosforlu işaretleri sil">🧹 İşaretleri temizle</button>
       <button type="button" class="${inPack ? 'on' : ''}" onclick="AdminModule.stageToggleError()">${inPack ? '✓ Hata defterine eklenecek (geri al)' : '📓 Hata defterine ekle'}</button>
       ${q._kind === 'adhoc' ? (q._havuz ? '<span class="stage-actions-note">🗂 Havuzda kayıtlı</span>' : '<button type="button" onclick="AdminModule.stageSaveToPool()">➕ Havuza kaydet</button>') : ''}
       <span class="stage-actions-note">${stu ? 'Öğrenci: ' + escapeHtml(stu.ad_soyad) : 'Öğrenci seçilmedi (sağdaki kutudan seçin)'} · Göndermek için üstteki 📤</span>
@@ -2879,7 +2972,7 @@ const AdminModule = (() => {
     if (prog) prog.style.width = stageQuestions.length ? `${((stageIndex + 1) / stageQuestions.length) * 100}%` : '0%';
 
     if (!stageQuestions.length) {
-      board.innerHTML = `<p style="color:#cbd5e1;">Sahnede soru yok. <b>Ctrl+K</b> ile soru arayıp sıraya ekleyebilir, sağ taraftan ders notu alabilirsiniz.</p>
+      board.innerHTML = `<p class="stage-muted">Sahnede soru yok. <b>Ctrl+K</b> ile soru arayıp sıraya ekleyebilir, sağ taraftan ders notu alabilirsiniz.</p>
         <button type="button" class="btn-secondary" onclick="AdminModule.stageShowStart()">☰ Kaynak seç</button>`;
       return;
     }
@@ -2889,7 +2982,7 @@ const AdminModule = (() => {
     if (q._lite && !q._gone && !q._tried) {
       // Tam soru henüz inmedi: bu soruyu ve sıradaki birkaçını çek, sonra yeniden çiz
       q._tried = 1;
-      board.innerHTML = '<p style="color:#cbd5e1;">⏳ Soru yükleniyor…</p>';
+      board.innerHTML = '<p class="stage-muted">⏳ Soru yükleniyor…</p>';
       App.ensureFull(stageQuestions.slice(stageIndex, stageIndex + 6).map(x => x.soru_id)).then(() => {
         if (stageIsOpen() && stageQuestions[stageIndex] === q) renderStageBoard();
       });
@@ -2953,6 +3046,111 @@ const AdminModule = (() => {
     `;
 
     App.hydrateDriveAudioPlayers(board);
+    stageHlRender();
+  }
+
+  // ---- Fosforlu kalem (highlighter): sorudaki metni seç → renk seç. Sadece ekranda; öğrenciye gitmez, Sheet'e yazılmaz.
+  const HL_COLORS = [['y', 'Sarı', '#fde047'], ['g', 'Yeşil', '#86efac'], ['p', 'Pembe', '#f9a8d4'], ['c', 'Turkuaz', '#67e8f9']];
+  let stageHl = {};   // soru_id → { blokAnahtarı: [{ s, e, c }] }  (s/e: bloktaki karakter sırası)
+
+  /** İşaretlenebilir metin blokları: okuma parçası, soru kökü, şıklar. */
+  function stageHlBlocks() {
+    const board = document.getElementById('stageBoardContent');
+    if (!board) return [];
+    const out = [];
+    board.querySelectorAll('.stage-media div[style*="surface-sunk"] > div').forEach((el, i) => out.push({ key: 'm' + i, el }));
+    const st = board.querySelector('.stage-stem');
+    if (st) out.push({ key: 's', el: st });
+    board.querySelectorAll('.stage-opt > span').forEach((el, i) => out.push({ key: 'o' + i, el }));
+    return out;
+  }
+
+  /** Aralıklar çakışmaz: yeni işaret eskinin üstünü keser; color=null ise o aralık silinir. */
+  function hlAdd(list, s, e, c) {
+    const out = [];
+    list.forEach(x => {
+      if (x.e <= s || x.s >= e) { out.push(x); return; }
+      if (x.s < s) out.push({ s: x.s, e: s, c: x.c });
+      if (x.e > e) out.push({ s: e, e: x.e, c: x.c });
+    });
+    if (c) out.push({ s, e, c });
+    return out.sort((p, q) => p.s - q.s);
+  }
+
+  function hlWrap(el, s, e, c) {
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    const todo = [];
+    let pos = 0;
+    let n;
+    while ((n = walker.nextNode())) {
+      const len = n.nodeValue.length;
+      const a = Math.max(s, pos), b = Math.min(e, pos + len);
+      if (a < b) todo.push({ n, a: a - pos, b: b - pos });
+      pos += len;
+    }
+    todo.forEach(({ n: node, a: from, b: to }) => {
+      let mid = node;
+      if (from > 0) mid = node.splitText(from);
+      if (to - from < mid.nodeValue.length) mid.splitText(to - from);
+      const m = document.createElement('mark');
+      m.className = 'stage-hl';
+      m.dataset.c = c;
+      mid.parentNode.insertBefore(m, mid);
+      m.appendChild(mid);
+    });
+  }
+
+  function stageHlRender() {
+    const board = document.getElementById('stageBoardContent');
+    if (!board) return;
+    board.querySelectorAll('mark.stage-hl').forEach(m => {
+      const p = m.parentNode;
+      while (m.firstChild) p.insertBefore(m.firstChild, m);
+      p.removeChild(m);
+      p.normalize();
+    });
+    const q = stageQuestions[stageIndex];
+    const data = q ? stageHl[q.soru_id] : null;
+    let any = false;
+    if (data) {
+      stageHlBlocks().forEach(({ key, el }) => (data[key] || []).forEach(h => { hlWrap(el, h.s, h.e, h.c); any = true; }));
+    }
+    const btn = document.getElementById('stageHlClear');
+    if (btn) btn.style.display = any ? '' : 'none';
+  }
+
+  /** Seçili metni boyar; color=null ise seçili yerdeki işareti siler. */
+  function stageHighlight(color) {
+    const sel = window.getSelection();
+    const q = stageQuestions[stageIndex];
+    if (!sel || sel.isCollapsed || !sel.rangeCount || !q) return;
+    const range = sel.getRangeAt(0);
+    stageHlBlocks().forEach(({ key, el }) => {
+      if (!range.intersectsNode(el)) return;
+      const full = document.createRange();
+      full.selectNodeContents(el);
+      const r = range.cloneRange();
+      if (r.compareBoundaryPoints(Range.START_TO_START, full) < 0) r.setStart(full.startContainer, full.startOffset);
+      if (r.compareBoundaryPoints(Range.END_TO_END, full) > 0) r.setEnd(full.endContainer, full.endOffset);
+      const pre = document.createRange();
+      pre.selectNodeContents(el);
+      pre.setEnd(r.startContainer, r.startOffset);
+      const s = pre.toString().length;
+      const e = s + r.toString().length;
+      if (e <= s) return;
+      if (!stageHl[q.soru_id]) stageHl[q.soru_id] = {};
+      const d = stageHl[q.soru_id];
+      d[key] = hlAdd(d[key] || [], s, e, color);
+    });
+    sel.removeAllRanges();
+    document.getElementById('stageSelBar')?.classList.remove('show');
+    stageHlRender();
+  }
+
+  function stageHlClear() {
+    const q = stageQuestions[stageIndex];
+    if (q) delete stageHl[q.soru_id];
+    stageHlRender();
   }
 
   // ---- hızlı kelime / not yakalama: soru üzerinde metin seç → tek tık ekle
@@ -2962,9 +3160,14 @@ const AdminModule = (() => {
       bar = document.createElement('div');
       bar.id = 'stageSelBar';
       bar.className = 'stage-selbar';
-      bar.innerHTML = `<button type="button" data-k="vocab">＋ Kelime</button><button type="button" data-k="note">＋ Nota ekle</button>`;
+      bar.innerHTML = `<button type="button" data-k="vocab">＋ Kelime</button><button type="button" data-k="note">＋ Nota ekle</button>
+        <span class="stage-selbar-sep" data-k-only="hl"></span>
+        ${HL_COLORS.map(([k, name, c]) => `<button type="button" class="hl-dot" data-h="${k}" style="background:${c}" title="Fosforlu kalem: ${name}" aria-label="${name}"></button>`).join('')}
+        <button type="button" class="hl-erase" data-h="" title="Seçili yerdeki işareti sil" aria-label="İşareti sil">⌫</button>`;
       bar.addEventListener('mousedown', e => e.preventDefault());
       bar.addEventListener('click', e => {
+        const h = e.target.closest('button[data-h]');
+        if (h) { stageHighlight(h.dataset.h || null); return; }
         const b = e.target.closest('button[data-k]');
         if (b) stageCapture(b.dataset.k);
       });
@@ -2984,11 +3187,16 @@ const AdminModule = (() => {
   function stageUpdateSelBar() {
     const bar = stageSelBar();
     const txt = stageSelectedText();
-    if (!txt || txt.length > 200) { bar.classList.remove('show'); return; }
+    const q = stageQuestions[stageIndex];
+    const canHl = Boolean(q) && !['file', 'note', 'link', 'words'].includes(q._kind);
+    if (!txt || txt.length > 4000 || (txt.length > 200 && !canHl)) { bar.classList.remove('show'); return; }
     const r = window.getSelection().getRangeAt(0).getBoundingClientRect();
-    bar.style.left = `${Math.max(8, Math.min(window.innerWidth - 200, r.left))}px`;
+    bar.style.left = `${Math.max(8, Math.min(window.innerWidth - 330, r.left))}px`;
     bar.style.top = `${Math.max(60, r.top - 48)}px`;
-    bar.querySelector('[data-k="vocab"]').style.display = txt.split(' ').length <= 5 ? '' : 'none';
+    const short = txt.length <= 200;
+    bar.querySelector('[data-k="vocab"]').style.display = short && txt.split(' ').length <= 5 ? '' : 'none';
+    bar.querySelector('[data-k="note"]').style.display = short ? '' : 'none';
+    bar.querySelectorAll('.hl-dot, .hl-erase, .stage-selbar-sep').forEach(el => { el.style.display = canHl ? '' : 'none'; });
     bar.classList.add('show');
   }
 
@@ -3981,6 +4189,8 @@ const AdminModule = (() => {
     openQuestionEditor, closeQuestionEditor, editQuestionFromPool,
     openQuestionPreview, closeQuestionPreview, qpStep, qpEdit, qpDelete, qpMedia,
     poolRowClick, updatePoolSelBar, clearPoolSelection, examFromSelectedPool, ebStickyPreview,
+    stageHighlight, stageHlClear,
+    stageSetTheme, stagePickText, stagePickAccent, stageThemeReset, stagePaletteToggle, stagePaletteClose,
     ebAutoGenerate, ebAutoExamChanged, ebAutoTargetChanged, ebAutoLevelChanged, ebPoolStatus,
     ebRender: renderExamBuilder, ebToggle, ebAddFiltered, ebAddRandom, ebMove, ebRemove, ebClear, ebSortBySkill, ebTogglePreview,
     renderQuestionsPool,
