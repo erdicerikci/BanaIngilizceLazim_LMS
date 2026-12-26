@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=6.7" />
+  <link rel="stylesheet" href="style.css?v=6.8" />
 </head>
 <body>
 
@@ -123,6 +123,10 @@
         </div>
 
         <div class="topbar-right">
+          <div id="stuRefreshWrap" class="stu-refresh" style="display:none;">
+            <button type="button" id="stuRefreshBtn" class="btn-secondary btn-sm" onclick="App.manualRefresh()" title="Yeni ödev ve sonuçları getir">↻ Yenile</button>
+            <small id="stuLastSync" class="stu-last-sync"></small>
+          </div>
           <button type="button" id="stuAskTeacherTopBtn" class="btn-accent btn-sm" style="display:none;" onclick="StudentModule.openAskTeacherModal()">
             💬 Hocaya Soru Sor
           </button>
@@ -693,6 +697,10 @@
         </section>
 
         <!-- ========== ÖĞRENCİ PANELLERİ ========== -->
+        <div id="stuLoadBanner" class="stu-load-banner" role="status" aria-live="polite" style="display:none;">
+          <span class="bil-spin" aria-hidden="true"></span>
+          <span id="stuLoadText">Ödevleriniz ve sınavlarınız yükleniyor… Bu işlem 5–10 saniye sürebilir.</span>
+        </div>
         <section id="panel-stu-workspace" class="panel">
           <div id="stuWorkspaceKpis"></div>
           <div class="grid-2" style="margin-top:16px;">
@@ -1089,15 +1097,24 @@
 
   <div id="toast" class="toast"></div>
 
-  <script src="report.js?v=6.7"></script>
-  <script src="precheck.js?v=6.7"></script>
-  <script src="runner.js?v=6.7"></script>
-  <script src="student.js?v=6.7"></script>
-  <script src="blueprints.js?v=6.7"></script>
-  <script src="lessonprep.js?v=6.7"></script>
-  <script src="documents.js?v=6.7"></script>
-  <script src="admin.js?v=6.7"></script>
-  <script src="adminui.js?v=6.7"></script>
-  <script src="app.js?v=6.7"></script>
+  <script src="report.js?v=6.8"></script>
+  <script src="precheck.js?v=6.8"></script>
+  <script src="runner.js?v=6.8"></script>
+  <script src="student.js?v=6.8"></script>
+  <script src="blueprints.js?v=6.8"></script>
+  <script src="lessonprep.js?v=6.8"></script>
+  <script src="documents.js?v=6.8"></script>
+  <script src="admin.js?v=6.8"></script>
+  <script src="adminui.js?v=6.8"></script>
+  <script src="app.js?v=6.8"></script>
+  <div id="bilBusyOverlay" class="bil-busy" style="display:none;" role="alertdialog" aria-modal="true" aria-labelledby="bilBusyTitle">
+    <div class="bil-busy-card">
+      <span class="bil-spin big" aria-hidden="true"></span>
+      <h3 id="bilBusyTitle">Cevaplarınız gönderiliyor</h3>
+      <ul id="bilBusySteps" class="bil-busy-steps"></ul>
+      <p id="bilBusyWarn" class="bil-busy-warn"></p>
+      <p id="bilBusyNote" class="bil-busy-note"></p>
+    </div>
+  </div>
 </body>
 </html>

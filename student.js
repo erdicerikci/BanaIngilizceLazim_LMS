@@ -178,9 +178,10 @@ const StudentModule = (() => {
       att.answers.forEach(it => {
         if (it.is_correct !== false) return;
         const key = `${att.a.odev_id}:${it.soru_id}`;
+        if (items.some(x => x.key === key)) return;   // v6.8: çoklu seçimde tek kart
         items.push({
           key, topic: it.konu || 'Genel', skill: it.beceri || 'Genel', stem: it.soru_kok || '',
-          mine: it.cevap || '', correct: it.dogru_cevap || '', explanation: it.aciklama || '',
+          mine: it.grup_secim || it.cevap || '', correct: it.dogru_cevap || '', explanation: it.aciklama || '',
           options: it.options || [], testTitle: att.a.baslik, date: att.date,
           mastered: Boolean(prog[key]?.mastered), okCount: prog[key]?.ok || 0
         });

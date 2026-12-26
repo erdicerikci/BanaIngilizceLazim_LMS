@@ -43,7 +43,12 @@ const TestRunner = (() => {
       prev: '← Önceki', flag: '🚩 Sonra Bak', unflag: '🚩 İşareti Kaldır', next: 'Sonraki →', finish: 'Bitir ✓',
       submit: 'Testi Bitir ve Gönder', submitAgain: 'Tekrar Gönder',
       progress: (a, n, f) => `<strong>${a}</strong> / ${n} cevaplandı${f ? ` · <strong>${f}</strong> işaretli` : ''}`,
-      qTitle: (i, n) => `Soru ${i} / ${n}`, qShort: i => `Soru ${i}`, ask: '💬 Hocaya Sor',
+      qTitle: (i, n) => `Soru ${i} / ${n}`, qShort: i => `Soru ${i}`,
+      prepTitle: 'Sınav hazırlanıyor', prepDesc: 'Sorular yükleniyor. Süreniz henüz başlamadı.', prepNote: 'Lütfen sayfayı yenilemeyin.',
+      busyTitle: 'Cevaplarınız gönderiliyor', busySteps: ['Cevaplar toplandı', 'Ses kayıtları yükleniyor', 'Sunucuya kaydediliyor', 'Sonuç hazırlanıyor'],
+      busyWarn: 'Lütfen bu sayfadan ayrılmayın ve sekmeyi kapatmayın.', busyNote: 'Bu işlem 10–20 saniye sürebilir.',
+      multiPick: (k, n) => `${k} / ${n} seçildi`, multiFull: n => `En fazla ${n} seçenek işaretleyebilirsiniz. Değiştirmek için önce birini kaldırın.`,
+      multiHint: n => `${n} seçenek işaretleyin · sıra önemli değil · ${n} puan`, ask: '💬 Hocaya Sor',
       typeHere: 'Yanıtınızı buraya yazın...', words: n => `${n} kelime`,
       listenUnlimited: '🎧 Bu testte dinleme hakkı sınırsız.',
       listenRule: (l, m) => `🎧 Dinleme hakkı: <strong>${l}</strong> / ${m} · Oynat'a bastığınızda bir hak kullanılır. Durdurabilirsiniz ama geri saramazsınız.`,
@@ -78,7 +83,12 @@ const TestRunner = (() => {
       prev: '← Back', flag: '🚩 Review Later', unflag: '🚩 Remove Flag', next: 'Next →', finish: 'Finish ✓',
       submit: 'Finish and Submit', submitAgain: 'Submit Again',
       progress: (a, n, f) => `<strong>${a}</strong> / ${n} answered${f ? ` · <strong>${f}</strong> flagged` : ''}`,
-      qTitle: (i, n) => `Question ${i} of ${n}`, qShort: i => `Question ${i}`, ask: '💬 Ask Teacher',
+      qTitle: (i, n) => `Question ${i} of ${n}`, qShort: i => `Question ${i}`,
+      prepTitle: 'Preparing your test', prepDesc: 'Loading questions. Your time has not started yet.', prepNote: 'Please do not refresh the page.',
+      busyTitle: 'Submitting your answers', busySteps: ['Answers collected', 'Uploading recordings', 'Saving to the server', 'Preparing your result'],
+      busyWarn: 'Please do not leave or close this page.', busyNote: 'This may take 10–20 seconds.',
+      multiPick: (k, n) => `${k} / ${n} selected`, multiFull: n => `You can choose only ${n} options. Remove one first to change your answer.`,
+      multiHint: n => `Choose ${n} options · any order · ${n} marks`, ask: '💬 Ask Teacher',
       typeHere: 'Type your answer here...', words: n => `${n} words`,
       listenUnlimited: '🎧 You can listen to recordings as many times as you like in this test.',
       listenRule: (l, m) => `🎧 Plays left: <strong>${l}</strong> / ${m} · One play is used when you press Play. You can pause, but you cannot rewind.`,
@@ -138,6 +148,41 @@ const TestRunner = (() => {
     return s.includes('listening') || s.includes('dinleme');
   }
   function optionsOf(q) { return parse(q.secenekler_json, []); }
+
+  // ---------- v6.8: birleşik çoklu seçim ("Choose TWO/THREE letters") ----------
+  // Tek satır = N soru numarası. Doğru cevap listesinde N şık olur; sıra önemsizdir, her doğru şık 1 puan.
+  const MULTI_RE = /\bchoose\s+(two|three|four|five|2|3|4|5)\s+(letters?|answers?|options?)\b|\b(iki|üç|dört|beş)\s+(seçenek|şık|harf)\w*\s+(seçin|işaretleyin)/i;
+  function multiCountOf(q) {
+    if (!q) return 0;
+    const corr = parse(q.dogru_cevap_json, []);
+    if (optionsOf(q).length < 3 || !Array.isArray(corr) || corr.length < 2) return 0;
+    return MULTI_RE.test(String(q.soru_kok || '')) ? corr.length : 0;
+  }
+  function multiVals(q) {
+    const v = parse(run.answers[q.soru_id], null);
+    return Array.isArray(v) ? v : [];
+  }
+  /** Her sorunun ekranda gösterilen numara aralığı (çoklu seçim N numara kaplar). */
+  function buildNumbering() {
+    let n = 0;
+    run.nums = run.questions.map(q => {
+      const k = multiCountOf(q) || 1;
+      const r = { a: n + 1, b: n + k, k };
+      n += k;
+      return r;
+    });
+    run.totalItems = n;
+  }
+  function numLabel(i) {
+    const r = run.nums && run.nums[i];
+    if (!r) return String(i + 1);
+    return r.k > 1 ? `${r.a}–${r.b}` : String(r.a);
+  }
+  function answeredItems(q) {
+    const k = multiCountOf(q);
+    if (k) return Math.min(k, multiVals(q).length);
+    return isAnswered(q) ? 1 : 0;
+  }
 
   // ---------- dinleme kaydı kimliği ----------
   /** Sorunun ses kaydını tanımlayan anahtar (Drive kimliği / adres). Ses yoksa soru kimliği. */
@@ -285,11 +330,19 @@ const TestRunner = (() => {
     const meta = parse(assignment.soru_veya_icerik_json, {});
     const qIds = meta.question_ids || [];
     if (App.needsFull(qIds)) {      // yönetici hafif listesi: tam soruları çekip yeniden başlat
+      showPreparing(assignment, qIds);
       App.ensureFull(qIds).then(() => start(assignment, isPlacement, precheck));
       return;
     }
-    const questions = qIds.map(id => App.state.questions.find(q => q.soru_id === id)).filter(Boolean);
-    if (!questions.length) return App.showToast('Bu teste ait soru bulunamadı.');
+    let questions = qIds.map(id => App.state.questions.find(q => q.soru_id === id)).filter(Boolean);
+    // v6.8: panel hâlâ yükleniyorsa (ör. yeni atanan sınav) bekle, sonra yeniden dene
+    if (questions.length < qIds.length && App.isRefreshing() && !start._waiting) {
+      showPreparing(assignment, qIds);
+      start._waiting = true;
+      App.whenIdle().then(() => { start._waiting = false; start(assignment, isPlacement, precheck); });
+      return;
+    }
+    if (!questions.length) { hidePreparing(); return App.showToast('Bu teste ait soru bulunamadı.'); }
 
     const limitMin = Number(meta.duration_min) || 30;
     const saved = readSaved(assignment.odev_id);
@@ -336,6 +389,7 @@ const TestRunner = (() => {
       resumed: Boolean(saved)
     };
     Object.entries(saved?.audio || {}).forEach(([k, v]) => { run.audio[k] = Object.assign({}, v); });
+    buildNumbering();
 
     if (run.deadline <= Date.now()) {
       // Süre biz yokken dolmuş: kayıtlı cevaplarla teslim et
@@ -353,6 +407,35 @@ const TestRunner = (() => {
     if (saved) App.showToast(t('resumed'));
   }
 
+  function langOfAssignment(assignment, qIds) {
+    const qs = (qIds || []).slice(0, 3).map(id => App.state.questions.find(q => q.soru_id === id)).filter(Boolean);
+    return langFor(assignment, qs);
+  }
+  function showPreparing(assignment, qIds) {
+    const runner = document.getElementById('stuActiveRunner');
+    if (!runner || run) return;
+    const L = I18N[langOfAssignment(assignment, qIds)] || I18N.tr;
+    runner.style.display = 'block';
+    document.getElementById('runnerTitle').textContent = assignment.baslik || 'Test';
+    const timer = document.getElementById('runnerTimer');
+    if (timer) timer.textContent = '⏱ —';
+    const sub = document.getElementById('runnerSubmitBtn');
+    if (sub) sub.style.display = 'none';
+    document.getElementById('runnerQuestionsBody').innerHTML = `
+      <div class="run-preparing" role="status" aria-live="polite">
+        <span class="bil-spin big" aria-hidden="true"></span>
+        <h4>${L.prepTitle}</h4>
+        <p>${L.prepDesc}</p>
+        <p style="font-size:0.85rem;">${L.prepNote}</p>
+      </div>`;
+    runner.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+  function hidePreparing() {
+    if (run) return;
+    const runner = document.getElementById('stuActiveRunner');
+    if (runner && runner.querySelector('.run-preparing')) runner.style.display = 'none';
+  }
+
   function showRunnerShell() {
     document.getElementById('stuActiveRunner').style.display = 'block';
     // Büyük harf dönüşümü (ör. QUESTION MAP) doğru dil kuralıyla yapılsın
@@ -364,7 +447,7 @@ const TestRunner = (() => {
   }
 
   function beforeUnload(e) {
-    if (run && !run.submitting) { saveNow(); e.preventDefault(); e.returnValue = ''; }
+    if (run) { if (!run.submitting) saveNow(); e.preventDefault(); e.returnValue = ''; }
   }
 
   function onVisibility() {
@@ -427,20 +510,25 @@ const TestRunner = (() => {
     if (!map || !run) return;
     map.innerHTML = run.questions.map((q, i) => {
       const cls = ['run-dot'];
-      if (isAnswered(q)) cls.push('ans');
+      const k = multiCountOf(q);
+      const got = k ? multiVals(q).length : 0;
+      if (k ? got >= k : isAnswered(q)) cls.push('ans');
+      else if (k && got) cls.push('part');
+      if (k) cls.push('wide');
       if (run.flags[q.soru_id]) cls.push('flag');
       if (i === run.idx) cls.push('cur');
-      return `<button type="button" class="${cls.join(' ')}" onclick="TestRunner.go(${i})" title="${t('qShort', i + 1)}">${i + 1}${run.flags[q.soru_id] ? '<span class="fl">⚑</span>' : ''}</button>`;
+      const label = numLabel(i);
+      return `<button type="button" class="${cls.join(' ')}" onclick="TestRunner.go(${i})" title="${t('qShort', label)}">${label}${k ? `<small class="run-dot-sub">${got}/${k}</small>` : ''}${run.flags[q.soru_id] ? '<span class="fl">⚑</span>' : ''}</button>`;
     }).join('');
 
-    const answered = run.questions.filter(isAnswered).length;
+    const answered = run.questions.reduce((s, q) => s + answeredItems(q), 0);
     const flagged = run.questions.filter(q => run.flags[q.soru_id]).length;
     const prog = document.getElementById('runProgress');
     if (prog) {
-      const pct = Math.round((answered / run.questions.length) * 100);
+      const pct = Math.round((answered / run.totalItems) * 100);
       prog.innerHTML = `
         <div class="run-bar"><div style="width:${pct}%"></div></div>
-        <div>${t('progress', answered, run.questions.length, flagged)}</div>`;
+        <div>${t('progress', answered, run.totalItems, flagged)}</div>`;
     }
 
     const prev = document.getElementById('runPrev');
@@ -467,10 +555,21 @@ const TestRunner = (() => {
     const opts = optionsOf(q);
     const speaking = isSpeakingQ(q);
     const cur = run.answers[q.soru_id] || '';
-    const total = run.questions.length;
+    const total = run.totalItems;
+    const multiK = multiCountOf(q);
 
     let input = '';
-    if (opts.length) {
+    if (multiK) {
+      const sel = multiVals(q);
+      input = `<div class="run-multi-hint">${t('multiHint', multiK)}</div>
+        <div class="options-list">${opts.map((o, i) => `
+        <label class="option-item ${sel.includes(o) ? 'selected' : ''}">
+          <input type="checkbox" value="${i}" ${sel.includes(o) ? 'checked' : ''} onchange="TestRunner.toggleMulti(${i}, this)" />
+          <span class="option-letter">${String.fromCharCode(65 + i)}</span>
+          <span class="option-text">${esc(o)}</span>
+        </label>`).join('')}</div>
+        <div class="run-multi-count" id="runMultiCount" aria-live="polite">${t('multiPick', sel.length, multiK)}</div>`;
+    } else if (opts.length) {
       input = `<div class="options-list">${opts.map((o, i) => `
         <label class="option-item ${cur === o ? 'selected' : ''}">
           <input type="radio" name="run_opt" value="${i}" ${cur === o ? 'checked' : ''} onchange="TestRunner.pick(${i})" />
@@ -493,10 +592,10 @@ const TestRunner = (() => {
       <div class="quiz-question-card run-q">
         <div class="row-flex" style="justify-content:space-between; margin-bottom:6px;">
           <div class="row-flex">
-            <strong>${t('qTitle', run.idx + 1, total)}</strong>
+            <strong>${t('qTitle', numLabel(run.idx), total)}</strong>
             ${q.beceri ? `<span class="badge">${esc(q.beceri)}</span>` : ''}
           </div>
-          <button type="button" class="btn-secondary btn-sm" onclick="StudentModule.openAskTeacherModal('Soru ${run.idx + 1} (${escAttr(run.assignment.baslik)})', '${escAttr(q.soru_id)}')">${t('ask')}</button>
+          <button type="button" class="btn-secondary btn-sm" onclick="StudentModule.openAskTeacherModal('Soru ${numLabel(run.idx)} (${escAttr(run.assignment.baslik)})', '${escAttr(q.soru_id)}')">${t('ask')}</button>
         </div>
         ${listening && !useDock ? `<div class="run-audio-rule">${listenRuleHtml(q)}</div>` : ''}
         ${App.renderMediaPlayerHtml(useDock ? media.rest : q.ust_metin_veya_ses, false, { lang: run.lang })}
@@ -586,6 +685,33 @@ const TestRunner = (() => {
     recordChange(q, val);
     run.answers[q.soru_id] = val;
     document.querySelectorAll('#runQuestion .option-item').forEach((el, i) => el.classList.toggle('selected', i === optIdx));
+    renderMap();
+    scheduleSave();
+  }
+
+  function toggleMulti(optIdx, el) {
+    const q = curQ();
+    const k = multiCountOf(q);
+    const val = optionsOf(q)[optIdx];
+    if (!k || val === undefined) return;
+    const sel = multiVals(q).filter(v => v !== val);
+    const adding = !multiVals(q).includes(val);
+    if (adding && sel.length >= k) {
+      if (el) el.checked = false;
+      const c = document.getElementById('runMultiCount');
+      if (c) { c.textContent = t('multiFull', k); c.classList.add('warn'); }
+      return;
+    }
+    if (adding) sel.push(val);
+    // sıra seçenek sırasına göre tutulur (öğrencinin tıklama sırası önemsiz)
+    const opts = optionsOf(q);
+    sel.sort((x, y) => opts.indexOf(x) - opts.indexOf(y));
+    const newVal = sel.length ? JSON.stringify(sel) : '';
+    recordChange(q, newVal);
+    run.answers[q.soru_id] = newVal;
+    document.querySelectorAll('#runQuestion .option-item').forEach((lab, i) => lab.classList.toggle('selected', sel.includes(opts[i])));
+    const c = document.getElementById('runMultiCount');
+    if (c) { c.textContent = t('multiPick', sel.length, k); c.classList.remove('warn'); }
     renderMap();
     scheduleSave();
   }
@@ -892,17 +1018,18 @@ const TestRunner = (() => {
   function askFinish() {
     if (!run || run.submitting) return;
     flushCurrent();
-    const blank = run.questions.map((q, i) => ({ q, i })).filter(x => !isAnswered(x.q));
+    const blank = run.questions.map((q, i) => ({ q, i })).filter(x => answeredItems(x.q) < (multiCountOf(x.q) || 1));
+    const blankItems = run.questions.reduce((s, q) => s + ((multiCountOf(q) || 1) - answeredItems(q)), 0);
     const flagged = run.questions.map((q, i) => ({ q, i })).filter(x => run.flags[x.q.soru_id]);
     const uploading = Object.values(run.audio).some(a => a.uploading);
     const box = document.getElementById('runConfirm');
     if (!box) return submit(false);
-    const chips = list => list.map(x => `<button type="button" class="run-dot" onclick="TestRunner.closeConfirm(); TestRunner.go(${x.i})">${x.i + 1}</button>`).join('');
+    const chips = list => list.map(x => `<button type="button" class="run-dot ${multiCountOf(x.q) ? 'wide' : ''}" onclick="TestRunner.closeConfirm(); TestRunner.go(${x.i})">${numLabel(x.i)}</button>`).join('');
     box.innerHTML = `
       <div class="run-confirm-card">
         <h3 style="margin-top:0;">${t('confirmTitle')}</h3>
-        <p style="margin:0 0 8px;">${t('confirmStats', mmss(remainingSec()), run.questions.length - blank.length, run.questions.length)}</p>
-        ${blank.length ? `<div class="run-confirm-row"><strong>${t('blankQs', blank.length)}</strong> <div class="run-map">${chips(blank)}</div></div>` : ''}
+        <p style="margin:0 0 8px;">${t('confirmStats', mmss(remainingSec()), run.totalItems - blankItems, run.totalItems)}</p>
+        ${blank.length ? `<div class="run-confirm-row"><strong>${t('blankQs', blankItems)}</strong> <div class="run-map">${chips(blank)}</div></div>` : ''}
         ${flagged.length ? `<div class="run-confirm-row"><strong>${t('flaggedQs', flagged.length)}</strong> <div class="run-map">${chips(flagged)}</div></div>` : ''}
         ${Object.values(run.audio).some(a => a.error) ? `<p class="rec-status err" style="color:#b91c1c;font-weight:700;">${t('audioErr')}</p>` : ''}
         ${uploading ? `<p class="rec-status up">${t('audioUploading')}</p>` : ''}
@@ -927,25 +1054,65 @@ const TestRunner = (() => {
     }
   }
 
+  /**
+   * Çoklu seçim satırını N ayrı rapor maddesine açar: önce doğru seçilenler, sonra yanlışlar, en sonda boşlar.
+   * Böylece puan, rapor ve analizler değişmeden "her doğru şık 1 puan, sıra önemsiz" kuralıyla çalışır.
+   */
+  function pushMultiItems(answers, q, qIdx, k) {
+    const correctList = parse(q.dogru_cevap_json, []).map(c => String(c).trim());
+    const norm = x => String(x).trim().toLowerCase();
+    const cset = new Set(correctList.map(norm));
+    const sel = multiVals(q).map(x => String(x).trim()).slice(0, k);
+    const right = sel.filter(x => cset.has(norm(x)));
+    const wrong = sel.filter(x => !cset.has(norm(x)));
+    const slots = right.concat(wrong);
+    while (slots.length < k) slots.push('');
+    const lt = String(q.seviye_konu || '').split(' - ');
+    const time = Math.round(run.qTime[q.soru_id] || 0);
+    const range = `${run.nums[qIdx].a}–${run.nums[qIdx].b}`;
+    slots.forEach((val, s) => {
+      answers.push({
+        soru_no: run.nums[qIdx].a + s,
+        soru_id: q.soru_id,
+        beceri: q.beceri,
+        tip: App.questionTypeOf(q),
+        konu: lt.slice(1).join(' - ').trim() || q.kazanim || '',
+        seviye: lt[0].trim(),
+        soru_kok: String(q.soru_kok || '').slice(0, 300),
+        cevap: val || '(Boş bırakıldı)',
+        dogru_cevap: correctList.join(' | '),
+        is_correct: Boolean(val && cset.has(norm(val))),
+        sure_sn: Math.round(time / k),
+        ziyaret: run.visits[q.soru_id] || 0,
+        degisiklik: s === 0 ? (run.changes[q.soru_id] || 0) : 0,
+        isaretli: Boolean(run.flags[q.soru_id]),
+        grup: range,
+        grup_secim: sel.join(' | '),
+        ...(isLimitedAudioQ(q) ? { dinleme: playsOf(q) } : {})
+      });
+    });
+  }
+
   function buildPayload(auto) {
     flushCurrent();
     const eff = user();
     let correctCount = 0;
     let gradable = 0;
-    const answers = run.questions.map((q, qIdx) => {
+    const answers = [];
+    run.questions.forEach((q, qIdx) => {
+      const mk = multiCountOf(q);
+      if (mk) { pushMultiItems(answers, q, qIdx, mk); return; }
       const correctList = parse(q.dogru_cevap_json, []);
       const val = String(run.answers[q.soru_id] || '').trim();
       const au = run.audio[q.soru_id];
       let isCorrect = null;
       if (correctList.length > 0) {
-        gradable++;
         isCorrect = Boolean(val && correctList.some(c => String(c).trim().toLowerCase() === val.toLowerCase()));
-        if (isCorrect) correctCount++;
       }
       const lt = String(q.seviye_konu || '').split(' - ');
       const hasAudio = Boolean(au && au.file_id);
       const item = {
-        soru_no: qIdx + 1,
+        soru_no: run.nums[qIdx].a,
         soru_id: q.soru_id,
         beceri: q.beceri,
         tip: App.questionTypeOf(q),
@@ -969,8 +1136,9 @@ const TestRunner = (() => {
         if (!hasAudio) item.audio_yuklenemedi = true;
       }
       if (isLimitedAudioQ(q)) item.dinleme = playsOf(q);
-      return item;
+      answers.push(item);
     });
+    answers.forEach(a => { if (a.is_correct !== null && a.is_correct !== undefined) { gradable++; if (a.is_correct) correctCount++; } });
 
     const payload = {
       response_text: `${answers.length} soru yanıtlandı.`,
@@ -1010,8 +1178,20 @@ const TestRunner = (() => {
 
     const submitBtn = document.getElementById('runnerSubmitBtn');
     if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = t('saving'); }
+    const navBtns = document.querySelectorAll('#runnerQuestionsBody button, #runnerQuestionsBody input, #runnerQuestionsBody textarea');
+    navBtns.forEach(b => { b.disabled = true; });
+
+    // v6.8: tam ekran bekleme penceresi
+    const hasRec = Object.keys(run.audio).length > 0;
+    const steps = t('busySteps').filter((s, i) => i !== 1 || hasRec);
+    const stepIdx = { collect: 0, upload: hasRec ? 1 : -1, save: hasRec ? 2 : 1, result: hasRec ? 3 : 2 };
+    App.busyShow({ title: t('busyTitle'), steps, warn: t('busyWarn'), note: t('busyNote') });
+    App.busyStep(stepIdx.collect, 'done');
+    if (hasRec) App.busyStep(stepIdx.upload, 'active');
 
     await waitUploads(25000);
+    if (hasRec) App.busyStep(stepIdx.upload, 'done');
+    App.busyStep(stepIdx.save, 'active');
 
     const placement = run.isPlacement;
     const title = run.assignment.baslik;
@@ -1028,6 +1208,8 @@ const TestRunner = (() => {
     });
 
     if (!res.ok) {
+      App.busyHide();
+      navBtns.forEach(b => { b.disabled = false; });
       run.submitting = false;
       saveNow();
       if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = t('submitAgain'); }
@@ -1039,12 +1221,14 @@ const TestRunner = (() => {
       return;
     }
 
+    App.busyStep(stepIdx.save, 'done');
+    App.busyStep(stepIdx.result, 'active');
     cleanup();
     clearSaved(odevId);
     document.getElementById('stuActiveRunner').style.display = 'none';
     run = null;
 
-    await App.refreshAll();
+    try { await App.refreshAll(); } finally { App.busyHide(); }
 
     const box = document.getElementById('runnerResultBox');
     if (placement) {
@@ -1082,7 +1266,7 @@ const TestRunner = (() => {
 
   return {
     start, savedInfo, clearSaved, isActive, onLogout,
-    pick, typed, toggleFlag, go, next, prev,
+    pick, toggleMulti, typed, toggleFlag, go, next, prev,
     toggleRecord, attachFile, retryUpload,
     askFinish, closeConfirm, submit
   };

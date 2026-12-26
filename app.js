@@ -315,6 +315,8 @@ const App = (() => {
     state.tokenExp = 0;
     state.impersonatedStudent = null;
     state.mustChangePassword = false;
+    state.loadedOnce = false;
+    const lb = document.getElementById('stuLoadBanner'); if (lb) lb.style.display = 'none';
     document.body.classList.remove('theme-student');
     document.getElementById('appShell').classList.remove('active');
     document.getElementById('authWrap').style.display = 'grid';
@@ -968,8 +970,59 @@ const App = (() => {
     }
   }
 
+  // ---------- v6.8: öğrenci yükleme göstergesi ----------
+  let refreshing = null;
+  function setStudentLoading(on) {
+    const student = state.currentUser && !isEffectiveAdmin();
+    const banner = document.getElementById('stuLoadBanner');
+    const btn = document.getElementById('stuRefreshBtn');
+    const wrap = document.getElementById('stuRefreshWrap');
+    if (wrap) wrap.style.display = student ? 'inline-flex' : 'none';
+    if (banner) {
+      banner.style.display = student && on ? 'flex' : 'none';
+      const txt = document.getElementById('stuLoadText');
+      if (txt && on) txt.textContent = state.loadedOnce
+        ? 'Güncelleniyor… Lütfen birkaç saniye bekleyin.'
+        : 'Ödevleriniz ve sınavlarınız yükleniyor… Bu işlem 5–10 saniye sürebilir.';
+    }
+    if (btn) { btn.disabled = Boolean(on); btn.textContent = on ? '↻ Yükleniyor…' : '↻ Yenile'; }
+    // İlk açılışta boş panel yerine yer tutucu
+    if (student && on && !state.loadedOnce) {
+      const skel = '<div class="stu-skel" style="width:70%"></div><div class="stu-skel" style="width:92%"></div><div class="stu-skel" style="width:55%"></div>';
+      ['stuNextTasks', 'stuTeacherMsgs', 'stuTypeStats', 'stuWeakTopics', 'stuLatestNotes', 'stuTestList'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el && !el.innerHTML.trim()) el.innerHTML = skel;
+      });
+    }
+  }
+  function stampSync() {
+    const el = document.getElementById('stuLastSync');
+    if (el) el.textContent = 'Son güncelleme: ' + new Date().toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
+  }
+  function isRefreshing() { return Boolean(refreshing); }
+  function whenIdle() { return refreshing || Promise.resolve(); }
+  async function manualRefresh() {
+    if (refreshing) return refreshing;
+    if (typeof TestRunner !== 'undefined' && TestRunner.isActive()) return showToast('Sınav sırasında yenileme yapılamaz.');
+    await refreshAll();
+    showToast('Paneliniz güncellendi.');
+  }
+
   async function refreshAll() {
     if (!state.apiUrl || !state.currentUser) return;
+    if (refreshing) return refreshing;
+    setStudentLoading(true);
+    refreshing = refreshAllInner()
+      .finally(() => {
+        refreshing = null;
+        state.loadedOnce = true;
+        setStudentLoading(false);
+        stampSync();
+      });
+    return refreshing;
+  }
+
+  async function refreshAllInner() {
 
     const adminMode = isEffectiveAdmin();
     const effUser = getEffectiveUser();
@@ -980,7 +1033,7 @@ const App = (() => {
 
     // Yönetici: hafif liste (tam soru gerektiğinde ensureFull ile gelir). Eski Kod.gs ise tam listeye dönülür.
     const qAction = adminMode ? 'getQuestionIndex' : 'getQuestions';
-    const [qRes0, aRes, nRes, pRes, notifRes, setRes, docRes] = await Promise.all([
+    const [qRes0, aRes, nRes, pRes, notifRes, setRes, docRes, cardRes0] = await Promise.all([
       needQuestions ? apiCall({ action: qAction }) : Promise.resolve(null),
       apiCall(adminMode
         ? { action: 'getAssignments' }
@@ -995,7 +1048,9 @@ const App = (() => {
         kullanici_adi: effUser.kullanici_adi
       }),
       apiCall({ action: 'getPublicSettings' }),
-      apiCall({ action: 'getDocuments' })   // yönetici hepsini, öğrenci kendisine yönelik olanları alır
+      apiCall({ action: 'getDocuments' }),   // yönetici hepsini, öğrenci kendisine yönelik olanları alır
+      // v6.8: öğrenci kartları da aynı anda istenir (ayrı bir bekleme turu olmasın)
+      adminMode ? Promise.resolve(null) : apiCall({ action: 'getMyCards', kullanici_adi: effUser.kullanici_adi })
     ]);
 
     let qRes = qRes0;
@@ -1036,8 +1091,7 @@ const App = (() => {
 
     // Öğrencinin hocadan gelen okunur kartları (Hata Defteri) / yöneticinin ders planları
     if (!adminMode) {
-      const cardRes = await apiCall({ action: 'getMyCards', kullanici_adi: effUser.kullanici_adi });
-      if (cardRes.ok) state.myCards = cardRes.data || [];
+      if (cardRes0 && cardRes0.ok) state.myCards = cardRes0.data || [];
     } else if (state.currentUser.rol === 'admin') {
       const planRes = await apiCall({ action: 'getLessonPlans' });
       if (planRes.ok) state.lessonPlans = planRes.data || [];
@@ -1061,6 +1115,33 @@ const App = (() => {
     }
 
     hydrateDriveAudioPlayers(document);
+  }
+
+  // ---------- v6.8: tam ekran "lütfen bekleyin" penceresi ----------
+  function busyUnload(e) { e.preventDefault(); e.returnValue = ''; }
+  /** opts: { title, steps: [metin], warn, note } */
+  function busyShow(opts) {
+    const ov = document.getElementById('bilBusyOverlay');
+    if (!ov) return;
+    document.getElementById('bilBusyTitle').textContent = opts.title || '';
+    document.getElementById('bilBusyWarn').textContent = opts.warn || '';
+    document.getElementById('bilBusyNote').textContent = opts.note || '';
+    document.getElementById('bilBusySteps').innerHTML = (opts.steps || []).map((s, i) =>
+      `<li data-i="${i}"><span class="ic">○</span><span>${escapeHtml(s)}</span></li>`).join('');
+    ov.style.display = 'flex';
+    window.addEventListener('beforeunload', busyUnload);
+  }
+  /** Adımı işaretle: state = 'active' | 'done' */
+  function busyStep(i, st) {
+    const li = document.querySelector(`#bilBusySteps li[data-i="${i}"]`);
+    if (!li) return;
+    li.className = st || '';
+    li.querySelector('.ic').textContent = st === 'done' ? '✓' : (st === 'active' ? '⏳' : '○');
+  }
+  function busyHide() {
+    const ov = document.getElementById('bilBusyOverlay');
+    if (ov) ov.style.display = 'none';
+    window.removeEventListener('beforeunload', busyUnload);
   }
 
   // ==================== ŞIK HARFİ TEMİZLİĞİ ====================
@@ -1180,6 +1261,7 @@ const App = (() => {
   }
 
   return {
+    manualRefresh, isRefreshing, whenIdle, busyShow, busyStep, busyHide,
     state,
     init,
     switchAuthMode,
