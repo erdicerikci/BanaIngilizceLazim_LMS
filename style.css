@@ -2104,3 +2104,24 @@ mark.stage-hl[data-c="c"] { background:#67e8f9; }
   #notifySettingsBtn { padding:4px 8px; font-size:0; }
   #notifySettingsBtn::before { content:'📲'; font-size:1rem; }
 }
+
+/* ===== v7.4: telefonda üst çubuk taşmasın (sayfa ekrandan genişleyip küçülmesin) ===== */
+html { overflow-x:hidden; }
+body { max-width:100%; overflow-x:clip; }
+@media (max-width: 900px) {
+  .topbar { height:auto; min-height:56px; padding:8px 12px; row-gap:6px; }
+  #activeViewTitle { flex:1 1 auto; min-width:0; font-size:1rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .topbar-right { flex:1 1 100%; min-width:0; flex-wrap:wrap; gap:6px; justify-content:flex-end; }
+  .topbar-right > * { flex:0 0 auto; }
+  .stu-last-sync { display:none; }
+  #stuRefreshBtn { padding:6px 10px; }
+  #stuAskTeacherTopBtn { padding:6px 10px; white-space:nowrap; }
+  .impersonate-bar { order:20; flex:1 1 100% !important; min-width:0; }
+  #impersonateSelect { width:100% !important; min-width:0 !important; max-width:100%; }
+  .bell-dropdown { right:0; max-width:calc(100vw - 24px); }
+  .main-area, .content { min-width:0; max-width:100%; }
+}
+@media (max-width: 420px) {
+  #stuAskTeacherTopBtn { font-size:0; padding:6px 10px; }
+  #stuAskTeacherTopBtn::before { content:'💬 Soru Sor'; font-size:0.8rem; }
+}
