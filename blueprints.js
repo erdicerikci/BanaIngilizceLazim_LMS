@@ -75,7 +75,7 @@ const ExamBlueprints = (() => {
 
     // ===================================================================
     TOEFL: {
-      not: 'TOEFL iBT (2026 formatı). Kısa: her görev tipinden örnek · Uzun: tek aşamalı tam form · Tam: gerçek sınava yakın hacim.',
+      not: 'TOEFL iBT (21 Ocak 2026 formatı, ETS: yaklaşık 90 dk — Reading ~30, Listening ~29, Writing ~23, Speaking ~8). Kısa: her görev tipinden örnek · Uzun: kısaltılmış tam form · Tam: gerçek sınav hacmi ve süresi.',
       kisa: { sure: 35, dinleme: 1, bolumler: [
         { ad: 'Reading – Complete the Words', eslesen: ['complete the words', 'harf tamamlama'], sayi: 1, birim: 'soru' },
         { ad: 'Reading – Read in Daily Life', eslesen: ['read in daily life'], sayi: 1, birim: 'grup' },
@@ -86,7 +86,7 @@ const ExamBlueprints = (() => {
         { ad: 'Writing – Build a Sentence', eslesen: ['build a sentence'], sayi: 5, birim: 'soru' },
         W('Writing – Write an Email (isteğe bağlı)', ['write an email'], 1, true)
       ] },
-      uzun: { sure: 90, dinleme: 1, bolumler: [
+      uzun: { sure: 70, dinleme: 1, bolumler: [
         { ad: 'Reading – Complete the Words', eslesen: ['complete the words', 'harf tamamlama'], sayi: 2, birim: 'soru' },
         { ad: 'Reading – Read in Daily Life', eslesen: ['read in daily life'], sayi: 3, birim: 'grup' },
         { ad: 'Reading – Academic Passage', beceri: ['Reading'], eslesen: ['academic passage'], sayi: 2, birim: 'grup' },
@@ -100,7 +100,7 @@ const ExamBlueprints = (() => {
         { ad: 'Speaking – Listen and Repeat', eslesen: ['listen and repeat'], sayi: 7, birim: 'soru' },
         { ad: 'Speaking – Take an Interview', eslesen: ['take an interview'], sayi: 4, birim: 'soru' }
       ] },
-      tam: { sure: 120, dinleme: 1, bolumler: [
+      tam: { sure: 90, dinleme: 1, bolumler: [
         { ad: 'Reading – Complete the Words', eslesen: ['complete the words', 'harf tamamlama'], sayi: 3, birim: 'soru' },
         { ad: 'Reading – Read in Daily Life', eslesen: ['read in daily life'], sayi: 5, birim: 'grup' },
         { ad: 'Reading – Academic Passage', beceri: ['Reading'], eslesen: ['academic passage'], sayi: 3, birim: 'grup' },
