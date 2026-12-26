@@ -11,6 +11,8 @@ const PreCheck = (() => {
   const TXT = {
     tr: {
       title: 'Sınav Öncesi Kontrol',
+      titlePlain: 'Sınav Bilgileri',
+      introPlain: 'Başlamadan önce sınav bilgilerini ve kuralları okuyun. Süre, "Sınava Başla" düğmesine bastığınızda başlar.',
       intro: 'Başlamadan önce sınav bilgilerini okuyun ve cihazınızı kontrol edin. Süre, "Sınava Başla" düğmesine bastığınızda başlar.',
       overview: 'Sınav bilgileri', questions: n => `${n} soru`, minutes: n => `${n} dakika`,
       rules: 'Kurallar',
@@ -39,6 +41,8 @@ const PreCheck = (() => {
     },
     en: {
       title: 'Before You Begin',
+      titlePlain: 'Test Information',
+      introPlain: 'Read the test information and rules before you begin. The timer starts when you press "Start Test".',
       intro: 'Read the test information and check your equipment. The timer starts when you press "Start Test".',
       overview: 'Test information', questions: n => `${n} questions`, minutes: n => `${n} minutes`,
       rules: 'Rules',
@@ -164,18 +168,20 @@ const PreCheck = (() => {
           ${st.mic === 'bad' ? `<button type="button" class="pc-link" onclick="PreCheck.setMic('skip')">${esc(T('continueAnyway'))}</button>` : ''}</div>` : ''}
       </div>` : '';
 
-    const loadHtml = `
+    const loadHtml = n.driveIds.length ? `
       <div class="pc-step ${st.load === 'ok' || st.load === 'na' ? 'done' : ''}">
         <h4>${esc(T('loadTitle', stepNo()))}</h4>
         <p>${esc(T('loadDesc'))}</p>
         <div id="pcLoad">${loadStatusHtml()}</div>
-      </div>`;
+      </div>` : '';
 
     const ready = readyToStart();
+    // v6.7: dinleme / konuşma / ses yoksa cihaz kontrolü metni gösterilmez
+    const plain = !n.speaker && !n.mic && !n.driveIds.length;
     body.innerHTML = `
       <div class="pc-wrap">
-        <h3 class="pc-title">${esc(T('title'))}</h3>
-        <p class="pc-intro">${esc(T('intro'))}</p>
+        <h3 class="pc-title">${esc(T(plain ? 'titlePlain' : 'title'))}</h3>
+        <p class="pc-intro">${esc(T(plain ? 'introPlain' : 'intro'))}</p>
         <div class="pc-overview">
           <div class="pc-ov-head">${esc(T('overview'))}</div>
           <div class="pc-ov-stats"><span class="badge">${esc(T('questions', opts.questions.length))}</span><span class="badge">⏱ ${esc(T('minutes', opts.limitMin))}</span>

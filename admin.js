@@ -1870,7 +1870,8 @@ const AdminModule = (() => {
           duration_min: duration,
           audio_max_plays: listenPlays,
           acilis_ms: openMs || undefined,
-          kapanis_ms: closeMs || undefined
+          kapanis_ms: closeMs || undefined,
+          yonerge_dili: (document.getElementById('onlineExamLang')?.value || undefined)
         })
       }
     });
@@ -2127,7 +2128,33 @@ const AdminModule = (() => {
       if (y.length) bits.push(`<span class="badge">Yanıt: ${y.join(' · ')}</span>`);
     }
     const mats = Array.isArray(m.materyaller) && m.materyaller.length ? `<div style="margin:6px 0;"><span class="pf-k">📎 Materyaller</span>${App.renderMaterialsHtml(m.materyaller)}</div>` : '';
+    // v6.7: sınav / practice şablonunda yönerge dili seçimi (öğrenci teslim satırlarında değil)
+    if (Array.isArray(m.question_ids) && !String(a.kaynak_odev_id || '').trim()) {
+      const cur = m.yonerge_dili === 'tr' || m.yonerge_dili === 'en' ? m.yonerge_dili : '';
+      const opt = (v, t) => `<option value="${v}" ${cur === v ? 'selected' : ''}>${t}</option>`;
+      bits.push(`<label class="badge" style="display:inline-flex; gap:6px; align-items:center; cursor:default;">🌐 Yönerge dili:
+        <select onchange="AdminModule.setAssignmentLang('${escapeAttr(a.odev_id)}', this)" style="width:auto; padding:2px 6px; margin:0;">
+          ${opt('', 'Otomatik')}${opt('tr', 'Türkçe')}${opt('en', 'English')}</select></label>`);
+    }
     return (bits.length ? `<div class="row-flex" style="margin:6px 0;">${bits.join('')}</div>` : '') + mats;
+  }
+
+  async function setAssignmentLang(odevId, sel) {
+    const val = sel ? sel.value : '';
+    if (sel) sel.disabled = true;
+    const res = await App.apiCall({ action: 'updateAssignmentMeta', odev_id: odevId, patch: { yonerge_dili: val } });
+    if (sel) sel.disabled = false;
+    if (!res.ok) { App.showToast(res.error || 'Yönerge dili değiştirilemedi.'); await App.refreshAll(); return; }
+    // Yerel durumu da güncelle (tam yenilemeye gerek yok)
+    (App.state.assignments || []).forEach(a => {
+      if (String(a.odev_id) !== String(odevId) && String(a.kaynak_odev_id || '') !== String(odevId)) return;
+      try {
+        const m = JSON.parse(a.soru_veya_icerik_json || '{}');
+        if (val) m.yonerge_dili = val; else delete m.yonerge_dili;
+        a.soru_veya_icerik_json = JSON.stringify(m);
+      } catch (e) { /* düz metin */ }
+    });
+    App.showToast(`Yönerge dili: ${val === 'tr' ? 'Türkçe' : val === 'en' ? 'English' : 'Otomatik'}. Öğrenciler sınavı bir sonraki açışta bu dilde görür.`);
   }
 
   function renderAdminAssignments() {
@@ -4215,6 +4242,7 @@ const AdminModule = (() => {
     saveStageNote,
     createAssignment,
     deleteAssignment,
+    setAssignmentLang,
     triggerAiDraft,
     approveReview,
     saveSettings,

@@ -29,6 +29,11 @@ const TestRunner = (() => {
   // ---------- dil (yabancı sınavlarda İngilizce arayüz) ----------
   const EN_EXAMS = ['itep', 'toefl', 'ielts', 'pte', 'linguaskill'];
   function langFor(assignment, questions) {
+    // v6.7: Öğretmen atamada dili seçtiyse o geçerli; "Otomatik" ise sınav türüne göre
+    try {
+      const m = JSON.parse((assignment && assignment.soru_veya_icerik_json) || '{}');
+      if (m && (m.yonerge_dili === 'tr' || m.yonerge_dili === 'en')) return m.yonerge_dili;
+    } catch (e) { /* düz metin */ }
     const exam = String((assignment && assignment.sinav_turu) || (questions && questions[0] && questions[0].sinav_turu) || '').toLowerCase();
     return EN_EXAMS.some(e => exam.includes(e)) ? 'en' : 'tr';
   }
