@@ -974,16 +974,17 @@ const App = (() => {
   let refreshing = null;
   function setStudentLoading(on) {
     const student = state.currentUser && !isEffectiveAdmin();
+    const admin = Boolean(state.currentUser) && !student;   // v7.3: yönetici panelinde de Yenile + yükleme şeridi
     const banner = document.getElementById('stuLoadBanner');
     const btn = document.getElementById('stuRefreshBtn');
     const wrap = document.getElementById('stuRefreshWrap');
-    if (wrap) wrap.style.display = student ? 'inline-flex' : 'none';
+    if (wrap) wrap.style.display = state.currentUser ? 'inline-flex' : 'none';
     if (banner) {
-      banner.style.display = student && on ? 'flex' : 'none';
+      banner.style.display = (student || admin) && on ? 'flex' : 'none';
       const txt = document.getElementById('stuLoadText');
-      if (txt && on) txt.textContent = state.loadedOnce
-        ? 'Güncelleniyor… Lütfen birkaç saniye bekleyin.'
-        : 'Ödevleriniz ve sınavlarınız yükleniyor… Bu işlem 5–10 saniye sürebilir.';
+      if (txt && on) txt.textContent = admin
+        ? (state.loadedOnce ? 'Panel güncelleniyor… Lütfen birkaç saniye bekleyin.' : 'Yönetici paneli yükleniyor: öğrenciler, sorular ve atamalar… Bu işlem 5–15 saniye sürebilir.')
+        : (state.loadedOnce ? 'Güncelleniyor… Lütfen birkaç saniye bekleyin.' : 'Ödevleriniz ve sınavlarınız yükleniyor… Bu işlem 5–10 saniye sürebilir.');
     }
     if (btn) { btn.disabled = Boolean(on); btn.textContent = on ? '↻ Yükleniyor…' : '↻ Yenile'; }
     // İlk açılışta boş panel yerine yer tutucu
@@ -1004,8 +1005,9 @@ const App = (() => {
   async function manualRefresh() {
     if (refreshing) return refreshing;
     if (typeof TestRunner !== 'undefined' && TestRunner.isActive()) return showToast('Sınav sırasında yenileme yapılamaz.');
+    if (isEffectiveAdmin()) { state.questionsDirty = true; }   // yönetici: soru listesini de tazele
     await refreshAll();
-    showToast('Paneliniz güncellendi.');
+    showToast('Panel güncellendi.');
   }
 
   async function refreshAll() {

@@ -47,6 +47,8 @@ const TestRunner = (() => {
       prepTitle: 'Sınav hazırlanıyor', prepDesc: 'Sorular yükleniyor. Süreniz henüz başlamadı.', prepNote: 'Lütfen sayfayı yenilemeyin.',
       busyTitle: 'Cevaplarınız gönderiliyor', busySteps: ['Cevaplar toplandı', 'Ses kayıtları yükleniyor', 'Sunucuya kaydediliyor', 'Sonuç hazırlanıyor'],
       busyWarn: 'Lütfen bu sayfadan ayrılmayın ve sekmeyi kapatmayın.', busyNote: 'Bu işlem 10–20 saniye sürebilir.',
+      hlDo: 'Vurgula', hlClear: 'Temizle', hlClearAll: 'Tümünü temizle', hlTip: 'Metni seçip sağ tıklayarak vurgulayabilirsiniz.',
+      edCut: 'Kes', edPaste: 'Yapıştır', edUndo: 'Geri Al', edRedo: 'Yinele',
       passage: 'Parça', passGrow: 'Büyüt', passShrink: 'Küçült', ctwHint: 'Her kelimenin eksik harflerini yazın.', ctwCount: (k, n) => `${k} / ${n} kelime dolduruldu`,
       qTitleGroup: (r, n) => `Sorular ${r} / ${n}`, grpChoose: 'Seçin', grpHint: 'Her madde için listeden bir cevap seçin.', grpGapHint: 'Boşlukları doldurun.',
       multiPick: (k, n) => `${k} / ${n} seçildi`, multiFull: n => `En fazla ${n} seçenek işaretleyebilirsiniz. Değiştirmek için önce birini kaldırın.`,
@@ -89,6 +91,8 @@ const TestRunner = (() => {
       prepTitle: 'Preparing your test', prepDesc: 'Loading questions. Your time has not started yet.', prepNote: 'Please do not refresh the page.',
       busyTitle: 'Submitting your answers', busySteps: ['Answers collected', 'Uploading recordings', 'Saving to the server', 'Preparing your result'],
       busyWarn: 'Please do not leave or close this page.', busyNote: 'This may take 10–20 seconds.',
+      hlDo: 'Highlight', hlClear: 'Clear', hlClearAll: 'Clear all', hlTip: 'Select text and right-click to highlight.',
+      edCut: 'Cut', edPaste: 'Paste', edUndo: 'Undo', edRedo: 'Redo',
       passage: 'Passage', passGrow: 'Expand', passShrink: 'Collapse', ctwHint: 'Type the missing letters of each word.', ctwCount: (k, n) => `${k} / ${n} words completed`,
       qTitleGroup: (r, n) => `Questions ${r} of ${n}`, grpChoose: 'Choose', grpHint: 'Choose one answer from the list for each item.', grpGapHint: 'Fill in the gaps.',
       multiPick: (k, n) => `${k} / ${n} selected`, multiFull: n => `You can choose only ${n} options. Remove one first to change your answer.`,
@@ -372,6 +376,7 @@ const TestRunner = (() => {
       idx: run.idx,
       answers: run.answers,
       flags: run.flags,
+      hl: run.hl || {},
       qTime: run.qTime,
       visits: run.visits,
       changes: run.changes,
@@ -500,6 +505,7 @@ const TestRunner = (() => {
       idx: 0,
       answers: saved?.answers || {},
       flags: saved?.flags || {},
+      hl: saved?.hl || {},
       qTime: saved?.qTime || {},
       visits: saved?.visits || {},
       changes: saved?.changes || {},
@@ -692,7 +698,8 @@ const TestRunner = (() => {
     }
   }
 
-  const SPLIT_MIN = 380;     // bu uzunluktan uzun parçalar solda sabit panelde gösterilir
+  const SPLIT_MIN = 380;
+  function _hideHl() { try { hideHlMenu(); } catch { /* yok say */ } }     // bu uzunluktan uzun parçalar solda sabit panelde gösterilir
   function renderQuestion() {
     const box = document.getElementById('runQuestion');
     const q = curQ();
@@ -701,6 +708,7 @@ const TestRunner = (() => {
     const navEl = document.querySelector('#runnerQuestionsBody .run-nav');
     const mainEl = document.querySelector('#runnerQuestionsBody .run-main');
     if (navEl && mainEl && navEl.parentElement !== mainEl) mainEl.appendChild(navEl);
+    _hideHl();
     const oldBody = document.getElementById('runPassageBody');
     const oldKey = run.passKey;
     const oldScroll = oldBody ? oldBody.scrollTop : 0;
@@ -733,8 +741,10 @@ const TestRunner = (() => {
     } else if (ctwCountOf(q)) {
       input = `<div class="run-multi-count" id="runCtwCount" aria-live="polite">${t('ctwCount', answeredItems(q), ctwCountOf(q))}</div>`;
     } else {
+      const isWriting = /writing|yazma/i.test(q.beceri || '');
       input = `
-        <textarea id="runText" rows="${/writing|yazma/i.test(q.beceri || '') ? 10 : 4}" placeholder="${t('typeHere')}" oninput="TestRunner.typed(this.value)">${esc(cur)}</textarea>
+        ${isWriting && editBarExam() ? editBarHtml() : ''}
+        <textarea id="runText" rows="${isWriting ? 10 : 4}" placeholder="${t('typeHere')}" spellcheck="false" autocorrect="off" autocapitalize="off" autocomplete="off" oninput="TestRunner.typed(this.value)">${esc(cur)}</textarea>
         <div class="run-wc" id="runWc">${t('words', wordCount(cur))}</div>`;
     }
 
@@ -783,7 +793,7 @@ const TestRunner = (() => {
     box.innerHTML = split ? `
       <div class="run-split">
         <aside class="run-passage" id="runPassage">
-          <div class="run-passage-head"><strong>${t('passage')}</strong>
+          <div class="run-passage-head"><strong>${t('passage')}</strong>${hlEnabled() ? `<span class="run-hl-tip">${t('hlTip')}</span>` : ''}
             <button type="button" class="btn-secondary btn-sm run-passage-toggle" onclick="TestRunner.togglePassage()">${t('passGrow')}</button></div>
           <div class="run-passage-body" id="runPassageBody">${mediaHtml(textParts, q, false)}</div>
         </aside>
@@ -806,6 +816,7 @@ const TestRunner = (() => {
       }
       const body = document.getElementById('runPassageBody');
       if (body) {
+        applyHl();
         if (passKey === oldKey) body.scrollTop = oldScroll;
         const mark = body.querySelector('.cz-cur');
         if (mark) {
@@ -821,6 +832,172 @@ const TestRunner = (() => {
     App.hydrateDriveAudioPlayers(box);
     if (useDock) showDock(q, media.audio);
     else hideDock();
+  }
+
+  // ---------- v7.3: IELTS vurgulama (gerçek IELTS on Computer gibi: seç → sağ tık → Highlight / Clear) ----------
+  function examName() {
+    return String((run && run.assignment && run.assignment.sinav_turu) || (run && run.questions[0] && run.questions[0].sinav_turu) || '').toLowerCase();
+  }
+  function hlEnabled() { return Boolean(run) && /ielts/.test(examName()); }
+  function textOffset(root, node, off) {
+    const r = document.createRange();
+    r.setStart(root, 0);
+    r.setEnd(node, off);
+    return r.toString().length;
+  }
+  function hlList() {
+    run.hl = run.hl || {};
+    return run.hl[run.passKey] || (run.hl[run.passKey] = []);
+  }
+  function mergeIntervals(list) {
+    const s = list.filter(x => x.e > x.s).sort((a, b) => a.s - b.s);
+    const out = [];
+    s.forEach(x => {
+      const last = out[out.length - 1];
+      if (last && x.s <= last.e) last.e = Math.max(last.e, x.e);
+      else out.push({ s: x.s, e: x.e });
+    });
+    return out;
+  }
+  function applyHl() {
+    const body = document.getElementById('runPassageBody');
+    if (!body || !hlEnabled() || !run.passKey) return;
+    body.querySelectorAll('mark.hl').forEach(m => m.replaceWith(...m.childNodes));
+    body.normalize();
+    const list = (run.hl && run.hl[run.passKey]) || [];
+    if (!list.length) return;
+    const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
+    const nodes = [];
+    let pos = 0, n;
+    while ((n = walker.nextNode())) { nodes.push({ n, s: pos, e: pos + n.nodeValue.length }); pos += n.nodeValue.length; }
+    nodes.forEach(t => {
+      const segs = list.map(x => ({ a: Math.max(x.s, t.s) - t.s, b: Math.min(x.e, t.e) - t.s })).filter(x => x.a < x.b);
+      if (!segs.length) return;
+      const txt = t.n.nodeValue;
+      const frag = document.createDocumentFragment();
+      let cur = 0;
+      segs.forEach(x => {
+        if (x.a > cur) frag.appendChild(document.createTextNode(txt.slice(cur, x.a)));
+        const m = document.createElement('mark');
+        m.className = 'hl';
+        m.textContent = txt.slice(x.a, x.b);
+        frag.appendChild(m);
+        cur = x.b;
+      });
+      if (cur < txt.length) frag.appendChild(document.createTextNode(txt.slice(cur)));
+      t.n.replaceWith(frag);
+    });
+  }
+  let hlPending = null;   // { s, e } seçili ya da tıklanan aralık
+  function hlMenu() {
+    let m = document.getElementById('runHlMenu');
+    if (!m) {
+      m = document.createElement('div');
+      m.id = 'runHlMenu';
+      m.className = 'run-hl-menu';
+      m.setAttribute('role', 'menu');
+      document.body.appendChild(m);
+      m.addEventListener('mousedown', e => e.preventDefault());
+    }
+    return m;
+  }
+  function hideHlMenu() { const m = document.getElementById('runHlMenu'); if (m) m.style.display = 'none'; hlPending = null; }
+  function showHlMenu(x, y, canHl, canClear) {
+    const m = hlMenu();
+    m.innerHTML = `
+      <button type="button" role="menuitem" ${canHl ? '' : 'disabled'} onclick="TestRunner.hlAction('add')">${t('hlDo')}</button>
+      <button type="button" role="menuitem" ${canClear ? '' : 'disabled'} onclick="TestRunner.hlAction('clear')">${t('hlClear')}</button>
+      <button type="button" role="menuitem" ${hlList().length ? '' : 'disabled'} onclick="TestRunner.hlAction('all')">${t('hlClearAll')}</button>`;
+    m.style.display = 'block';
+    const w = 170, h = 120;
+    m.style.left = Math.min(x, window.innerWidth - w - 8) + 'px';
+    m.style.top = Math.min(y, window.innerHeight - h - 8) + 'px';
+  }
+  function selectionInterval(body) {
+    const sel = window.getSelection();
+    if (!sel || !sel.rangeCount || sel.isCollapsed) return null;
+    const r = sel.getRangeAt(0);
+    if (!body.contains(r.startContainer) || !body.contains(r.endContainer)) return null;
+    const s = textOffset(body, r.startContainer, r.startOffset);
+    const e = textOffset(body, r.endContainer, r.endOffset);
+    return e > s ? { s, e } : null;
+  }
+  function openHlAt(ev, x, y) {
+    if (!hlEnabled() || !run || run.submitting) return false;
+    const body = document.getElementById('runPassageBody');
+    if (!body || !body.contains(ev.target)) return false;
+    let iv = selectionInterval(body);
+    const mark = ev.target.closest && ev.target.closest('mark.hl');
+    if (!iv && mark) {
+      const s = textOffset(body, mark, 0);
+      iv = { s, e: s + mark.textContent.length };
+    }
+    hlPending = iv;
+    const list = hlList();
+    const overlaps = Boolean(iv && list.some(x => x.s < iv.e && x.e > iv.s));
+    if (!iv && !list.length) return false;
+    showHlMenu(x, y, Boolean(iv && selectionInterval(body)), overlaps);
+    return true;
+  }
+  function hlAction(kind) {
+    if (!run) return hideHlMenu();
+    const iv = hlPending;
+    let list = hlList();
+    if (kind === 'add' && iv) list = mergeIntervals(list.concat([iv]));
+    else if (kind === 'clear' && iv) {
+      const out = [];
+      list.forEach(x => {
+        if (x.e <= iv.s || x.s >= iv.e) { out.push(x); return; }
+        if (x.s < iv.s) out.push({ s: x.s, e: iv.s });
+        if (x.e > iv.e) out.push({ s: iv.e, e: x.e });
+      });
+      list = out;
+    } else if (kind === 'all') list = [];
+    run.hl[run.passKey] = list;
+    try { window.getSelection().removeAllRanges(); } catch { /* yok say */ }
+    hideHlMenu();
+    applyHl();
+    scheduleSave();
+  }
+  document.addEventListener('contextmenu', ev => { if (openHlAt(ev, ev.clientX, ev.clientY)) ev.preventDefault(); });
+  document.addEventListener('touchend', ev => {
+    if (!hlEnabled()) return;
+    setTimeout(() => {
+      const body = document.getElementById('runPassageBody');
+      if (!body || !body.contains(ev.target) || !selectionInterval(body)) return;
+      const rect = window.getSelection().getRangeAt(0).getBoundingClientRect();
+      openHlAt(ev, rect.left, rect.bottom + 8);
+    }, 350);
+  }, { passive: true });
+  document.addEventListener('mousedown', ev => { const m = document.getElementById('runHlMenu'); if (m && m.style.display === 'block' && !m.contains(ev.target)) hideHlMenu(); });
+  document.addEventListener('scroll', () => hideHlMenu(), true);
+  document.addEventListener('keydown', ev => { if (ev.key === 'Escape') hideHlMenu(); });
+
+  // ---------- v7.3: TOEFL yazma araç çubuğu (gerçek TOEFL: Cut, Paste, Undo, Redo + kelime sayacı) ----------
+  function editBarExam() { return Boolean(run) && /toefl/.test(examName()); }
+  function editBarHtml() {
+    const b = (cmd, label) => `<button type="button" class="btn-secondary btn-sm" onmousedown="event.preventDefault()" onclick="TestRunner.editCmd('${cmd}')">${label}</button>`;
+    return `<div class="run-edit-bar" role="toolbar">${b('cut', t('edCut'))}${b('paste', t('edPaste'))}${b('undo', t('edUndo'))}${b('redo', t('edRedo'))}</div>`;
+  }
+  function editCmd(cmd) {
+    const ta = document.getElementById('runText');
+    if (!ta || !run || run.submitting) return;
+    ta.focus();
+    if (cmd === 'cut') {
+      const sel = ta.value.slice(ta.selectionStart, ta.selectionEnd);
+      if (!sel) return;
+      run.clip = sel;           // gerçek sınavdaki gibi yalnızca bu düzenleyici içinde
+      document.execCommand('delete');
+    } else if (cmd === 'paste') {
+      if (!run.clip) return;
+      if (!document.execCommand('insertText', false, run.clip)) {
+        const s = ta.selectionStart, e = ta.selectionEnd;
+        ta.setRangeText(run.clip, s, e, 'end');
+        ta.dispatchEvent(new Event('input'));
+      }
+    } else if (cmd === 'undo' || cmd === 'redo') {
+      document.execCommand(cmd);
+    }
   }
 
   function groupBody(g) {
@@ -1143,7 +1320,7 @@ const TestRunner = (() => {
           </label>
         </div>
         <div id="recPreview" style="margin-top:8px;">${preview}</div>
-        <textarea id="runText" rows="2" placeholder="${t('notes')}" oninput="TestRunner.typed(this.value)" style="margin-top:8px;">${esc(txt)}</textarea>
+        <textarea id="runText" rows="2" placeholder="${t('notes')}" spellcheck="false" oninput="TestRunner.typed(this.value)" style="margin-top:8px;">${esc(txt)}</textarea>
       </div>`;
   }
 
@@ -1608,7 +1785,7 @@ const TestRunner = (() => {
 
   return {
     start, savedInfo, clearSaved, isActive, onLogout,
-    pick, toggleMulti, pickIn, typedIn, ctwTyped, togglePassage, typed, toggleFlag, go, next, prev,
+    pick, toggleMulti, pickIn, typedIn, ctwTyped, togglePassage, hlAction, editCmd, typed, toggleFlag, go, next, prev,
     toggleRecord, attachFile, retryUpload,
     askFinish, closeConfirm, submit
   };

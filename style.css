@@ -1199,6 +1199,15 @@ input.ctw-in:focus { outline:2px solid var(--primary); background:#fff; }
 .run-layout.split-mode .run-dot { flex:0 0 auto; width:34px; height:32px; font-size:0.82rem; }
 .run-layout.split-mode .run-dot.wide { width:auto; min-width:70px; }
 .run-layout.split-mode .run-progress { flex:0 0 170px; margin:0; font-size:0.8rem; }
+/* v7.3: IELTS vurgulama + TOEFL yazma araç çubuğu */
+mark.hl { background:#fef08a; color:inherit; border-radius:2px; padding:0; box-shadow:none; }
+.run-hl-tip { text-transform:none; letter-spacing:0; font-size:0.75rem; font-weight:600; color:var(--muted); margin-left:10px; }
+.run-hl-menu { position:fixed; z-index:6000; display:none; min-width:160px; background:#fff; border:1px solid var(--border); border-radius:10px; box-shadow:0 10px 30px rgba(15,23,42,0.18); padding:4px; }
+.run-hl-menu button { display:block; width:100%; text-align:left; background:none; border:0; box-shadow:none; padding:8px 12px; border-radius:7px; font-weight:700; color:var(--text); cursor:pointer; }
+.run-hl-menu button:hover:not(:disabled) { background:#f1f5f9; }
+.run-hl-menu button:disabled { color:#cbd5e1; cursor:default; }
+.run-edit-bar { display:flex; gap:6px; flex-wrap:wrap; margin:6px 0; }
+.run-edit-bar .btn-sm { padding:4px 12px; }
 /* v7.1: bilgisayarda iki sütun aynı yükseklikte, ikisi de kendi içinde kayar; sayfa ve harita sabit */
 @media (min-width: 961px) {
   .run-split { --split-h: max(420px, calc(100vh - 196px)); align-items:stretch; }

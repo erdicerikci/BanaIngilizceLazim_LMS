@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=7.2" />
+  <link rel="stylesheet" href="style.css?v=7.3" />
 </head>
 <body>
 
@@ -159,6 +159,10 @@
       </header>
 
       <main class="content">
+        <div id="stuLoadBanner" class="stu-load-banner" role="status" aria-live="polite" style="display:none;">
+          <span class="bil-spin" aria-hidden="true"></span>
+          <span id="stuLoadText">Ödevleriniz ve sınavlarınız yükleniyor… Bu işlem 5–10 saniye sürebilir.</span>
+        </div>
 
         <!-- ========== YÖNETİCİ PANELLERİ ========== -->
         <section id="panel-adm-dashboard" class="panel">
@@ -698,10 +702,7 @@
         </section>
 
         <!-- ========== ÖĞRENCİ PANELLERİ ========== -->
-        <div id="stuLoadBanner" class="stu-load-banner" role="status" aria-live="polite" style="display:none;">
-          <span class="bil-spin" aria-hidden="true"></span>
-          <span id="stuLoadText">Ödevleriniz ve sınavlarınız yükleniyor… Bu işlem 5–10 saniye sürebilir.</span>
-        </div>
+
         <section id="panel-stu-workspace" class="panel">
           <div id="stuWorkspaceKpis"></div>
           <div class="grid-2" style="margin-top:16px;">
@@ -1098,16 +1099,16 @@
 
   <div id="toast" class="toast"></div>
 
-  <script src="report.js?v=7.2"></script>
-  <script src="precheck.js?v=7.2"></script>
-  <script src="runner.js?v=7.2"></script>
-  <script src="student.js?v=7.2"></script>
-  <script src="blueprints.js?v=7.2"></script>
-  <script src="lessonprep.js?v=7.2"></script>
-  <script src="documents.js?v=7.2"></script>
-  <script src="admin.js?v=7.2"></script>
-  <script src="adminui.js?v=7.2"></script>
-  <script src="app.js?v=7.2"></script>
+  <script src="report.js?v=7.3"></script>
+  <script src="precheck.js?v=7.3"></script>
+  <script src="runner.js?v=7.3"></script>
+  <script src="student.js?v=7.3"></script>
+  <script src="blueprints.js?v=7.3"></script>
+  <script src="lessonprep.js?v=7.3"></script>
+  <script src="documents.js?v=7.3"></script>
+  <script src="admin.js?v=7.3"></script>
+  <script src="adminui.js?v=7.3"></script>
+  <script src="app.js?v=7.3"></script>
   <div id="bilBusyOverlay" class="bil-busy" style="display:none;" role="alertdialog" aria-modal="true" aria-labelledby="bilBusyTitle">
     <div class="bil-busy-card">
       <span class="bil-spin big" aria-hidden="true"></span>
