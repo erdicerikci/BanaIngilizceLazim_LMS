@@ -1199,6 +1199,15 @@ input.ctw-in:focus { outline:2px solid var(--primary); background:#fff; }
 .run-layout.split-mode .run-dot { flex:0 0 auto; width:34px; height:32px; font-size:0.82rem; }
 .run-layout.split-mode .run-dot.wide { width:auto; min-width:70px; }
 .run-layout.split-mode .run-progress { flex:0 0 170px; margin:0; font-size:0.8rem; }
+/* v7.1: bilgisayarda iki sütun aynı yükseklikte, ikisi de kendi içinde kayar; sayfa ve harita sabit */
+@media (min-width: 961px) {
+  .run-split { --split-h: max(420px, calc(100vh - 196px)); align-items:stretch; }
+  .run-passage { position:static; height:var(--split-h); display:flex; flex-direction:column; }
+  .run-passage-body { flex:1; min-height:0; max-height:none; overscroll-behavior:contain; }
+  .run-split-q { height:var(--split-h); display:flex; flex-direction:column; min-height:0; }
+  .run-split-q > .quiz-question-card { flex:1; min-height:0; overflow-y:auto; overscroll-behavior:contain; margin:0; }
+  .run-split-q > .run-nav { flex:0 0 auto; margin-top:10px; }
+}
 @media (max-width: 960px) {
   .run-split { grid-template-columns:1fr; }
   .run-passage { position:static; }

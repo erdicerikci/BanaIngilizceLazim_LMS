@@ -796,6 +796,14 @@ const TestRunner = (() => {
     if (split) {
       const right = box.querySelector('.run-split-q');
       if (navEl && right) right.appendChild(navEl);
+      // v7.1: bilgisayarda harita şeridi ekranın üstüne hizalanır; böylece sayfa değil sütunlar kayar
+      if (window.innerWidth > 960 && layout) {
+        const wrap = layout.querySelector('.run-map-wrap');
+        const top = wrap ? wrap.getBoundingClientRect().top : 0;
+        const want = 74;
+        if (Math.abs(top - want) > 24) window.scrollBy({ top: top - want, behavior: run._aligned ? 'auto' : 'smooth' });
+        run._aligned = true;
+      }
       const body = document.getElementById('runPassageBody');
       if (body) {
         if (passKey === oldKey) body.scrollTop = oldScroll;
