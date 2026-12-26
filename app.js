@@ -1086,6 +1086,16 @@ const App = (() => {
     if (nRes.ok) state.notes = nRes.data || [];
     if (pRes.ok) state.placementSets = pRes.data || [];
     if (notifRes.ok) state.notifications = notifRes.data || [];
+    // v7.2: silinmiş bir atamaya ait görev / geri bildirim / teslim mesajları gösterilmez
+    if (aRes && aRes.ok) {
+      const live = new Set();
+      (state.assignments || []).forEach(a => { live.add(String(a.odev_id || '').trim()); if (a.kaynak_odev_id) live.add(String(a.kaynak_odev_id).trim()); });
+      state.notifications = state.notifications.filter(n => {
+        const id = String(n.ilgili_id || '').trim();
+        if (!/^ODV_/.test(id) || !['yeni_odev', 'geri_bildirim', 'teslim'].includes(n.tip)) return true;
+        return live.has(id);
+      });
+    }
     if (setRes.ok) state.settings = setRes.data || {};
     if (docRes && docRes.ok) state.documents = docRes.data || [];
 
