@@ -1174,6 +1174,39 @@ body.theme-student .pf-comment-box { background: linear-gradient(135deg, #ecfdf5
 .run-grp-no { min-width:34px; height:30px; border-radius:9px; background:var(--surface-sunk); border:1px solid var(--border); display:inline-flex; align-items:center; justify-content:center; font-weight:900; font-size:0.85rem; }
 .run-grp-item { line-height:1.6; }
 .run-grp-row input.run-grp-gap { display:inline-block; width:170px !important; max-width:60%; margin:0 6px; padding:4px 10px; height:auto; min-height:0; vertical-align:middle; }
+/* v7.0: cloze işaretleme, Complete the Words, bölünmüş ekran */
+mark.cz-cur { background:#fde68a; color:#78350f; border-radius:4px; padding:1px 4px; box-shadow:0 0 0 2px #f59e0b inset; }
+.cz-fill { color:#166534; font-weight:800; border-bottom:2px solid #4ade80; }
+mark.cz-cur .cz-fill { color:#78350f; border-bottom-color:#b45309; }
+.ctw-passage > div { line-height:2.3 !important; }
+.ctw-w { white-space:nowrap; }
+input.ctw-in { display:inline-block; height:auto; min-height:0; margin:0 1px; padding:1px 3px; font:inherit; font-family:ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing:0.08em; border:0; border-bottom:2px solid var(--primary); border-radius:3px 3px 0 0; background:#eef2ff; box-shadow:none; vertical-align:baseline; }
+input.ctw-in:focus { outline:2px solid var(--primary); background:#fff; }
+.ctw-no { font-size:0.65rem; color:var(--muted); font-weight:800; margin-left:1px; }
+.run-split { display:grid; grid-template-columns:minmax(0, 1.12fr) minmax(0, 1fr); gap:16px; align-items:start; }
+.run-passage { position:sticky; top:78px; background:#fff; border:1px solid var(--border); border-radius:16px; padding:10px 12px; }
+.run-passage-head { display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; color:var(--muted); font-size:0.85rem; text-transform:uppercase; letter-spacing:0.04em; }
+.run-passage-toggle { display:none; }
+.run-passage-body { max-height:calc(100vh - 210px); overflow-y:auto; padding-right:6px; line-height:1.75; }
+.run-passage-body > div { margin-top:0 !important; }
+.run-split-q .run-nav { margin-top:12px; }
+.run-layout.split-mode { grid-template-columns:1fr; gap:12px; }
+.run-layout.split-mode > *, .run-split > *, .run-main { min-width:0; }
+.run-layout.split-mode .run-map-wrap { overflow:hidden; }
+.run-layout.split-mode .run-map-wrap { position:static; display:flex; align-items:center; gap:12px; padding:8px 12px; }
+.run-layout.split-mode .run-map-title, .run-layout.split-mode .run-legend { display:none; }
+.run-layout.split-mode .run-map { flex:1; flex-wrap:nowrap; overflow-x:auto; padding:6px 2px; scrollbar-width:thin; }
+.run-layout.split-mode .run-dot { flex:0 0 auto; width:34px; height:32px; font-size:0.82rem; }
+.run-layout.split-mode .run-dot.wide { width:auto; min-width:70px; }
+.run-layout.split-mode .run-progress { flex:0 0 170px; margin:0; font-size:0.8rem; }
+@media (max-width: 960px) {
+  .run-split { grid-template-columns:1fr; }
+  .run-passage { position:static; }
+  .run-passage-toggle { display:inline-flex; }
+  .run-passage-body { max-height:34vh; }
+  .run-passage.expanded .run-passage-body { max-height:75vh; }
+  .run-layout.split-mode .run-progress { display:none; }
+}
 @media (max-width: 720px) { .run-grp-row { grid-template-columns:auto 1fr; } .run-grp-row select { grid-column:1 / -1; } }
 
 /* v6.8: öğrenci bekleme ekranları */

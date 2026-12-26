@@ -242,12 +242,15 @@ const ReportModule = (() => {
       const n = g._items.length;
       const ok = g._items.filter(x => x.is_correct === true).length;
       const sel = g.grup_secim || g._items.map(x => x.cevap).filter(x => x && !String(x).startsWith('(Boş')).join(' | ');
+      const anyGiven = g._items.some(x => x.cevap && !String(x.cevap).startsWith('(Boş'));
       return Object.assign(g, {
         soru_no: g.grup,
-        cevap: sel || '(Boş bırakıldı)',
+        dogru_cevap: g.grup_dogru || g.dogru_cevap,
+        _ordered: g.grup_tur === 'kelime',
+        cevap: anyGiven ? sel : '(Boş bırakıldı)',
         sure_sn: g._items.reduce((s, x) => s + (Number(x.sure_sn) || 0), 0),
-        status: ok === n ? 'correct' : (!sel ? 'blank' : (ok ? 'partial' : 'wrong')),
-        _label: ok === n ? `✓ ${ok}/${n} doğru` : (!sel ? `○ Boş (0/${n})` : (ok ? `${ok}/${n} doğru` : `✕ 0/${n} doğru`))
+        status: ok === n ? 'correct' : (!anyGiven ? 'blank' : (ok ? 'partial' : 'wrong')),
+        _label: ok === n ? `✓ ${ok}/${n} doğru` : (!anyGiven ? `○ Boş (0/${n})` : (ok ? `${ok}/${n} doğru` : `✕ 0/${n} doğru`))
       });
     });
   }
@@ -280,7 +283,7 @@ const ReportModule = (() => {
       <div class="rp-q rp-q-${a.status}">
         <div class="rp-q-head">
           <div class="rp-q-title">
-            <strong>${a._grup ? 'Sorular' : 'Soru'} ${esc(a.soru_no)}</strong>${a._grup ? '<span class="rp-badge">sıra önemsiz</span>' : ''}
+            <strong>${a._grup ? 'Sorular' : 'Soru'} ${esc(a.soru_no)}</strong>${a._grup && !a._ordered ? '<span class="rp-badge">sıra önemsiz</span>' : ''}
             ${a.beceri ? `<span class="rp-badge">${esc(a.beceri)}</span>` : ''}
             ${a.seviye ? `<span class="rp-badge">${esc(a.seviye)}</span>` : ''}
             ${a.konu ? `<span class="rp-badge">${esc(a.konu)}</span>` : ''}
