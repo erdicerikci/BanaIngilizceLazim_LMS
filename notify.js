@@ -293,7 +293,9 @@ const NotifyCenter = (() => {
     const parts = [];
     if (d.eposta) parts.push('e-posta gönderildi');
     if (d.cihaz) parts.push(`${d.cihaz} cihaza bildirim gönderildi`);
-    if (el) el.textContent = parts.length ? parts.join(' · ') : 'Gönderilecek yer yok: e-posta ekleyin ya da bir cihazda bildirimleri açın.';
+    let txt = parts.length ? parts.join(' · ') : 'Gönderilecek yer yok: e-posta ekleyin ya da bir cihazda bildirimleri açın.';
+    if (d.sorun) txt += (parts.length ? ' · ' : '') + '📱 Telefon bildirimi gitmedi: ' + d.sorun;
+    if (el) { el.textContent = txt; el.style.color = d.sorun ? '#b45309' : ''; }
   }
 
   return { afterRefresh, reset, open, close: closeModal, saveEmail, enablePush, disablePush, install, sendTest, dismissPrompt };
