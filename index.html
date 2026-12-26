@@ -5,11 +5,17 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Bana İngilizce Lazım LMS</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22%3E%3Crect width=%2264%22 height=%2264%22 rx=%2214%22 fill=%22%230d9488%22/%3E%3Cpath d=%22M32 14 6 26l26 12 26-12z%22 fill=%22%23fff%22/%3E%3Cpath d=%22M17 32v10c0 4 7 8 15 8s15-4 15-8V32l-15 7z%22 fill=%22%23fff%22/%3E%3Cpath d=%22M54 27v13%22 stroke=%22%23fde047%22 stroke-width=%223%22 stroke-linecap=%22round%22/%3E%3Ccircle cx=%2254%22 cy=%2242%22 r=%223%22 fill=%22%23fde047%22/%3E%3C/svg%3E" />
-  <meta name="theme-color" content="#4f46e5" />
+  <meta name="theme-color" content="#0d9488" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="Bana İngilizce" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=7.3" />
+  <link rel="stylesheet" href="style.css?v=7.4" />
 </head>
 <body>
 
@@ -139,6 +145,8 @@
             </select>
           </div>
 
+          <button type="button" id="notifySettingsBtn" class="btn-secondary btn-sm" onclick="NotifyCenter.open()" title="E-posta ve telefon bildirimleri">📲 Bildirimler</button>
+
           <div class="bell-wrapper">
             <button type="button" class="bell-btn" title="Bildirimlerim" onclick="App.toggleBellDropdown()">
               🔔
@@ -163,6 +171,7 @@
           <span class="bil-spin" aria-hidden="true"></span>
           <span id="stuLoadText">Ödevleriniz ve sınavlarınız yükleniyor… Bu işlem 5–10 saniye sürebilir.</span>
         </div>
+        <div id="notifyPrompt" class="ntf-prompt" style="display:none;"></div>
 
         <!-- ========== YÖNETİCİ PANELLERİ ========== -->
         <section id="panel-adm-dashboard" class="panel">
@@ -1099,16 +1108,21 @@
 
   <div id="toast" class="toast"></div>
 
-  <script src="report.js?v=7.3"></script>
-  <script src="precheck.js?v=7.3"></script>
-  <script src="runner.js?v=7.3"></script>
-  <script src="student.js?v=7.3"></script>
-  <script src="blueprints.js?v=7.3"></script>
-  <script src="lessonprep.js?v=7.3"></script>
-  <script src="documents.js?v=7.3"></script>
-  <script src="admin.js?v=7.3"></script>
-  <script src="adminui.js?v=7.3"></script>
-  <script src="app.js?v=7.3"></script>
+  <script src="vendor/qrcode.js?v=7.4"></script>
+  <script src="vendor/firebase-app-compat.js?v=7.4"></script>
+  <script src="vendor/firebase-messaging-compat.js?v=7.4"></script>
+  <script src="firebase-config.js?v=7.4"></script>
+  <script src="report.js?v=7.4"></script>
+  <script src="precheck.js?v=7.4"></script>
+  <script src="runner.js?v=7.4"></script>
+  <script src="student.js?v=7.4"></script>
+  <script src="blueprints.js?v=7.4"></script>
+  <script src="lessonprep.js?v=7.4"></script>
+  <script src="documents.js?v=7.4"></script>
+  <script src="admin.js?v=7.4"></script>
+  <script src="adminui.js?v=7.4"></script>
+  <script src="notify.js?v=7.4"></script>
+  <script src="app.js?v=7.4"></script>
   <div id="bilBusyOverlay" class="bil-busy" style="display:none;" role="alertdialog" aria-modal="true" aria-labelledby="bilBusyTitle">
     <div class="bil-busy-card">
       <span class="bil-spin big" aria-hidden="true"></span>

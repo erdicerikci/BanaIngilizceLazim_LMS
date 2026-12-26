@@ -316,6 +316,7 @@ const App = (() => {
     state.impersonatedStudent = null;
     state.mustChangePassword = false;
     state.loadedOnce = false;
+    try { if (typeof NotifyCenter !== 'undefined') NotifyCenter.reset(); } catch (e) { /* yok say */ }
     const lb = document.getElementById('stuLoadBanner'); if (lb) lb.style.display = 'none';
     document.body.classList.remove('theme-student');
     document.getElementById('appShell').classList.remove('active');
@@ -1020,6 +1021,7 @@ const App = (() => {
         state.loadedOnce = true;
         setStudentLoading(false);
         stampSync();
+        try { if (typeof NotifyCenter !== 'undefined') NotifyCenter.afterRefresh(); } catch (e) { /* yok say */ }
       });
     return refreshing;
   }
