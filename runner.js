@@ -47,6 +47,7 @@ const TestRunner = (() => {
       prepTitle: 'Sınav hazırlanıyor', prepDesc: 'Sorular yükleniyor. Süreniz henüz başlamadı.', prepNote: 'Lütfen sayfayı yenilemeyin.',
       busyTitle: 'Cevaplarınız gönderiliyor', busySteps: ['Cevaplar toplandı', 'Ses kayıtları yükleniyor', 'Sunucuya kaydediliyor', 'Sonuç hazırlanıyor'],
       busyWarn: 'Lütfen bu sayfadan ayrılmayın ve sekmeyi kapatmayın.', busyNote: 'Bu işlem 10–20 saniye sürebilir.',
+      qTitleGroup: (r, n) => `Sorular ${r} / ${n}`, grpChoose: 'Seçin', grpHint: 'Her madde için listeden bir cevap seçin.', grpGapHint: 'Boşlukları doldurun.',
       multiPick: (k, n) => `${k} / ${n} seçildi`, multiFull: n => `En fazla ${n} seçenek işaretleyebilirsiniz. Değiştirmek için önce birini kaldırın.`,
       multiHint: n => `${n} seçenek işaretleyin · sıra önemli değil · ${n} puan`, ask: '💬 Hocaya Sor',
       typeHere: 'Yanıtınızı buraya yazın...', words: n => `${n} kelime`,
@@ -87,6 +88,7 @@ const TestRunner = (() => {
       prepTitle: 'Preparing your test', prepDesc: 'Loading questions. Your time has not started yet.', prepNote: 'Please do not refresh the page.',
       busyTitle: 'Submitting your answers', busySteps: ['Answers collected', 'Uploading recordings', 'Saving to the server', 'Preparing your result'],
       busyWarn: 'Please do not leave or close this page.', busyNote: 'This may take 10–20 seconds.',
+      qTitleGroup: (r, n) => `Questions ${r} of ${n}`, grpChoose: 'Choose', grpHint: 'Choose one answer from the list for each item.', grpGapHint: 'Fill in the gaps.',
       multiPick: (k, n) => `${k} / ${n} selected`, multiFull: n => `You can choose only ${n} options. Remove one first to change your answer.`,
       multiHint: n => `Choose ${n} options · any order · ${n} marks`, ask: '💬 Ask Teacher',
       typeHere: 'Type your answer here...', words: n => `${n} words`,
@@ -172,7 +174,48 @@ const TestRunner = (() => {
       return r;
     });
     run.totalItems = n;
+    buildGroups();
   }
+  // ---------- v6.9: ortak yönergeli soru setleri tek ekranda ----------
+  // "Questions 16–20 · … — Old Orchard" biçiminde, yönerge kısmı (— öncesi), şıkları ve medyası aynı olan
+  // ardışık sorular bir grup olur. Her soru ayrı puanlanır; yalnızca ekranda birlikte gösterilir.
+  const GROUP_MAX = 15;
+  function stemParts(q) {
+    const s = String(q.soru_kok || '');
+    const i = s.indexOf(' — ');
+    if (i < 15) return null;
+    return { head: s.slice(0, i).trim(), item: s.slice(i + 3).trim() };
+  }
+  function groupable(q) {
+    if (!q || multiCountOf(q) || isSpeakingQ(q)) return false;
+    if (!optionsOf(q).length && /writing|yazma/i.test(q.beceri || '')) return false;
+    return Boolean(stemParts(q) && stemParts(q).item);
+  }
+  function sameSet(a, b) {
+    const pa = stemParts(a), pb = stemParts(b);
+    return Boolean(pa && pb && pa.head === pb.head &&
+      String(a.sinav_turu || '') === String(b.sinav_turu || '') &&
+      JSON.stringify(optionsOf(a)) === JSON.stringify(optionsOf(b)) &&
+      String(a.ust_metin_veya_ses || '').trim() === String(b.ust_metin_veya_ses || '').trim());
+  }
+  function buildGroups() {
+    const qs = run.questions;
+    run.grp = qs.map(() => null);
+    for (let i = 0; i < qs.length; i++) {
+      if (!groupable(qs[i])) continue;
+      let e = i;
+      while (e + 1 < qs.length && e - i + 1 < GROUP_MAX && groupable(qs[e + 1]) && sameSet(qs[i], qs[e + 1])) e++;
+      if (e > i) { const g = { s: i, e }; for (let k = i; k <= e; k++) run.grp[k] = g; i = e; }
+    }
+  }
+  function grpOf(i) { return (run.grp && run.grp[i]) || null; }
+  function leaderIdx(i) { const g = grpOf(i); return g ? g.s : i; }
+  function endIdx(i) { const g = grpOf(i); return g ? g.e : i; }
+  function pageLabel(i) {
+    const g = grpOf(i);
+    return g ? `${run.nums[g.s].a}–${run.nums[g.e].b}` : numLabel(i);
+  }
+
   function numLabel(i) {
     const r = run.nums && run.nums[i];
     if (!r) return String(i + 1);
@@ -295,7 +338,10 @@ const TestRunner = (() => {
     const q = curQ();
     if (!q) return;
     const now = Date.now();
-    run.qTime[q.soru_id] = (run.qTime[q.soru_id] || 0) + (now - run.curEnterAt) / 1000;
+    const g = grpOf(run.idx);
+    const members = g ? run.questions.slice(g.s, g.e + 1) : [q];
+    const share = (now - run.curEnterAt) / 1000 / members.length;
+    members.forEach(m => { run.qTime[m.soru_id] = (run.qTime[m.soru_id] || 0) + share; });
     run.curEnterAt = now;
   }
 
@@ -303,10 +349,10 @@ const TestRunner = (() => {
     stopRecordingIfAny();
     flushCurrent();
     if (run.dockKey) rememberDockPos();
-    run.idx = Math.max(0, Math.min(run.questions.length - 1, newIdx));
+    run.idx = leaderIdx(Math.max(0, Math.min(run.questions.length - 1, newIdx)));
     const q = curQ();
     run.curEnterAt = Date.now();
-    run.visits[q.soru_id] = (run.visits[q.soru_id] || 0) + 1;
+    run.questions.slice(run.idx, endIdx(run.idx) + 1).forEach(m => { run.visits[m.soru_id] = (run.visits[m.soru_id] || 0) + 1; });
     if (!isFirst) {
       run.transitions.push([run.idx + 1, Math.round((Date.now() - run.startedAt) / 1000)]);
       if (run.transitions.length > 150) run.transitions.shift();
@@ -509,6 +555,19 @@ const TestRunner = (() => {
     const map = document.getElementById('runMap');
     if (!map || !run) return;
     map.innerHTML = run.questions.map((q, i) => {
+      const g = grpOf(i);
+      if (g && i !== g.s) return '';
+      if (g) {
+        const members = run.questions.slice(g.s, g.e + 1);
+        const got = members.filter(isAnswered).length;
+        const gcls = ['run-dot', 'wide'];
+        if (got === members.length) gcls.push('ans'); else if (got) gcls.push('part');
+        const fl = members.some(m => run.flags[m.soru_id]);
+        if (fl) gcls.push('flag');
+        if (run.idx === g.s) gcls.push('cur');
+        const lab = pageLabel(i);
+        return `<button type="button" class="${gcls.join(' ')}" onclick="TestRunner.go(${i})" title="${t('qShort', lab)}">${lab}<small class="run-dot-sub">${got}/${members.length}</small>${fl ? '<span class="fl">⚑</span>' : ''}</button>`;
+      }
       const cls = ['run-dot'];
       const k = multiCountOf(q);
       const got = k ? multiVals(q).length : 0;
@@ -535,14 +594,14 @@ const TestRunner = (() => {
     const next = document.getElementById('runNext');
     if (prev) prev.disabled = run.idx === 0;
     if (next) {
-      const last = run.idx === run.questions.length - 1;
+      const last = endIdx(run.idx) === run.questions.length - 1;
       next.textContent = last ? t('finish') : t('next');
       next.setAttribute('onclick', last ? 'TestRunner.askFinish()' : 'TestRunner.next()');
     }
     const fb = document.getElementById('runFlagBtn');
     const q = curQ();
     if (fb && q) {
-      const on = Boolean(run.flags[q.soru_id]);
+      const on = run.questions.slice(run.idx, endIdx(run.idx) + 1).some(m => run.flags[m.soru_id]);
       fb.textContent = on ? t('unflag') : t('flag');
       fb.className = on ? 'btn-accent' : 'btn-secondary';
     }
@@ -588,24 +647,93 @@ const TestRunner = (() => {
     const media = splitAudioMedia(q);
     const useDock = listening && Boolean(media.audio);
 
+    const grp = grpOf(run.idx);
+    let stemHtml = `<p class="quiz-question-stem">${esc(q.soru_kok || '')}</p>`;
+    let titleText = t('qTitle', numLabel(run.idx), total);
+    if (grp) {
+      const r = groupBody(grp);
+      stemHtml = r.stem;
+      input = r.body;
+      titleText = t('qTitleGroup', pageLabel(run.idx), total);
+    }
+
     box.innerHTML = `
       <div class="quiz-question-card run-q">
         <div class="row-flex" style="justify-content:space-between; margin-bottom:6px;">
           <div class="row-flex">
-            <strong>${t('qTitle', numLabel(run.idx), total)}</strong>
+            <strong>${titleText}</strong>
             ${q.beceri ? `<span class="badge">${esc(q.beceri)}</span>` : ''}
           </div>
-          <button type="button" class="btn-secondary btn-sm" onclick="StudentModule.openAskTeacherModal('Soru ${numLabel(run.idx)} (${escAttr(run.assignment.baslik)})', '${escAttr(q.soru_id)}')">${t('ask')}</button>
+          <button type="button" class="btn-secondary btn-sm" onclick="StudentModule.openAskTeacherModal('Soru ${pageLabel(run.idx)} (${escAttr(run.assignment.baslik)})', '${escAttr(q.soru_id)}')">${t('ask')}</button>
         </div>
         ${listening && !useDock ? `<div class="run-audio-rule">${listenRuleHtml(q)}</div>` : ''}
         ${App.renderMediaPlayerHtml(useDock ? media.rest : q.ust_metin_veya_ses, false, { lang: run.lang })}
-        <p class="quiz-question-stem">${esc(q.soru_kok || '')}</p>
+        ${stemHtml}
         ${input}
       </div>`;
 
     App.hydrateDriveAudioPlayers(box);
     if (useDock) showDock(q, media.audio);
     else hideDock();
+  }
+
+  function groupBody(g) {
+    const members = run.questions.slice(g.s, g.e + 1);
+    const lead = members[0];
+    const opts = optionsOf(lead);
+    const head = stemParts(lead).head;
+    const L = i => String.fromCharCode(65 + i);
+    const short = s => { s = String(s); return s.length > 70 ? s.slice(0, 67) + '…' : s; };
+    let body = '';
+    if (opts.length) {
+      body += `<div class="run-grp-hint">${t('grpHint')}</div>
+        <div class="run-grp-list">${opts.map((o, i) => `<div><span class="option-letter">${L(i)}</span> ${esc(o)}</div>`).join('')}</div>`;
+    } else {
+      body += `<div class="run-grp-hint">${t('grpGapHint')}</div>`;
+    }
+    body += '<div class="run-grp-rows">' + members.map((m, k) => {
+      const qi = g.s + k;
+      const item = stemParts(m).item;
+      const cur = run.answers[m.soru_id] || '';
+      const no = `<span class="run-grp-no">${numLabel(qi)}</span>`;
+      if (opts.length) {
+        const sel = opts.indexOf(cur);
+        return `<label class="run-grp-row ${cur ? 'done' : ''}">${no}<span class="run-grp-item">${esc(item)}</span>
+          <select onchange="TestRunner.pickIn(${qi}, this.value)" aria-label="${escAttr(numLabel(qi) + ' ' + item)}">
+            <option value="">— ${t('grpChoose')} —</option>
+            ${opts.map((o, i) => `<option value="${i}" ${sel === i ? 'selected' : ''}>${L(i)} · ${esc(short(o))}</option>`).join('')}
+          </select></label>`;
+      }
+      const inputHtml = `<input type="text" class="run-grp-gap" value="${escAttr(cur)}" oninput="TestRunner.typedIn(${qi}, this.value)" aria-label="${escAttr(numLabel(qi))}" autocomplete="off" spellcheck="false" />`;
+      const parts = item.split(/_{3,}/);
+      const line = parts.length > 1
+        ? esc(parts[0]) + inputHtml + parts.slice(1).map(esc).join('')
+        : `${esc(item)} ${inputHtml}`;
+      return `<div class="run-grp-row gap ${cur ? 'done' : ''}">${no}<span class="run-grp-item">${line}</span></div>`;
+    }).join('') + '</div>';
+    return { stem: `<p class="quiz-question-stem">${esc(head)}</p>`, body };
+  }
+
+  function pickIn(qi, v) {
+    const q = run && run.questions[qi];
+    if (!q || run.submitting) return;
+    const val = v === '' ? '' : (optionsOf(q)[Number(v)] ?? '');
+    recordChange(q, val);
+    run.answers[q.soru_id] = val;
+    const row = document.querySelectorAll('#runQuestion .run-grp-row')[qi - leaderIdx(qi)];
+    if (row) row.classList.toggle('done', Boolean(val));
+    renderMap();
+    scheduleSave();
+  }
+
+  function typedIn(qi, val) {
+    const q = run && run.questions[qi];
+    if (!q || run.submitting) return;
+    run.answers[q.soru_id] = val;
+    const row = document.querySelectorAll('#runQuestion .run-grp-row')[qi - leaderIdx(qi)];
+    if (row) row.classList.toggle('done', Boolean(String(val).trim()));
+    renderMap();
+    scheduleSave();
   }
 
   // ---------- sabit dinleme oynatıcısı ----------
@@ -728,16 +856,16 @@ const TestRunner = (() => {
   }
 
   function toggleFlag() {
-    const q = curQ();
-    run.flags[q.soru_id] = !run.flags[q.soru_id];
-    if (!run.flags[q.soru_id]) delete run.flags[q.soru_id];
+    const members = run.questions.slice(run.idx, endIdx(run.idx) + 1);
+    const on = !members.some(m => run.flags[m.soru_id]);
+    members.forEach(m => { if (on) run.flags[m.soru_id] = true; else delete run.flags[m.soru_id]; });
     renderMap();
     scheduleSave();
   }
 
-  function go(i) { if (run && i !== run.idx) enterQuestion(i); }
-  function next() { if (run && run.idx < run.questions.length - 1) enterQuestion(run.idx + 1); }
-  function prev() { if (run && run.idx > 0) enterQuestion(run.idx - 1); }
+  function go(i) { if (run && leaderIdx(i) !== run.idx) enterQuestion(i); }
+  function next() { if (run && endIdx(run.idx) < run.questions.length - 1) enterQuestion(endIdx(run.idx) + 1); }
+  function prev() { if (run && run.idx > 0) enterQuestion(leaderIdx(run.idx - 1)); }
 
   // ---------- dinleme hakkı ----------
   function onAudioPlay(e) {
@@ -1266,7 +1394,7 @@ const TestRunner = (() => {
 
   return {
     start, savedInfo, clearSaved, isActive, onLogout,
-    pick, toggleMulti, typed, toggleFlag, go, next, prev,
+    pick, toggleMulti, pickIn, typedIn, typed, toggleFlag, go, next, prev,
     toggleRecord, attachFile, retryUpload,
     askFinish, closeConfirm, submit
   };
