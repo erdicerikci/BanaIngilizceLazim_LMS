@@ -1,4 +1,4 @@
-/* Bana İngilizce Lazım LMS — arka plan betiği (sw.js) — v7.4
+/* Bana İngilizce Lazım LMS — arka plan betiği (sw.js) — v7.5
    Yalnızca telefon / tarayıcı bildirimlerini gösterir. Hiçbir dosyayı önbelleğe almaz,
    böylece site güncellemeleri her zaman hemen görünür. */
 
@@ -17,8 +17,8 @@ self.addEventListener('push', event => {
   const scope = self.registration.scope;
   const options = {
     body: d.body || '',
-    icon: scope + 'icons/icon-192.png',
-    badge: scope + 'icons/badge-96.png',
+    icon: scope + 'icons/icon-192.png?v=7.5',
+    badge: scope + 'icons/badge-96.png?v=7.5',
     tag: 'bil-' + Date.now(),
     data: { url: d.url || scope },
     lang: 'tr'

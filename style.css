@@ -2125,3 +2125,21 @@ body { max-width:100%; overflow-x:clip; }
   #stuAskTeacherTopBtn { font-size:0; padding:6px 10px; }
   #stuAskTeacherTopBtn::before { content:'💬 Soru Sor'; font-size:0.8rem; }
 }
+
+/* ---------- v7.5: bil! logosu ---------- */
+.auth-brand-pill { display: inline-flex; align-items: center; gap: 9px; color: #0f766e; background: #f0fdfa; border-color: #99f6e4; padding: 6px 14px 6px 10px; }
+.auth-brand-pill img { height: 22px; width: auto; display: block; }
+.brand::before {
+  content: '';
+  background: #ffffff url('icons/favicon.svg?v=7.5') center / 100% 100% no-repeat;
+  box-shadow: 0 4px 0 #cbd5e1, 0 8px 16px rgba(15, 23, 42, 0.12);
+}
+.ver-badge { display: inline-block; font-size: 0.68rem; font-weight: 800; line-height: 1; padding: 3px 7px; border-radius: 999px; background: #ccfbf1; color: #0f766e; border: 1px solid #99f6e4; vertical-align: middle; letter-spacing: 0.02em; }
+.ver-badge:empty { display: none; }
+.auth-brand-pill .ver-badge { margin-left: 2px; }
+.brand-title .ver-badge { margin-left: 4px; position: relative; top: -1px; }
+.topbar-mark { display: none; }
+@media (max-width: 900px) {
+  .topbar-mark { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; margin-right: 8px; }
+  .topbar-mark img { width: 30px; height: 30px; display: block; }
+}

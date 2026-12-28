@@ -4,10 +4,13 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Bana İngilizce Lazım LMS</title>
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22%3E%3Crect width=%2264%22 height=%2264%22 rx=%2214%22 fill=%22%230d9488%22/%3E%3Cpath d=%22M32 14 6 26l26 12 26-12z%22 fill=%22%23fff%22/%3E%3Cpath d=%22M17 32v10c0 4 7 8 15 8s15-4 15-8V32l-15 7z%22 fill=%22%23fff%22/%3E%3Cpath d=%22M54 27v13%22 stroke=%22%23fde047%22 stroke-width=%223%22 stroke-linecap=%22round%22/%3E%3Ccircle cx=%2254%22 cy=%2242%22 r=%223%22 fill=%22%23fde047%22/%3E%3C/svg%3E" />
+  <link rel="icon" type="image/svg+xml" href="icons/favicon.svg?v=7.5" />
+  <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png?v=7.5" />
+  <!-- Uygulama sürümü: ekranda görünen numara buradan okunur -->
+  <meta name="bil-version" content="7.5" />
   <meta name="theme-color" content="#0d9488" />
-  <link rel="manifest" href="manifest.webmanifest" />
-  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+  <link rel="manifest" href="manifest.webmanifest?v=7.5" />
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=7.5" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="Bana İngilizce" />
@@ -15,14 +18,14 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=7.4.1" />
+  <link rel="stylesheet" href="style.css?v=7.5" />
 </head>
 <body>
 
   <!-- ==================== GİRİŞ & KAYIT EKRANI ==================== -->
   <div id="authWrap" class="auth-wrap">
     <div class="auth-card">
-      <div class="auth-brand-pill">🎓 Bana İngilizce Lazım LMS</div>
+      <div class="auth-brand-pill"><img src="icons/logo.svg?v=7.5" alt="bil!" /><span>Bana İngilizce Lazım LMS</span><span class="ver-badge" data-app-version></span></div>
       <h1 id="authMainTitle">Hoş Geldiniz</h1>
       <p id="authSubtext">Çalışma masanıza, ders notlarınıza ve ödevlerinize erişmek için giriş yapın.</p>
 
@@ -76,7 +79,7 @@
   <div id="appShell" class="app-shell">
     <aside class="sidebar">
       <div class="brand">
-        Bana İngilizce Lazım
+        <span class="brand-title">Bana İngilizce Lazım <span class="ver-badge" data-app-version></span></span>
         <small id="sidebarUserBadge">Oturum Aktif</small>
       </div>
 
@@ -123,6 +126,7 @@
 
     <div class="main-area">
       <header class="topbar">
+        <div class="topbar-mark"><img src="icons/favicon.svg?v=7.5" alt="bil!" /><span class="ver-badge" data-app-version></span></div>
         <div id="activeViewTitle">Genel Kontrol Paneli</div>
         <div class="gsearch" id="gsearchWrap" style="display:none;">
           <input type="search" id="gsearchInput" placeholder="Ara: öğrenci, soru, ödev…  ( / )" autocomplete="off" oninput="AdminUI.gsearch(this.value)" onfocus="AdminUI.gsearch(this.value)" />
@@ -1108,21 +1112,33 @@
 
   <div id="toast" class="toast"></div>
 
-  <script src="vendor/qrcode.js?v=7.4"></script>
-  <script src="vendor/firebase-app-compat.js?v=7.4"></script>
-  <script src="vendor/firebase-messaging-compat.js?v=7.4"></script>
-  <script src="firebase-config.js?v=7.4"></script>
-  <script src="report.js?v=7.4"></script>
-  <script src="precheck.js?v=7.4"></script>
-  <script src="runner.js?v=7.4"></script>
-  <script src="student.js?v=7.4"></script>
-  <script src="blueprints.js?v=7.4.3"></script>
-  <script src="lessonprep.js?v=7.4"></script>
-  <script src="documents.js?v=7.4"></script>
-  <script src="admin.js?v=7.4"></script>
-  <script src="adminui.js?v=7.4"></script>
-  <script src="notify.js?v=7.4.2"></script>
-  <script src="app.js?v=7.4"></script>
+  <script>
+    /* v7.5: sürüm numarasını ekrana yazar (kaynak: <meta name="bil-version">) */
+    (function () {
+      var m = document.querySelector('meta[name="bil-version"]');
+      var v = m ? m.getAttribute('content') : '';
+      window.BIL_VERSION = v;
+      document.querySelectorAll('[data-app-version]').forEach(function (el) {
+        el.textContent = v ? 'v' + v : '';
+        el.title = 'Uygulama sürümü ' + v;
+      });
+    })();
+  </script>
+  <script src="vendor/qrcode.js?v=7.5"></script>
+  <script src="vendor/firebase-app-compat.js?v=7.5"></script>
+  <script src="vendor/firebase-messaging-compat.js?v=7.5"></script>
+  <script src="firebase-config.js?v=7.5"></script>
+  <script src="report.js?v=7.5"></script>
+  <script src="precheck.js?v=7.5"></script>
+  <script src="runner.js?v=7.5"></script>
+  <script src="student.js?v=7.5"></script>
+  <script src="blueprints.js?v=7.5"></script>
+  <script src="lessonprep.js?v=7.5"></script>
+  <script src="documents.js?v=7.5"></script>
+  <script src="admin.js?v=7.5"></script>
+  <script src="adminui.js?v=7.5"></script>
+  <script src="notify.js?v=7.5"></script>
+  <script src="app.js?v=7.5"></script>
   <div id="bilBusyOverlay" class="bil-busy" style="display:none;" role="alertdialog" aria-modal="true" aria-labelledby="bilBusyTitle">
     <div class="bil-busy-card">
       <span class="bil-spin big" aria-hidden="true"></span>
