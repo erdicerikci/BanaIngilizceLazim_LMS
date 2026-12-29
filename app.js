@@ -110,7 +110,18 @@ const App = (() => {
       localStorage.removeItem(SESSION_KEY);
     }
 
-    if (localStorage.getItem(GUEST_KEY) === '1') { enterGuest(); return; }
+    // v7.7: QR kodundan gelen bağlantı (?misafir=1) doğrudan misafir modunu açar
+    let fromQr = false;
+    try {
+      const qp = new URLSearchParams(location.search);
+      if (qp.get('misafir') === '1') {
+        fromQr = true;
+        qp.delete('misafir');
+        const rest = qp.toString();
+        history.replaceState(null, '', location.pathname + (rest ? '?' + rest : '') + location.hash);
+      }
+    } catch (e) { /* yok say */ }
+    if (fromQr || localStorage.getItem(GUEST_KEY) === '1') { enterGuest(); return; }
     switchAuthMode('student_login');
   }
 

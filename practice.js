@@ -18,6 +18,17 @@ const Practice = (() => {
   let leagueAt = 0;
   let leagueLoading = false;
 
+  /* ---------- v7.7: telefona yükleme (misafir) ---------- */
+  const INSTALL_HIDE_KEY = 'bil_guest_install_hide_v1';
+  let installEvt = null;   // Android Chrome "Uygulamayı yükle" olayı
+  const ua = navigator.userAgent || '';
+  const isIOS = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const isAndroid = /Android/i.test(ua);
+  const isMobile = isIOS || isAndroid || /Mobi/i.test(ua);
+  const isStandalone = () => (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
+  window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; repaintInstall(); });
+  window.addEventListener('appinstalled', () => { installEvt = null; repaintInstall(); });
+
   /* ---------- yardımcılar ---------- */
   const esc = s => String(s === undefined || s === null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const pad = n => String(n).padStart(2, '0');
@@ -176,6 +187,7 @@ const Practice = (() => {
         <section class="card pr-card pr-wide" id="prWordleCard">${wordleHtml(c.wordle, d, st)}</section>
         <section class="card pr-card" id="prNotebookCard">${notebookHtml(st)}</section>
         <section class="card pr-card" id="prLeagueCard">${guest ? guestLeagueHtml() : leagueHtml()}</section>
+        ${guest && showInstallCard() ? `<section class="card pr-card pr-wide pr-install" id="prInstallCard">${installHtml()}</section>` : ''}
       </div>`;
     if (typeof Ads !== 'undefined') Ads.fillSlots();
     if (!guest) loadLeague(false);
@@ -493,10 +505,95 @@ const Practice = (() => {
     if (card && !isGuest()) card.innerHTML = leagueHtml();
   }
 
+  /* ---------- telefona yükle kartı ---------- */
+  function showInstallCard() {
+    if (isStandalone()) return false;                       // zaten uygulama olarak açılmış
+    try { return localStorage.getItem(INSTALL_HIDE_KEY) !== '1'; } catch (e) { return true; }
+  }
+  function guestLink() {
+    return location.origin + location.pathname.replace(/index\.html$/, '') + '?misafir=1';
+  }
+  function qrSvg(text) {
+    try {
+      const q = qrcode(0, 'M');
+      q.addData(text);
+      q.make();
+      return q.createSvgTag({ cellSize: 4, margin: 2, scalable: true });
+    } catch (e) { return ''; }
+  }
+  function installHtml() {
+    const head = `<div class="pr-label-row"><div class="pr-label">📲 TELEFONA YÜKLE</div>
+      <button type="button" class="pr-mini" onclick="Practice.hideInstall()" aria-label="Bu kartı gizle">Gizle ✕</button></div>`;
+    const perks = `<div class="pr-inst-perks"><span>📱 Ana ekranda ikon</span><span>⚡ Tek dokunuşla aç</span><span>🔥 Serini her gün sürdür</span></div>`;
+    if (isIOS) {
+      return head + `
+        <div class="pr-inst-title">Bana İngilizce Lazım'ı iPhone'una uygulama gibi ekle</div>
+        <ol class="pr-inst-steps">
+          <li>Safari'de alttaki <b>Paylaş</b> düğmesine dokun <span class="pr-inst-ico">⬆︎</span> (kare ve yukarı ok).</li>
+          <li>Listeyi kaydırıp <b>Ana Ekrana Ekle</b>'yi seç, sonra <b>Ekle</b>'ye dokun.</li>
+          <li>Ana ekrandaki <b>bil!</b> ikonundan aç ve <b>Misafir olarak başla</b>'ya bir kez dokun.</li>
+        </ol>${perks}
+        <p class="ws-muted">Not: iPhone, ana ekrandaki uygulamayı Safari'den ayrı tutar; serin ve kelime defterin uygulamada yeniden başlar. Uygulamayı ekledikten sonra hep oradan devam et.</p>`;
+    }
+    if (isMobile) {
+      return head + `
+        <div class="pr-inst-title">Bana İngilizce Lazım'ı telefonuna uygulama olarak yükle</div>
+        ${installEvt
+          ? `<button type="button" class="btn-primary" onclick="Practice.installApp()">⬇ Uygulamayı yükle</button>`
+          : `<ol class="pr-inst-steps"><li>Tarayıcının sağ üstündeki menüye dokun (<b>⋮</b>).</li><li><b>Uygulamayı yükle</b> ya da <b>Ana ekrana ekle</b>'yi seç.</li><li>Ana ekrandaki <b>bil!</b> ikonundan aç; kaldığın yerden devam edersin.</li></ol>`}
+        ${perks}
+        <p class="ws-muted">Mağazadan indirmen gerekmez, yer kaplamaz; her zaman en güncel sürüm açılır.</p>`;
+    }
+    // bilgisayar: telefonla okutulacak QR kodu
+    return head + `
+      <div class="pr-inst-desk">
+        <div class="pr-inst-qr" aria-label="Telefonla okutulacak QR kodu">${qrSvg(guestLink())}</div>
+        <div class="pr-inst-text">
+          <div class="pr-inst-title">Telefonunda da oyna</div>
+          <ol class="pr-inst-steps">
+            <li>Telefonunun kamerasıyla bu kodu okut; site misafir olarak açılır.</li>
+            <li>Açılan sayfada bu kartın gösterdiği adımlarla <b>ana ekrana ekle</b>.</li>
+            <li>Her gün ana ekrandaki <b>bil!</b> ikonundan gir, serini bozma.</li>
+          </ol>
+          ${perks}
+          <p class="ws-muted">Mağazadan indirmen gerekmez. Bilgisayardaki ilerlemen telefona taşınmaz; telefonda yeni bir seri başlar.</p>
+        </div>
+      </div>`;
+  }
+  function repaintInstall() {
+    const card = document.getElementById('prInstallCard');
+    if (!card) return;
+    if (!showInstallCard()) { card.remove(); return; }
+    card.innerHTML = installHtml();
+  }
+  async function installApp() {
+    if (!installEvt) return;
+    installEvt.prompt();
+    try { await installEvt.userChoice; } catch (e) { /* vazgeçildi */ }
+    installEvt = null;
+    repaintInstall();
+  }
+  function hideInstall() {
+    try { localStorage.setItem(INSTALL_HIDE_KEY, '1'); } catch (e) { /* yok say */ }
+    document.getElementById('prInstallCard')?.remove();
+    App.showToast('Kart gizlendi. İstersen sol menüdeki "📲 Telefona yükle" ile tekrar açabilirsin.');
+  }
+  /** Menüden: kartı yeniden göster ve oraya kaydır. */
+  function openInstall() {
+    try { localStorage.removeItem(INSTALL_HIDE_KEY); } catch (e) { /* yok say */ }
+    App.openPanel('panel-practice');
+    setTimeout(() => {
+      const el = document.getElementById('prInstallCard');
+      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      else if (isStandalone()) App.showToast('Zaten uygulamanın içindesin 👍');
+    }, 400);
+  }
+
   function onLogout() { league = null; leagueAt = 0; wordleInput = ''; wordleMsg = ''; }
 
   return {
     render, summary, learnWord, speak, answer, nextQuestion, wordleKey, shareWordle,
-    addToNotebook, removeFromNotebook, onLogout, scoreGuess, todayKey
+    addToNotebook, removeFromNotebook, onLogout, scoreGuess, todayKey,
+    installApp, hideInstall, openInstall
   };
 })();

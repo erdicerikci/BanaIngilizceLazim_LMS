@@ -2346,3 +2346,17 @@ body.ads-hidden .ad-ticker, body.ads-hidden .ad-slot, body.ads-hidden .ad-popup 
   .wd-key { max-width: none; }
   .wd-key.wide { max-width: none; }
 }
+
+/* ======================= v7.7: misafir için "Telefona yükle" kartı ======================= */
+.pr-install { background: linear-gradient(135deg, #f0fdfa, #ffffff 60%); border: 1px solid #99f6e4 !important; }
+.pr-inst-title { font-size: 1.15rem; font-weight: 900; color: #0f172a; }
+.pr-inst-steps { margin: 4px 0; padding-left: 22px; display: grid; gap: 6px; color: #334155; line-height: 1.45; }
+.pr-inst-ico { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 6px; background: #e2e8f0; font-size: .8rem; }
+.pr-inst-perks { display: flex; flex-wrap: wrap; gap: 8px; }
+.pr-inst-perks span { font-size: .8rem; font-weight: 800; color: #0f766e; background: #ccfbf1; border-radius: 999px; padding: 5px 10px; }
+.pr-inst-desk { display: flex; gap: 22px; align-items: center; flex-wrap: wrap; }
+.pr-inst-qr { width: 170px; height: 170px; flex: 0 0 170px; background: #fff; border: 1px solid #e2e8f0; border-radius: 16px; padding: 8px; box-sizing: border-box; }
+.pr-inst-qr svg { width: 100%; height: 100%; display: block; }
+.pr-inst-text { flex: 1; min-width: 260px; display: grid; gap: 8px; }
+.pr-install .btn-primary { justify-self: start; }
+@media (max-width: 900px) { .pr-install { order: -1; } }
