@@ -8,7 +8,7 @@ const Ads = (() => {
   const CACHE_KEY = 'bil_ads_cache_v1';
   const CACHE_MS = 20 * 60 * 1000;
   const FMT_LABEL = { kart: 'Panel kartı', kayan: 'Kayan yazı', popup: 'Açılır pencere' };
-  const TARGET_LABEL = { herkes: 'Herkese', misafir: 'Yalnızca misafirlere', ogrenci: 'Yalnızca kayıtlı öğrencilere' };
+  const TARGET_LABEL = { herkes: 'Herkese', misafir: 'Yalnızca misafirlere', ogrenci: 'Yalnızca kayıtlı öğrencilere', site: 'Sitede (Duyurular sayfası)' };
   let payload = null;
   let watchTimer = null;
   let rotTimer = null;
@@ -240,6 +240,7 @@ const Ads = (() => {
             <div><label for="adBas">Başlangıç</label><input type="date" id="adBas" value="${esc(f.baslangic)}" /></div>
             <div><label for="adBit">Bitiş</label><input type="date" id="adBit" value="${esc(f.bitis)}" /></div>
           </div>
+          <p class="ws-muted" style="font-size:0.8rem; margin:6px 0 0;">"Sitede" seçilen kayıtlar LMS'te görünmez; banaingilizcelazim.com.tr → Öğrenci Köşesi → Duyurular sayfasında çıkar (biçim önemsizdir).</p>
           <label for="adLink">Düğme bağlantısı <small class="ws-muted">(WhatsApp: https://wa.me/905xxxxxxxxx)</small></label>
           <input type="url" id="adLink" value="${esc(f.baglanti)}" placeholder="https://wa.me/90..." />
           <label for="adBtn">Düğme yazısı</label>
