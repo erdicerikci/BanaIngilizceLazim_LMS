@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Bana İngilizce Lazım LMS — Tam Test Raporu (report.js)
+   Bana İngilizce Lazım LMS — Tam Test Raporu (report.js) — v7.8: şıklar ve parçalar tam
    Yönetici ve öğrenci aynı raporu görür (öğrenci sürümünde öğretmen notları yalnızca
    paylaşıldıysa görünür). Raporda: skor özeti, beceri/konu analizi, zaman dökümü
    (başlangıç, teslim, soru bazlı süre, geçişler), soru soru cevaplar (yazılı metin,
@@ -70,6 +70,7 @@ const ReportModule = (() => {
         seviye: item.seviye || lt[0].trim() || '',
         tip: item.tip || (q.soru_id ? App.questionTypeOf(q) : ''),
         soru_kok: q.soru_kok || item.soru_kok || '',
+        secenekler: (() => { const o = parse(q.secenekler_json, []); return Array.isArray(o) ? o : []; })(),
         aciklama: q.aciklama || '',
         media: q.ust_metin_veya_ses || '',
         ogretmen_notu: notes[item.soru_id] || '',
@@ -219,11 +220,44 @@ const ReportModule = (() => {
       </section>`;
   }
 
-  function mediaSummary(media) {
+  /** v7.8: Okuma parçası / görsel / dinleme raporda tam gösterilir. Aynı parçayı paylaşan ardışık
+   *  sorularda parça bir kez basılır, sonrakilerde "yukarıdaki parça" notu çıkar. */
+  function mediaBlock(media, soruNo, ctx) {
     if (!media) return '';
+    const key = String(media).trim();
+    if (ctx && ctx.lastKey === key) {
+      return `<div class="rp-passage-ref">📄 Soru ${esc(ctx.firstNo)} ile aynı parça (yukarıda)</div>`;
+    }
+    if (ctx) { ctx.lastKey = key; ctx.firstNo = soruNo; }
     const parts = App.splitMedia ? App.splitMedia(media) : [media];
-    const text = parts.filter(p => App.mediaTypeOf(p) === 'text').map(p => App.mediaContentOf(p)).join('\n\n');
-    return text ? `<details class="rp-passage"><summary>Okuma parçası / bağlam</summary><div>${esc(text)}</div></details>` : '';
+    return parts.map(p => {
+      const type = App.mediaTypeOf ? App.mediaTypeOf(p) : 'text';
+      if (type === 'text') {
+        const raw = App.mediaContentOf ? App.mediaContentOf(p) : p;
+        const kind = (String(p).match(/^\[([^\]]+)\]/) || [])[1];
+        return `<div class="rp-passage"><div class="rp-k">${esc(kind || 'Okuma parçası / bağlam')}</div><div class="rp-passage-text">${esc(raw)}</div></div>`;
+      }
+      if (type === 'audio') {
+        return `<div class="rp-media no-print-audio">${App.renderMediaPlayerHtml(p, true)}</div><div class="print-only rp-print-note">🎧 Bu soruda dinleme kaydı var.</div>`;
+      }
+      return `<div class="rp-media">${App.renderMediaPlayerHtml(p, true)}</div>`;
+    }).join('');
+  }
+
+  /** v7.8: Şıkların tamamı; öğrencinin seçtiği ve doğru şık işaretli. */
+  function optionsHtml(a) {
+    const opts = Array.isArray(a.secenekler) ? a.secenekler : [];
+    if (!opts.length) return '';
+    const norm = x => String(x || '').trim().toLowerCase();
+    const split = x => String(x || '').split(' | ').map(norm).filter(v => v && !v.startsWith('(boş') && !v.startsWith('(ses'));
+    const picked = new Set(split(a.cevap));
+    const right = new Set(split(a.dogru_cevap));
+    return `<div class="rp-opts">${opts.map((o, i) => {
+      const n = norm(o), isP = picked.has(n), isR = right.has(n);
+      const cls = isR ? 'ok' : (isP ? 'bad' : '');
+      const tag = isP && isR ? '✓ öğrencinin seçimi · doğru' : isP ? '✕ öğrencinin seçimi' : isR ? '✓ doğru cevap' : '';
+      return `<div class="rp-opt ${cls}"><span class="rp-opt-l">${String.fromCharCode(65 + i)}</span><span class="rp-opt-t">${esc(o)}</span>${tag ? `<span class="rp-opt-tag">${tag}</span>` : ''}</div>`;
+    }).join('')}</div>`;
   }
 
   /** v6.8: Çoklu seçim ("Choose THREE letters") maddeleri raporda tek kart olarak gösterilir. Puan sayımı değişmez. */
@@ -294,8 +328,9 @@ const ReportModule = (() => {
             <span class="rp-status rp-status-${a.status}">${label}</span>
           </div>
         </div>
-        ${mediaSummary(a.media)}
+        ${mediaBlock(a.media, a.soru_no, m._mctx)}
         ${a.soru_kok ? `<div class="rp-stem">${esc(a.soru_kok)}</div>` : ''}
+        ${optionsHtml(a)}
         ${answerBlock}
         ${a.dogru_cevap ? `<div class="rp-ans rp-correct"><span class="rp-k">Doğru cevap</span> ${esc(a.dogru_cevap)}</div>` : ''}
         ${a.aciklama ? `<div class="rp-expl"><span class="rp-k">Açıklama</span> ${esc(a.aciklama)}</div>` : ''}
@@ -327,7 +362,7 @@ const ReportModule = (() => {
         ${timeHtml(m)}
         <section class="rp-sec">
           <h3>Soru Soru Cevaplar</h3>
-          ${m.answers.length ? displayList(m.answers).map(a => questionHtml(a, audience, m)).join('') : '<p class="rp-muted">Bu teslimde soru bazlı cevap kaydı yok.</p>'}
+          ${(m._mctx = { lastKey: null, firstNo: null }) && m.answers.length ? displayList(m.answers).map(a => questionHtml(a, audience, m)).join('') : '<p class="rp-muted">Bu teslimde soru bazlı cevap kaydı yok.</p>'}
         </section>
         ${showTeacherGeneral ? `<section class="rp-sec"><h3>Öğretmen Yorumu</h3><div class="rp-teacher-general">${esc(m.general).replace(/\n/g, '<br>')}</div></section>` : ''}
         <footer class="rp-foot">Bu rapor Bana İngilizce Lazım LMS tarafından oluşturulmuştur.</footer>
