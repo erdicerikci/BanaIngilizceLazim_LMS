@@ -2373,3 +2373,34 @@ body.ads-hidden .ad-ticker, body.ads-hidden .ad-slot, body.ads-hidden .ad-popup 
 .pr-inst-text { flex: 1; min-width: 260px; display: grid; gap: 8px; }
 .pr-install .btn-primary { justify-self: start; }
 @media (max-width: 900px) { .pr-install { order: -1; } }
+
+/* ===== v7.9: Instagram + kelvo bağlantıları ===== */
+.ig-glyph { width:100%; height:100%; display:block; }
+.soc-ic { display:inline-flex; width:22px; height:22px; }
+.social-row { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:14px; }
+.soc-pill { display:flex; align-items:center; gap:10px; padding:10px 12px; border-radius:14px; text-decoration:none; border:1px solid var(--border); background:#fff; color:#0f172a; min-width:0; }
+.soc-pill b { display:block; font-size:0.86rem; line-height:1.2; }
+.soc-pill small { display:block; font-size:0.72rem; color:#64748b; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.soc-pill > span:last-child { min-width:0; }
+.soc-pill:hover { border-color:#94a3b8; }
+.soc-ig .soc-ic { flex:none; width:36px; height:36px; padding:7px; border-radius:11px; color:#fff; background:radial-gradient(circle at 30% 107%, #fdf497 0%, #fd5949 45%, #d6249f 60%, #285AEB 90%); }
+.soc-kv-ic { flex:none; width:36px; height:36px; border-radius:10px; }
+@media (max-width:420px) { .social-row { grid-template-columns:1fr; } }
+.side-social { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:14px; padding-top:14px; border-top:1px solid var(--border); }
+.side-soc { display:flex; align-items:center; justify-content:center; gap:7px; padding:8px 6px; border-radius:10px; font-size:0.8rem; font-weight:700; text-decoration:none; color:#0f172a; background:#f8fafc; border:1px solid var(--border); }
+.side-soc .soc-ic { width:18px; height:18px; color:#d6249f; }
+.side-soc img { width:18px; height:18px; border-radius:5px; }
+.side-soc:hover { background:#f1f5f9; }
+.pr-soc-grid { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-top:8px; }
+.pr-soc { display:flex; align-items:center; gap:14px; padding:16px; border-radius:16px; text-decoration:none; color:#fff; min-width:0; }
+.pr-soc-ig { background:linear-gradient(135deg,#f58529 0%,#dd2a7b 45%,#8134af 75%,#515bd4 100%); }
+.pr-soc-kv { background:linear-gradient(150deg,#0d2b3b,#0b1f2e); }
+.pr-soc-ic { flex:none; width:52px; height:52px; padding:10px; border-radius:14px; background:rgba(255,255,255,.18); color:#fff; display:inline-flex; }
+.pr-soc-app { flex:none; width:52px; height:52px; border-radius:14px; box-shadow:0 4px 12px rgba(0,0,0,.3); }
+.pr-soc-txt { flex:1; min-width:0; text-align:left; }
+.pr-soc-txt b { display:block; font-size:1rem; }
+.pr-soc-txt small { display:block; font-size:0.78rem; opacity:.92; line-height:1.35; margin-top:2px; }
+.pr-soc-btn { flex:none; background:#fff; color:#0f172a; font-weight:800; font-size:0.8rem; padding:8px 12px; border-radius:999px; white-space:nowrap; }
+.pr-soc-kv .pr-soc-btn { background:#14b8a6; color:#04241f; }
+.pr-soc:hover { filter:brightness(1.05); }
+@media (max-width:640px) { .pr-soc-grid { grid-template-columns:1fr; } .pr-soc-btn { padding:7px 10px; } }

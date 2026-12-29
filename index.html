@@ -7,7 +7,7 @@
   <link rel="icon" type="image/svg+xml" href="icons/favicon.svg?v=7.6" />
   <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png?v=7.6" />
   <!-- Uygulama sürümü: ekranda görünen numara buradan okunur -->
-  <meta name="bil-version" content="7.8" />
+  <meta name="bil-version" content="7.9" />
   <meta name="theme-color" content="#0d9488" />
   <link rel="manifest" href="manifest.webmanifest?v=7.6" />
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=7.6" />
@@ -18,7 +18,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=7.8" />
+  <link rel="stylesheet" href="style.css?v=7.9" />
 </head>
 <body>
 
@@ -83,6 +83,12 @@
           <small>İlerlemen bu cihazda saklanır. Sınavlar ve analiz için kodla giriş yapılır.</small>
         </div>
       </div>
+
+      <!-- v7.9: Instagram ve kelvo bağlantıları -->
+      <div class="social-row">
+        <a class="soc-pill soc-ig" href="https://www.instagram.com/banaingilizcelazim.com.tr/" target="_blank" rel="noopener"><span class="soc-ic"><svg class="ig-glyph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="2.5" width="19" height="19" rx="5.5"/><circle cx="12" cy="12" r="4.3"/><circle cx="17.6" cy="6.4" r="1.1" fill="currentColor" stroke="none"/></svg></span><span><b>Instagram'da takip et</b><small>@banaingilizcelazim.com.tr</small></span></a>
+        <a class="soc-pill soc-kv" href="https://play.google.com/store/apps/details?id=com.kelvo.app" target="_blank" rel="noopener"><img src="icons/kelvo.png?v=7.9" alt="" class="soc-kv-ic" /><span><b>kelvo'yu indir</b><small>Kelime oyunu · Android</small></span></a>
+      </div>
     </div>
   </div>
 
@@ -129,6 +135,10 @@
           <button type="button" class="menu-sub" data-panel="panel-stu-notes" onclick="App.openPanel('panel-stu-notes')"><span class="mi">📚</span>Ders Notlarım</button>
           <button type="button" class="menu-sub" data-panel="panel-stu-documents" onclick="App.openPanel('panel-stu-documents')"><span class="mi">📁</span>Belgelerim</button>
         </nav>
+        <div class="side-social">
+          <a href="https://www.instagram.com/banaingilizcelazim.com.tr/" target="_blank" rel="noopener" class="side-soc ig"><span class="soc-ic"><svg class="ig-glyph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="2.5" width="19" height="19" rx="5.5"/><circle cx="12" cy="12" r="4.3"/><circle cx="17.6" cy="6.4" r="1.1" fill="currentColor" stroke="none"/></svg></span>Instagram</a>
+          <a href="https://play.google.com/store/apps/details?id=com.kelvo.app" target="_blank" rel="noopener" class="side-soc kv"><img src="icons/kelvo.png?v=7.9" alt="" />kelvo</a>
+        </div>
       </div>
 
       <!-- v7.6: MİSAFİR MENÜSÜ -->
@@ -141,6 +151,10 @@
         <div class="guest-side-cta">
           <button type="button" class="btn-accent btn-sm" style="width:100%;" onclick="App.leaveGuest('code_register')">🔑 Kodum var, kayıt ol</button>
           <button type="button" class="btn-secondary btn-sm" style="width:100%;" onclick="App.leaveGuest('student_login')">Öğrenci girişi</button>
+        </div>
+        <div class="side-social">
+          <a href="https://www.instagram.com/banaingilizcelazim.com.tr/" target="_blank" rel="noopener" class="side-soc ig"><span class="soc-ic"><svg class="ig-glyph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="2.5" width="19" height="19" rx="5.5"/><circle cx="12" cy="12" r="4.3"/><circle cx="17.6" cy="6.4" r="1.1" fill="currentColor" stroke="none"/></svg></span>Instagram</a>
+          <a href="https://play.google.com/store/apps/details?id=com.kelvo.app" target="_blank" rel="noopener" class="side-soc kv"><img src="icons/kelvo.png?v=7.9" alt="" />kelvo</a>
         </div>
       </div>
 
@@ -1192,7 +1206,7 @@
   <script src="precheck.js?v=7.6"></script>
   <script src="runner.js?v=7.6"></script>
   <script src="student.js?v=7.6"></script>
-  <script src="practice.js?v=7.7"></script>
+  <script src="practice.js?v=7.9"></script>
   <script src="ads.js?v=7.6"></script>
   <script src="blueprints.js?v=7.6"></script>
   <script src="lessonprep.js?v=7.6"></script>

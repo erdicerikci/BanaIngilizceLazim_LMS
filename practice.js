@@ -188,9 +188,30 @@ const Practice = (() => {
         <section class="card pr-card" id="prNotebookCard">${notebookHtml(st)}</section>
         <section class="card pr-card" id="prLeagueCard">${guest ? guestLeagueHtml() : leagueHtml()}</section>
         ${guest && showInstallCard() ? `<section class="card pr-card pr-wide pr-install" id="prInstallCard">${installHtml()}</section>` : ''}
+        <section class="card pr-card pr-wide pr-social" id="prSocialCard">${socialHtml()}</section>
       </div>`;
     if (typeof Ads !== 'undefined') Ads.fillSlots();
     if (!guest) loadLeague(false);
+  }
+
+  /* ---------- v7.9: Instagram + kelvo ---------- */
+  const IG_URL = 'https://www.instagram.com/banaingilizcelazim.com.tr/';
+  const KELVO_URL = 'https://play.google.com/store/apps/details?id=com.kelvo.app';
+  function socialHtml() {
+    return `
+      <div class="pr-label">BİZİ TAKİP ET</div>
+      <div class="pr-soc-grid">
+        <a class="pr-soc pr-soc-ig" href="${IG_URL}" target="_blank" rel="noopener">
+          <span class="pr-soc-ic"><svg class="ig-glyph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="2.5" width="19" height="19" rx="5.5"/><circle cx="12" cy="12" r="4.3"/><circle cx="17.6" cy="6.4" r="1.1" fill="currentColor" stroke="none"/></svg></span>
+          <span class="pr-soc-txt"><b>Instagram</b><small>Günün kelimesi, sınav soruları ve ipuçları her gün akışında.</small></span>
+          <span class="pr-soc-btn">Takip et</span>
+        </a>
+        <a class="pr-soc pr-soc-kv" href="${KELVO_URL}" target="_blank" rel="noopener">
+          <img class="pr-soc-app" src="icons/kelvo.png?v=7.9" alt="kelvo" />
+          <span class="pr-soc-txt"><b>kelvo · Kelime Oyunu</b><small>Pre-Beginner'dan B2'ye 3.800+ kelime, günlük seri, VS Arenası.</small></span>
+          <span class="pr-soc-btn">Google Play</span>
+        </a>
+      </div>`;
   }
 
   /* ---------- 1) günün kelimesi ---------- */
