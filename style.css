@@ -2377,7 +2377,7 @@ body.ads-hidden .ad-ticker, body.ads-hidden .ad-slot, body.ads-hidden .ad-popup 
 /* ===== v7.9: Instagram + kelvo bağlantıları ===== */
 .ig-glyph { width:100%; height:100%; display:block; }
 .soc-ic { display:inline-flex; width:22px; height:22px; }
-.social-row { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:14px; }
+.social-row { display:grid; grid-template-columns:1fr; gap:8px; margin-top:14px; }
 .soc-pill { display:flex; align-items:center; gap:10px; padding:10px 12px; border-radius:14px; text-decoration:none; border:1px solid var(--border); background:#fff; color:#0f172a; min-width:0; }
 .soc-pill b { display:block; font-size:0.86rem; line-height:1.2; }
 .soc-pill small { display:block; font-size:0.72rem; color:#64748b; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
