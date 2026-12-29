@@ -486,11 +486,17 @@ const AdminUI = (() => {
     if (wrap) wrap.style.display = admin ? 'block' : 'none';
     const nav = document.getElementById('mobileNav');
     if (!nav) return;
+    const guest = !!App.state.guest;
     const items = admin
       ? [['panel-adm-dashboard', '🏠', 'Panel'], ['panel-adm-students', '👥', 'Öğrenci'], ['panel-adm-pool', '❓', 'Sorular'], ['panel-adm-assignments', '✅', 'Ödevler']]
-      : [['panel-stu-workspace', '🏠', 'Masam'], ['panel-stu-tests', '📝', 'Testler'], ['panel-stu-assignments', '✍️', 'Ödevler'], ['panel-stu-vocab', '🃏', 'Kartlar']];
+      : guest
+        ? [['panel-practice', '🎯', 'Bugün'], ['panel-guest-premium', '⭐', 'Premium']]
+        : [['panel-stu-workspace', '🏠', 'Masam'], ['panel-practice', '🎯', 'Pratik'], ['panel-stu-tests', '📝', 'Testler'], ['panel-stu-assignments', '✍️', 'Ödevler']];
     nav.innerHTML = items.map(([id, ic, lb]) => `<button type="button" data-panel="${id}" onclick="App.openPanel('${id}'); AdminUI.closeMore()"><span>${ic}</span>${lb}</button>`).join('') +
-      `<button type="button" onclick="AdminUI.openMore()"><span>☰</span>Daha</button>`;
+      (guest
+        ? `<button type="button" onclick="App.leaveGuest('code_register')"><span>🔑</span>Kodum var</button><button type="button" onclick="App.leaveGuest('student_login')"><span>🚪</span>Giriş</button>`
+        : `<button type="button" onclick="AdminUI.openMore()"><span>☰</span>Daha</button>`);
+    nav.classList.toggle('guest-nav', guest);
     nav.classList.add('show');
     onPanel(document.querySelector('.panel.active')?.id);
   }
@@ -516,8 +522,10 @@ const AdminUI = (() => {
         ${go('panel-adm-documents', '📁', 'Belgeler')}
         ${go('panel-adm-notes', '📚', 'Ders & Notlar')}
         ${go('panel-adm-settings', '⚙️', 'Ayarlar')}
+        ${go('panel-adm-ads', '📣', 'Reklamlar')}
         <button type="button" onclick="AdminUI.closeMore(); AdminModule.openStageMode()"><span>🎥</span>Sahne Modu</button>
         <button type="button" onclick="AdminUI.closeMore(); document.getElementById('gsearchInput').focus()"><span>🔎</span>Ara</button>` : `
+        ${go('panel-stu-vocab', '🃏', 'Flash Kartlar')}
         ${go('panel-stu-errors', '📓', 'Hata Defterim')}
         ${go('panel-stu-notes', '📚', 'Ders Notlarım')}
         ${go('panel-stu-documents', '📁', 'Belgelerim')}`}

@@ -275,6 +275,13 @@ const StudentModule = (() => {
     hws.filter(a => !isDone(a)).slice(0, 3).forEach(a => {
       todo.push({ icon: '✍️', title: a.baslik, sub: `${a.modul || 'Ödev'} · teslim bekliyor`, btn: 'Aç', act: `App.openPanel('panel-stu-assignments')` });
     });
+    // v7.6: günlük pratik görevleri (kelime, 5 soru, bilmece)
+    if (typeof Practice !== 'undefined') {
+      const ps = Practice.summary();
+      if (ps.done < ps.total) {
+        todo.unshift({ icon: '🎯', title: `Günlük pratik: ${ps.done}/${ps.total} görev`, sub: ps.streak ? `🔥 ${ps.streak} günlük serin var, bozma! · Bu hafta ${ps.week} puan` : 'Günün kelimesi, 5 soru ve bilmece · puan topla, ligde yüksel', btn: ps.done ? 'Devam Et' : 'Başla', act: `App.openPanel('panel-practice')` });
+      }
+    }
     if (sv.due + Math.min(sv.fresh, 10) > 0) {
       todo.push({ icon: '🃏', title: `Flash kart tekrarı: ${sv.due} tekrar${sv.fresh ? ` + ${Math.min(sv.fresh, 10)} yeni` : ''} kelime`, sub: 'Aralıklı tekrar ile kalıcı öğren', btn: 'Çalış', act: `StudentModule.openVocab()` });
     }
@@ -1228,7 +1235,7 @@ const StudentModule = (() => {
   }
 
   return {
-    renderAll, onLogout,
+    renderAll, onLogout, markActive,
     startAssignedTest, showSavedPracticeReport,
     openErrors, setErrFilter, errPick, errReveal, errMark, errReset, toggleCardRead,
     openVocab, flipVocabCard, gradeVocab, setVocabMode, toggleVocabShuffle, restartVocab, speakTerm,

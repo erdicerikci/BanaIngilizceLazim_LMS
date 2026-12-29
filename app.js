@@ -6,7 +6,8 @@ const App = (() => {
   const SESSION_KEY = 'bil_lms_session_v5';
   const REMEMBER_KEY = 'bil_lms_remember_user';
   const IDLE_LIMIT_MS = 45 * 60 * 1000;      // 45 dk işlem yapılmazsa oturum kapanır
-  const NO_TOKEN_ACTIONS = new Set(['login', 'registerWithCode', 'getPublicSettings']);
+  const NO_TOKEN_ACTIONS = new Set(['login', 'registerWithCode', 'getPublicSettings', 'getPublicAds', 'adClick']);
+  const GUEST_KEY = 'bil_guest_v1';          // v7.6: misafir modu bu cihazda hatırlanır
   let lastActivity = Date.now();
   let idleTimer = null;
 
@@ -46,6 +47,9 @@ const App = (() => {
     'panel-adm-documents': 'Belgeler',
     'panel-adm-assignments': 'Ödevler & AI Onay',
     'panel-adm-settings': 'Sistem Ayarları',
+    'panel-adm-ads': 'Reklamlar',
+    'panel-practice': 'Günlük Pratik',
+    'panel-guest-premium': 'Premium Öğrenci Girişi',
     'panel-stu-workspace': 'Çalışma Masam',
     'panel-stu-tests': 'Seviye Tespit & Practice Test',
     'panel-stu-errors': 'Hata Defterim',
@@ -106,7 +110,28 @@ const App = (() => {
       localStorage.removeItem(SESSION_KEY);
     }
 
+    if (localStorage.getItem(GUEST_KEY) === '1') { enterGuest(); return; }
     switchAuthMode('student_login');
+  }
+
+  /** v7.6: Misafir modu — kod ve oturum yok; yalnızca günlük pratik (veriler bu cihazda). */
+  function enterGuest() {
+    try { localStorage.setItem(GUEST_KEY, '1'); } catch (e) { /* özel sekme */ }
+    state.guest = true;
+    state.currentUser = { rol: 'misafir', kullanici_adi: 'misafir', ad_soyad: 'Misafir' };
+    state.token = '';
+    state.tokenExp = 0;
+    state.impersonatedStudent = null;
+    document.getElementById('authWrap').style.display = 'none';
+    document.getElementById('appShell').classList.add('active');
+    applyRoleThemeAndMenus();
+    if (typeof Ads !== 'undefined') Ads.init();
+  }
+
+  /** Misafir panelinden giriş ekranına (kodla kayıt / giriş için). */
+  function leaveGuest(mode) {
+    logout();
+    switchAuthMode(mode || 'student_login');
   }
 
   function saveSession(user, token, hours) {
@@ -123,7 +148,7 @@ const App = (() => {
     ['click', 'keydown', 'touchstart', 'mousemove', 'scroll'].forEach(ev =>
       window.addEventListener(ev, touchActivity, { passive: true }));
     idleTimer = setInterval(() => {
-      if (!state.currentUser) return;
+      if (!state.currentUser || state.guest) return;
       const testRunning = document.getElementById('stuActiveRunner')?.style.display === 'block';
       if (state.tokenExp && Date.now() > state.tokenExp) return sessionExpired('Oturum süreniz doldu, lütfen yeniden giriş yapın.');
       if (!testRunning && Date.now() - lastActivity > IDLE_LIMIT_MS) {
@@ -310,6 +335,11 @@ const App = (() => {
 
   function logout() {
     localStorage.removeItem(SESSION_KEY);
+    try { localStorage.removeItem(GUEST_KEY); } catch (e) { /* yok say */ }
+    state.guest = false;
+    document.body.classList.remove('guest-mode');
+    try { if (typeof Practice !== 'undefined') Practice.onLogout(); } catch (e) { /* yok say */ }
+    try { if (typeof Ads !== 'undefined') Ads.reset(); } catch (e) { /* yok say */ }
     state.currentUser = null;
     state.token = '';
     state.tokenExp = 0;
@@ -343,16 +373,28 @@ const App = (() => {
     startIdleWatch();
     if (state.mustChangePassword) openPasswordModal(true);
     await refreshAll();
+    if (typeof Ads !== 'undefined') Ads.init();
   }
 
   function applyRoleThemeAndMenus() {
     const adminMode = isEffectiveAdmin();
     const effUser = getEffectiveUser();
+    const guest = !!state.guest;
 
     document.body.classList.toggle('theme-student', !adminMode);
+    document.body.classList.toggle('guest-mode', guest);
 
     document.getElementById('adminSidebarMenu').style.display = adminMode ? 'block' : 'none';
-    document.getElementById('studentSidebarMenu').style.display = adminMode ? 'none' : 'block';
+    document.getElementById('studentSidebarMenu').style.display = adminMode || guest ? 'none' : 'block';
+    const guestMenu = document.getElementById('guestSidebarMenu');
+    if (guestMenu) guestMenu.style.display = guest ? 'block' : 'none';
+    if (guest) {
+      const badge = document.getElementById('sidebarUserBadge');
+      if (badge) badge.textContent = 'Misafir · ücretsiz pratik';
+      openPanel('panel-practice');
+      if (typeof AdminUI !== 'undefined') AdminUI.onShell();
+      return;
+    }
 
     const askTopBtn = document.getElementById('stuAskTeacherTopBtn');
     if (askTopBtn) {
@@ -418,6 +460,10 @@ const App = (() => {
     if (titleEl) {
       titleEl.textContent = PANEL_TITLES[panelId] || 'Bana İngilizce Lazım LMS';
     }
+    // v7.6: günlük pratik, misafir premium sayfası ve reklam yönetimi açılınca çizilir
+    if (panelId === 'panel-practice' && typeof Practice !== 'undefined') Practice.render();
+    if (panelId === 'panel-guest-premium' && typeof Ads !== 'undefined') Ads.renderPremium();
+    if (panelId === 'panel-adm-ads' && typeof Ads !== 'undefined') Ads.renderAdmin();
   }
 
   function toggleMenuGroup(groupId) {
@@ -1012,7 +1058,7 @@ const App = (() => {
   }
 
   async function refreshAll() {
-    if (!state.apiUrl || !state.currentUser) return;
+    if (!state.apiUrl || !state.currentUser || state.guest) return;
     if (refreshing) return refreshing;
     setStudentLoading(true);
     refreshing = refreshAllInner()
@@ -1278,6 +1324,9 @@ const App = (() => {
     manualRefresh, isRefreshing, whenIdle, busyShow, busyStep, busyHide,
     state,
     init,
+    enterGuest,
+    leaveGuest,
+    escapeHtml,
     switchAuthMode,
     submitLogin,
     submitCodeRegister,

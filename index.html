@@ -4,13 +4,13 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Bana İngilizce Lazım LMS</title>
-  <link rel="icon" type="image/svg+xml" href="icons/favicon.svg?v=7.5" />
-  <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png?v=7.5" />
+  <link rel="icon" type="image/svg+xml" href="icons/favicon.svg?v=7.6" />
+  <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png?v=7.6" />
   <!-- Uygulama sürümü: ekranda görünen numara buradan okunur -->
-  <meta name="bil-version" content="7.5" />
+  <meta name="bil-version" content="7.6" />
   <meta name="theme-color" content="#0d9488" />
-  <link rel="manifest" href="manifest.webmanifest?v=7.5" />
-  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=7.5" />
+  <link rel="manifest" href="manifest.webmanifest?v=7.6" />
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=7.6" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="Bana İngilizce" />
@@ -18,14 +18,14 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=7.5" />
+  <link rel="stylesheet" href="style.css?v=7.6" />
 </head>
 <body>
 
   <!-- ==================== GİRİŞ & KAYIT EKRANI ==================== -->
   <div id="authWrap" class="auth-wrap">
     <div class="auth-card">
-      <div class="auth-brand-pill"><img src="icons/logo.svg?v=7.5" alt="bil!" /><span>Bana İngilizce Lazım LMS</span><span class="ver-badge" data-app-version></span></div>
+      <div class="auth-brand-pill"><img src="icons/logo.svg?v=7.6" alt="bil!" /><span>Bana İngilizce Lazım LMS</span><span class="ver-badge" data-app-version></span></div>
       <h1 id="authMainTitle">Hoş Geldiniz</h1>
       <p id="authSubtext">Çalışma masanıza, ders notlarınıza ve ödevlerinize erişmek için giriş yapın.</p>
 
@@ -72,6 +72,17 @@
           <button type="button" class="btn-accent" style="width:100%;" onclick="App.submitCodeRegister()">Kaydı Tamamla ve Giriş Yap</button>
         </div>
       </div>
+
+      <!-- v7.6: kodsuz misafir girişi -->
+      <div class="guest-entry">
+        <div class="guest-or"><span>ya da</span></div>
+        <div class="guest-box">
+          <div class="guest-box-top"><strong>Ücretsiz dene</strong><span class="guest-tag">KOD GEREKMEZ</span></div>
+          <p>Günün kelimesi · Günün 5 sorusu · Kelime bilmecesi · Kelime defteri</p>
+          <button type="button" class="btn-primary" style="width:100%;" onclick="App.enterGuest()">🎯 Misafir olarak başla</button>
+          <small>İlerlemen bu cihazda saklanır. Sınavlar ve analiz için kodla giriş yapılır.</small>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -95,6 +106,7 @@
           <button type="button" class="menu-sub" data-panel="panel-adm-lessonprep" onclick="App.openPanel('panel-adm-lessonprep')"><span class="mi">🎓</span>Ders Hazırlığı</button>
           <button type="button" class="menu-sub" data-panel="panel-adm-documents" onclick="App.openPanel('panel-adm-documents')"><span class="mi">📁</span>Belgeler</button>
           <button type="button" class="menu-sub" data-panel="panel-adm-notes" onclick="App.openPanel('panel-adm-notes')"><span class="mi">📚</span>Ders &amp; Notlar</button>
+          <button type="button" class="menu-sub" data-panel="panel-adm-ads" onclick="App.openPanel('panel-adm-ads')"><span class="mi">📣</span>Reklamlar</button>
           <button type="button" class="menu-sub" data-panel="panel-adm-settings" onclick="App.openPanel('panel-adm-settings')"><span class="mi">⚙️</span>Ayarlar</button>
         </nav>
 
@@ -109,6 +121,7 @@
       <div id="studentSidebarMenu" style="display:none;">
         <nav class="nav-flat">
           <button type="button" class="menu-sub active" data-panel="panel-stu-workspace" onclick="App.openPanel('panel-stu-workspace')"><span class="mi">🏠</span>Çalışma Masam</button>
+          <button type="button" class="menu-sub" data-panel="panel-practice" onclick="App.openPanel('panel-practice')"><span class="mi">🎯</span>Günlük Pratik <span class="nav-new">YENİ</span></button>
           <button type="button" class="menu-sub" data-panel="panel-stu-tests" onclick="App.openPanel('panel-stu-tests')"><span class="mi">📝</span>Testler</button>
           <button type="button" class="menu-sub" data-panel="panel-stu-errors" onclick="App.openPanel('panel-stu-errors')"><span class="mi">📓</span>Hata Defterim</button>
           <button type="button" class="menu-sub" data-panel="panel-stu-vocab" onclick="App.openPanel('panel-stu-vocab')"><span class="mi">🃏</span>Flash Kartlar</button>
@@ -118,6 +131,18 @@
         </nav>
       </div>
 
+      <!-- v7.6: MİSAFİR MENÜSÜ -->
+      <div id="guestSidebarMenu" style="display:none;">
+        <nav class="nav-flat">
+          <button type="button" class="menu-sub active" data-panel="panel-practice" onclick="App.openPanel('panel-practice')"><span class="mi">🎯</span>Günlük Pratik</button>
+          <button type="button" class="menu-sub" data-panel="panel-guest-premium" onclick="App.openPanel('panel-guest-premium')"><span class="mi">⭐</span>Premium</button>
+        </nav>
+        <div class="guest-side-cta">
+          <button type="button" class="btn-accent btn-sm" style="width:100%;" onclick="App.leaveGuest('code_register')">🔑 Kodum var, kayıt ol</button>
+          <button type="button" class="btn-secondary btn-sm" style="width:100%;" onclick="App.leaveGuest('student_login')">Öğrenci girişi</button>
+        </div>
+      </div>
+
       <div style="margin-top:auto; padding-top:16px; display:grid; gap:8px;">
         <button type="button" class="btn-secondary btn-sm" style="width:100%;" onclick="App.openPasswordModal(false)">🔑 Şifremi Değiştir</button>
         <button type="button" class="btn-secondary btn-sm" style="width:100%;" onclick="App.logout()">Çıkış Yap</button>
@@ -125,8 +150,9 @@
     </aside>
 
     <div class="main-area">
+      <div id="adTicker" class="ad-ticker" style="display:none;" aria-label="Duyurular"></div>
       <header class="topbar">
-        <div class="topbar-mark"><img src="icons/favicon.svg?v=7.5" alt="bil!" /><span class="ver-badge" data-app-version></span></div>
+        <div class="topbar-mark"><img src="icons/favicon.svg?v=7.6" alt="bil!" /><span class="ver-badge" data-app-version></span></div>
         <div id="activeViewTitle">Genel Kontrol Paneli</div>
         <div class="gsearch" id="gsearchWrap" style="display:none;">
           <input type="search" id="gsearchInput" placeholder="Ara: öğrenci, soru, ödev…  ( / )" autocomplete="off" oninput="AdminUI.gsearch(this.value)" onfocus="AdminUI.gsearch(this.value)" />
@@ -688,6 +714,11 @@
           </div>
         </section>
 
+        <!-- v7.6: reklam ve duyuru yönetimi -->
+        <section id="panel-adm-ads" class="panel">
+          <div id="admAdsBody"></div>
+        </section>
+
         <section id="panel-adm-settings" class="panel">
           <div class="card">
             <h3>Sistem Ayarları</h3>
@@ -714,10 +745,38 @@
           </div>
         </section>
 
+        <!-- ========== v7.6: GÜNLÜK PRATİK (öğrenci + misafir) ========== -->
+        <section id="panel-practice" class="panel">
+          <div id="practiceBody"></div>
+        </section>
+
+        <section id="panel-guest-premium" class="panel">
+          <div class="premium-wrap">
+            <div class="card premium-hero">
+              <div class="premium-badge">PREMIUM</div>
+              <h2>Sınava hocanla birlikte hazırlan</h2>
+              <p>Misafir olarak günlük pratiği ücretsiz kullanabilirsin. Kodla kayıt olan öğrenciler bunlara ek olarak:</p>
+              <ul class="premium-list">
+                <li><b>📝 Deneme sınavları</b> — YDS, YÖKDİL, IELTS, TOEFL, iTEP; gerçek sınav süresi ve düzeniyle</li>
+                <li><b>📊 Sınav analizi</b> — soru tipine göre başarı, zayıf konular, hata defteri</li>
+                <li><b>👩‍🏫 Öğretmen takibi</b> — ödevler, yorumlar, "Hocaya sor"</li>
+                <li><b>🏆 Haftalık lig</b> — günlük pratik puanınla sıralamaya gir</li>
+                <li><b>📚 Ders notları ve flash kartlar</b> — derste öğrendiğin her şey tek yerde</li>
+              </ul>
+              <div class="premium-actions">
+                <div id="guestContactBox"></div>
+                <button type="button" class="btn-accent" onclick="App.leaveGuest('code_register')">🔑 Kodum var, kayıt ol</button>
+                <button type="button" class="btn-secondary" onclick="App.leaveGuest('student_login')">Zaten hesabım var</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
         <!-- ========== ÖĞRENCİ PANELLERİ ========== -->
 
         <section id="panel-stu-workspace" class="panel">
           <div id="stuWorkspaceKpis"></div>
+          <div class="ad-slot" data-ad-slot="workspace"></div>
           <div class="grid-2" style="margin-top:16px;">
             <div class="card">
               <div class="row-flex" style="justify-content:space-between;">
@@ -1124,21 +1183,23 @@
       });
     })();
   </script>
-  <script src="vendor/qrcode.js?v=7.5"></script>
-  <script src="vendor/firebase-app-compat.js?v=7.5"></script>
-  <script src="vendor/firebase-messaging-compat.js?v=7.5"></script>
-  <script src="firebase-config.js?v=7.5"></script>
-  <script src="report.js?v=7.5"></script>
-  <script src="precheck.js?v=7.5"></script>
-  <script src="runner.js?v=7.5"></script>
-  <script src="student.js?v=7.5"></script>
-  <script src="blueprints.js?v=7.5"></script>
-  <script src="lessonprep.js?v=7.5"></script>
-  <script src="documents.js?v=7.5"></script>
-  <script src="admin.js?v=7.5"></script>
-  <script src="adminui.js?v=7.5"></script>
-  <script src="notify.js?v=7.5"></script>
-  <script src="app.js?v=7.5"></script>
+  <script src="vendor/qrcode.js?v=7.6"></script>
+  <script src="vendor/firebase-app-compat.js?v=7.6"></script>
+  <script src="vendor/firebase-messaging-compat.js?v=7.6"></script>
+  <script src="firebase-config.js?v=7.6"></script>
+  <script src="report.js?v=7.6"></script>
+  <script src="precheck.js?v=7.6"></script>
+  <script src="runner.js?v=7.6"></script>
+  <script src="student.js?v=7.6"></script>
+  <script src="practice.js?v=7.6"></script>
+  <script src="ads.js?v=7.6"></script>
+  <script src="blueprints.js?v=7.6"></script>
+  <script src="lessonprep.js?v=7.6"></script>
+  <script src="documents.js?v=7.6"></script>
+  <script src="admin.js?v=7.6"></script>
+  <script src="adminui.js?v=7.6"></script>
+  <script src="notify.js?v=7.6"></script>
+  <script src="app.js?v=7.6"></script>
   <div id="bilBusyOverlay" class="bil-busy" style="display:none;" role="alertdialog" aria-modal="true" aria-labelledby="bilBusyTitle">
     <div class="bil-busy-card">
       <span class="bil-spin big" aria-hidden="true"></span>
