@@ -240,7 +240,7 @@ const Ads = (() => {
             <div><label for="adBas">Başlangıç</label><input type="date" id="adBas" value="${esc(f.baslangic)}" /></div>
             <div><label for="adBit">Bitiş</label><input type="date" id="adBit" value="${esc(f.bitis)}" /></div>
           </div>
-          <p class="ws-muted" style="font-size:0.8rem; margin:6px 0 0;">"Sitede" seçilen kayıtlar LMS'te görünmez; banaingilizcelazim.com.tr → Öğrenci Köşesi → Duyurular sayfasında çıkar (biçim önemsizdir).</p>
+          <p class="ws-muted" style="font-size:0.8rem; margin:6px 0 0;">"Sitede" seçilen kayıtlar LMS'te görünmez; banaingilizcelazim.com.tr/duyurular sayfasında çıkar (biçim önemsizdir).</p>
           <label for="adLink">Düğme bağlantısı <small class="ws-muted">(WhatsApp: https://wa.me/905xxxxxxxxx)</small></label>
           <input type="url" id="adLink" value="${esc(f.baglanti)}" placeholder="https://wa.me/90..." />
           <label for="adBtn">Düğme yazısı</label>
