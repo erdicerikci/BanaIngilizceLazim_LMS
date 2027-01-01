@@ -279,7 +279,7 @@ const StudentModule = (() => {
     if (typeof Practice !== 'undefined') {
       const ps = Practice.summary();
       if (ps.done < ps.total) {
-        todo.unshift({ icon: '🎯', title: `Günlük pratik: ${ps.done}/${ps.total} görev`, sub: ps.streak ? `🔥 ${ps.streak} günlük serin var, bozma! · Bu hafta ${ps.week} puan` : 'Günün kelimesi, 5 soru ve bilmece · puan topla, ligde yüksel', btn: ps.done ? 'Devam Et' : 'Başla', act: `App.openPanel('panel-practice')` });
+        todo.unshift({ icon: '🎯', title: `Günlük pratik: ${ps.done}/${ps.total} görev`, sub: ps.streak ? `🔥 ${ps.streak} günlük serin var, bozma! · Bu hafta ${ps.week} puan` : 'Kelime, 5 soru, bilmece, dinleme, okuma ve daha fazlası · puan topla, ligde yüksel', btn: ps.done ? 'Devam Et' : 'Başla', act: `App.openPanel('panel-practice')` });
       }
     }
     if (sv.due + Math.min(sv.fresh, 10) > 0) {
