@@ -7,7 +7,7 @@
   <link rel="icon" type="image/svg+xml" href="icons/favicon.svg?v=7.6" />
   <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png?v=7.6" />
   <!-- Uygulama sürümü: ekranda görünen numara buradan okunur -->
-  <meta name="bil-version" content="8.0" />
+  <meta name="bil-version" content="8.1" />
   <meta name="theme-color" content="#0d9488" />
   <link rel="manifest" href="manifest.webmanifest?v=7.6" />
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=7.6" />
@@ -89,6 +89,7 @@
         <a class="soc-pill soc-ig" href="https://www.instagram.com/banaingilizcelazim.com.tr/" target="_blank" rel="noopener"><span class="soc-ic"><svg class="ig-glyph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="2.5" width="19" height="19" rx="5.5"/><circle cx="12" cy="12" r="4.3"/><circle cx="17.6" cy="6.4" r="1.1" fill="currentColor" stroke="none"/></svg></span><span><b>Instagram'da takip et</b><small>@banaingilizcelazim.com.tr</small></span></a>
         <a class="soc-pill soc-kv" href="https://play.google.com/store/apps/details?id=com.kelvo.app" target="_blank" rel="noopener"><img src="icons/kelvo.png?v=7.9" alt="" class="soc-kv-ic" /><span><b>kelvo'yu indir</b><small>Kelime oyunu · Android</small></span></a>
       </div>
+      <p style="margin:10px 0 0;text-align:center;font-size:.8rem;"><a href="#" onclick="BILCerez.ac();return false;" style="color:#64748b;">Çerez tercihleri</a></p>
     </div>
   </div>
 
@@ -1215,6 +1216,8 @@
   <script src="adminui.js?v=7.6"></script>
   <script src="notify.js?v=7.6"></script>
   <script src="app.js?v=7.7"></script>
+  <!-- v8.1: çerez onayı; Google Analytics yalnızca "Kabul et" sonrası yüklenir -->
+  <script src="cerez.js?v=8.1" data-ga="G-BQ4KXZQDS7" data-spa="1"></script>
   <div id="bilBusyOverlay" class="bil-busy" style="display:none;" role="alertdialog" aria-modal="true" aria-labelledby="bilBusyTitle">
     <div class="bil-busy-card">
       <span class="bil-spin big" aria-hidden="true"></span>
