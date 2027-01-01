@@ -7,7 +7,7 @@
   <link rel="icon" type="image/svg+xml" href="icons/favicon.svg?v=7.6" />
   <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png?v=7.6" />
   <!-- Uygulama sürümü: ekranda görünen numara buradan okunur -->
-  <meta name="bil-version" content="8.1" />
+  <meta name="bil-version" content="8.2" />
   <meta name="theme-color" content="#0d9488" />
   <link rel="manifest" href="manifest.webmanifest?v=7.6" />
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=7.6" />
@@ -18,7 +18,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=7.9.1" />
+  <link rel="stylesheet" href="style.css?v=8.2" />
 </head>
 <body>
 
@@ -415,10 +415,28 @@
                 <option value="video">🎬 Video</option>
                 <option value="text">📄 Metin</option>
               </select>
+              <select id="poolFilterSource" onchange="AdminModule.renderQuestionsPool()" title="Sorunun kaynağı">
+                <option value="">Tüm Kaynaklar</option>
+                <option value="kendi">✍️ Benim yazdıklarım</option>
+                <option value="claude">🤖 Claude'un yazdıkları</option>
+                <option value="dis">© Dış kaynak (telifli · yalnızca ödev)</option>
+                <option value="none">Kaynağı belirtilmemiş</option>
+              </select>
             </div>
             <div id="poolSelBar" class="pool-selbar" style="display:none;">
               <span id="poolSelText">0 soru seçildi</span>
               <button type="button" class="btn-secondary btn-sm" onclick="AdminModule.openMediaEditorForSelected()">🎧 Medya ekle</button>
+              <span class="pool-src-set">
+                <select id="poolSrcSet" title="Seçili soruların kaynağı">
+                  <option value="">Kaynak seç…</option>
+                  <option value="kendi">✍️ Benim</option>
+                  <option value="claude">🤖 Claude</option>
+                  <option value="dis">© Dış kaynak</option>
+                  <option value="sil">Belirtilmemiş yap</option>
+                </select>
+                <input type="text" id="poolSrcNote" placeholder="Kaynak notu (ör. Modadil Mini Deneme 1)" style="width:220px;" />
+                <button type="button" class="btn-secondary btn-sm" onclick="AdminModule.applyPoolSource()">🏷️ Kaynağı uygula</button>
+              </span>
               <button type="button" class="btn-primary btn-sm" onclick="AdminModule.examFromSelectedPool()">📝 Seçilenlerle sınav oluştur →</button>
               <button type="button" class="btn-danger btn-sm" onclick="AdminModule.deleteSelectedQuestions()">Sil</button>
               <button type="button" class="btn-secondary btn-sm" onclick="AdminModule.clearPoolSelection()">Seçimi kaldır</button>
@@ -455,6 +473,7 @@
                 <select id="onlineExamCategory">
                   <option value="placement">Seviye Tespit (Sonuç Gizli · Tek Hak · Kilitlenir)</option>
                   <option value="practice">Practice Test (Öğrenci Detaylı Rapor & Doğru/Yanlış Görür)</option>
+                  <option value="odev">Ödev Testi (Practice gibi çalışır · dış kaynaklı/telifli sorular yalnızca burada kullanılabilir)</option>
                 </select>
               </div>
             </div>
@@ -1025,6 +1044,15 @@
                     <div id="wzAnswerPicker" class="wz-picker"></div>
                     <label for="qExplanation">Açıklama / Çözüm Notu</label>
                     <input type="text" id="qExplanation" placeholder="Practice test raporunda ve sahne modunda görünür..." oninput="AdminUI.wzPreview()" />
+                    <div class="grid-2" style="margin-top:4px;">
+                      <div><label for="qSource">Sorunun kaynağı</label><select id="qSource">
+                        <option value="">Belirtilmemiş</option>
+                        <option value="kendi">✍️ Benim yazdığım</option>
+                        <option value="claude">🤖 Claude'un yazdığı</option>
+                        <option value="dis">© Dış kaynak (telifli · yalnızca ödev testi)</option>
+                      </select></div>
+                      <div><label for="qSourceNote">Kaynak notu <small class="wz-hint">(isteğe bağlı)</small></label><input type="text" id="qSourceNote" placeholder="ör. Modadil · YÖKDİL Sağlık Mini Deneme 1, s.11" /></div>
+                    </div>
                   </div>
 
                   <div id="wzErrors" class="wz-errors" role="alert"></div>
@@ -1055,6 +1083,12 @@
               <textarea id="jsonPasteBox" placeholder='[{"sinav_turu":"iTEP","beceri":"Grammar & Vocabulary",...}]'></textarea>
               <div class="row-flex" style="margin-top:10px;">
                 <button type="button" class="btn-secondary btn-sm" onclick="AdminModule.fillFormFromJson()">Tek Soruyu Forma Aktar</button>
+                <select id="jsonSourceDefault" title="JSON'da kaynak yazmayan soruların kaynağı">
+                  <option value="">Kaynak: JSON'daki gibi</option>
+                  <option value="kendi">Kaynak: ✍️ Benim</option>
+                  <option value="claude">Kaynak: 🤖 Claude</option>
+                  <option value="dis">Kaynak: © Dış kaynak</option>
+                </select>
                 <button type="button" class="btn-primary btn-sm" onclick="AdminModule.bulkImportJsonQuestions()">Tüm JSON Listesini Havuza Aktar</button>
               </div>
             </div>
@@ -1206,13 +1240,13 @@
   <script src="report.js?v=7.8"></script>
   <script src="precheck.js?v=7.6"></script>
   <script src="runner.js?v=7.6"></script>
-  <script src="student.js?v=7.6"></script>
+  <script src="student.js?v=8.2"></script>
   <script src="practice.js?v=7.9"></script>
   <script src="ads.js?v=8.1"></script>
   <script src="blueprints.js?v=7.6"></script>
   <script src="lessonprep.js?v=7.6"></script>
   <script src="documents.js?v=7.6"></script>
-  <script src="admin.js?v=7.6"></script>
+  <script src="admin.js?v=8.2"></script>
   <script src="adminui.js?v=7.6"></script>
   <script src="notify.js?v=7.6"></script>
   <script src="app.js?v=7.7"></script>

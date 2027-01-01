@@ -423,7 +423,7 @@ const StudentModule = (() => {
           <div class="row-flex" style="justify-content:space-between;">
             <div class="row-flex">
               <strong>${esc(t.baslik)}</strong>
-              <span class="badge">${placement ? 'Seviye Tespit' : 'Practice Test'}</span>
+              <span class="badge">${placement ? 'Seviye Tespit' : (String(t.modul || '') === 'Ödev Testi' ? 'Ödev Testi' : 'Practice Test')}</span>
               <span class="badge">${esc(t.sinav_turu)}</span>
               <span class="badge">${qCount} Soru</span>
               <span class="badge">${duration} Dakika</span>

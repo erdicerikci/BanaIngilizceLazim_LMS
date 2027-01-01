@@ -2404,3 +2404,9 @@ body.ads-hidden .ad-ticker, body.ads-hidden .ad-slot, body.ads-hidden .ad-popup 
 .pr-soc-kv .pr-soc-btn { background:#14b8a6; color:#04241f; }
 .pr-soc:hover { filter:brightness(1.05); }
 @media (max-width:640px) { .pr-soc-grid { grid-template-columns:1fr; } .pr-soc-btn { padding:7px 10px; } }
+
+/* v8.2 — soru kaynağı rozetleri */
+.badge.badge-src{background:#eef2ff;color:#3730a3;border-color:#c7d2fe;margin-top:4px}
+.badge.badge-src-dis{background:#fee2e2;color:#991b1b;border-color:#fecaca;font-weight:800;margin-top:4px}
+.pool-src-set{display:inline-flex;flex-wrap:wrap;align-items:center;gap:6px;padding-left:8px;border-left:1px solid var(--line,#e2e8f0)}
+.pool-src-set select,.pool-src-set input{height:32px;padding:4px 8px;font-size:.85rem;margin:0}

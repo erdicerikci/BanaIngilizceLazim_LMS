@@ -492,7 +492,7 @@ const AdminModule = (() => {
   }
 
   function resetQuestionForm() {
-    ['qTopic', 'qOutcome', 'qPassage', 'qStem', 'qTextAnswer', 'qExplanation'].forEach(id => {
+    ['qTopic', 'qOutcome', 'qPassage', 'qStem', 'qTextAnswer', 'qExplanation', 'qSourceNote'].forEach(id => {
       const el = document.getElementById(id);
       if (el) el.value = '';
     });
@@ -521,6 +521,8 @@ const AdminModule = (() => {
     const stem = document.getElementById('qStem')?.value.trim() || '';
     const textAns = document.getElementById('qTextAnswer')?.value.trim() || '';
     const explanation = document.getElementById('qExplanation')?.value.trim() || '';
+    const kaynak = document.getElementById('qSource')?.value || '';
+    const kaynakNotu = document.getElementById('qSourceNote')?.value.trim() || '';
 
     const options = Array.from(document.querySelectorAll('.q-option-input'))
       .map(inp => inp.value.trim())
@@ -534,6 +536,8 @@ const AdminModule = (() => {
     const correctList = textAns ? textAns.split('|').map(s => s.trim()).filter(Boolean) : [];
 
     return {
+      kaynak: kaynak,
+      kaynak_notu: kaynakNotu,
       sinav_turu: exam,
       beceri: skill,
       soru_tipi: qType,
@@ -591,6 +595,8 @@ const AdminModule = (() => {
     document.getElementById('qPassage').value = q.ust_metin_veya_ses || '';
     document.getElementById('qStem').value = q.soru_kok || '';
     document.getElementById('qExplanation').value = q.aciklama || '';
+    const qs_ = document.getElementById('qSource'); if (qs_) qs_.value = q.kaynak || '';
+    const qn_ = document.getElementById('qSourceNote'); if (qn_) qn_.value = q.kaynak_notu || '';
 
     let opts = [], ans = [];
     try { opts = JSON.parse(q.secenekler_json || '[]'); } catch { opts = []; }
@@ -698,6 +704,8 @@ const AdminModule = (() => {
       const parsed = parseJsonSafe(document.getElementById('jsonPasteBox')?.value);
       const list = Array.isArray(parsed) ? parsed : (parsed ? [parsed] : []);
       if (!list.length) return App.showToast('Aktarılacak soru bulunamadı.');
+      const defSrc = document.getElementById('jsonSourceDefault')?.value || '';
+      if (defSrc) list.forEach(q => { if (q && typeof q === 'object' && !q.kaynak) q.kaynak = defSrc; });
 
       const res = await App.apiCall({ action: 'bulkAddQuestions', questions: list });
       if (!res.ok) return App.showToast(res.error || 'Toplu aktarım başarısız.');
@@ -995,13 +1003,45 @@ const AdminModule = (() => {
     return m ? m[1] : '';
   }
 
+  /* v8.2: soru kaynağı — '' belirtilmemiş · kendi · claude · dis (dış kaynak / telifli, yalnızca ödev testi) */
+  const SRC_LABEL = { kendi: '✍️ Benim', claude: '🤖 Claude', dis: '© Dış kaynak' };
+  function srcBadge(q) {
+    const k = q && q.kaynak;
+    if (!k || !SRC_LABEL[k]) return '';
+    const cls = k === 'dis' ? 'badge badge-src-dis' : 'badge badge-src';
+    const tip = k === 'dis' ? 'Dış kaynak (telifli): yalnızca Ödev Testi olarak atanabilir' : 'Soru kaynağı';
+    return `<span class="${cls}" title="${tip}">${SRC_LABEL[k]}</span>`;
+  }
+  function isDis(q) { return q && q.kaynak === 'dis'; }
+
+  async function applyPoolSource() {
+    const ids = selectedPoolIds();
+    if (!ids.length) return App.showToast('Önce soru seçin.');
+    const v = document.getElementById('poolSrcSet')?.value || '';
+    if (!v) return App.showToast('Bir kaynak seçin.');
+    const kaynak = v === 'sil' ? '' : v;
+    const note = (document.getElementById('poolSrcNote')?.value || '').trim();
+    const body = { action: 'updateQuestionsSource', soru_idler: ids, kaynak };
+    if (note || v === 'sil') body.kaynak_notu = note;
+    const res = await App.apiCall(body);
+    if (!res.ok) return App.showToast(res.error || 'Kaynak güncellenemedi.');
+    App.state.questions.forEach(q => { if (ids.includes(String(q.soru_id))) { q.kaynak = kaynak; if (body.kaynak_notu !== undefined) q.kaynak_notu = note; } });
+    App.showToast(`${res.count || ids.length} sorunun kaynağı güncellendi.`);
+    const n = document.getElementById('poolSrcNote'); if (n) n.value = '';
+    const sel = document.getElementById('poolSrcSet'); if (sel) sel.value = '';
+    renderQuestionsPool();
+  }
+
   function getFilteredPoolQuestions() {
     const examFilter = document.getElementById('poolFilterExam')?.value || '';
     const skillFilter = document.getElementById('poolFilterSkill')?.value || '';
     const mediaFilter = document.getElementById('poolFilterMedia')?.value || '';
     const typeFilter = document.getElementById('poolFilterType')?.value || '';
+    const srcFilter = document.getElementById('poolFilterSource')?.value || '';
 
     return App.state.questions.filter(q => {
+      if (srcFilter === 'none' && q.kaynak) return false;
+      if (srcFilter && srcFilter !== 'none' && q.kaynak !== srcFilter) return false;
       if (examFilter && q.sinav_turu !== examFilter) return false;
       if (skillFilter && q.beceri !== skillFilter) return false;
       if (typeFilter && App.questionTypeOf(q) !== typeFilter) return false;
@@ -1037,7 +1077,7 @@ const AdminModule = (() => {
       <tr class="pool-row" data-id="${escapeAttr(q.soru_id)}" title="Önizlemek için tıklayın">
         <td><input type="checkbox" class="pool-row-check" value="${escapeAttr(q.soru_id)}" /></td>
         <td><code>${escapeHtml(q.soru_id)}</code></td>
-        <td><span class="badge">${escapeHtml(q.sinav_turu)}</span></td>
+        <td><span class="badge">${escapeHtml(q.sinav_turu)}</span>${srcBadge(q) ? '<br>' + srcBadge(q) : ''}</td>
         <td><span class="badge">${escapeHtml(q.beceri)}</span></td>
         <td>
           <div class="pool-stem"><strong>${escapeHtml(q.soru_kok || '(Üst İçerik Sorusu)')}</strong></div>
@@ -1237,7 +1277,7 @@ const AdminModule = (() => {
             <span class="eb-tags">
               <span class="badge">${escapeHtml(q.sinav_turu)}</span>
               <span class="badge">${escapeHtml(q.beceri)}</span>
-              <span class="badge">${escapeHtml(App.questionTypeOf(q))}</span>
+              <span class="badge">${escapeHtml(App.questionTypeOf(q))}</span>${srcBadge(q)}
               ${levelLabel(q) ? `<span class="badge">${escapeHtml(levelLabel(q))}</span>` : ''}
               ${size > 1 ? `<span class="badge eb-grp" title="Ortak kayıt/parça: birlikte eklenir">🔗 ${size}'lü grup</span>` : ''}
             </span>
@@ -1476,6 +1516,7 @@ const AdminModule = (() => {
               }).join('')}
             </div>`;
         }).join('')}
+        ${qs.some(isDis) ? '<p style="margin-top:18px;font-size:11px;color:#64748b;border-top:1px solid #e2e8f0;padding-top:8px;">Bu çalışma kağıdındaki bazı sorular yayınevlerine aittir; yalnızca ders içi ve ödev amaçlı kullanılır, çoğaltılıp satılamaz.</p>' : ''}
       </div>`;
   }
 
@@ -1562,7 +1603,8 @@ const AdminModule = (() => {
   function poolUnits(exam, range) {
     const byKey = new Map();
     const units = [];
-    App.state.questions.filter(q => q.sinav_turu === exam).forEach(q => {
+    const allowDis = (document.getElementById('onlineExamCategory')?.value || '') === 'odev';
+    App.state.questions.filter(q => q.sinav_turu === exam && (allowDis || !isDis(q))).forEach(q => {
       const key = groupKeyOf(q);
       if (key && byKey.has(key)) { byKey.get(key).qs.push(q); return; }
       const u = { key, qs: [q] };
@@ -1853,8 +1895,17 @@ const AdminModule = (() => {
 
     if (!selectedQs.length) return App.showToast('Önce sınava soru ekleyin (soldan işaretleyin veya filtredekilerin hepsini ekleyin).');
 
+    // v8.2: dış kaynaklı (telifli) sorular yalnızca Ödev Testi olarak atanabilir
+    let cat = category;
+    const disN = selectedQs.filter(isDis).length;
+    if (disN && cat !== 'odev') {
+      if (!confirm(`Bu testte ${disN} dış kaynaklı (telifli) soru var. Bu sorular yalnızca "Ödev Testi" olarak atanabilir.\n\nTest "Ödev Testi" olarak atansın mı?`)) return;
+      cat = 'odev';
+      const sel = document.getElementById('onlineExamCategory'); if (sel) sel.value = 'odev';
+    }
+
     const examType = selectedQs[0].sinav_turu || 'Genel İngilizce (A1-C1)';
-    const modulLabel = category === 'practice' ? 'Practice Test' : 'Seviye Tespit Sınavı';
+    const modulLabel = cat === 'practice' ? 'Practice Test' : (cat === 'odev' ? 'Ödev Testi' : 'Seviye Tespit Sınavı');
 
     const res = await App.apiCall({
       action: 'createAssignment',
@@ -1865,7 +1916,7 @@ const AdminModule = (() => {
         hedef_kullanici_veya_grup: target,
         soru_veya_icerik_json: JSON.stringify({
           prompt: `${selectedQs.length} soruluk ${modulLabel} (${duration} dakika).${windowText}`,
-          test_category: category,
+          test_category: cat,
           question_ids: selectedQs.map(q => q.soru_id),
           duration_min: duration,
           audio_max_plays: listenPlays,
@@ -4222,6 +4273,7 @@ const AdminModule = (() => {
     ebAutoGenerate, ebAutoExamChanged, ebAutoTargetChanged, ebAutoLevelChanged, ebPoolStatus,
     ebRender: renderExamBuilder, ebToggle, ebAddFiltered, ebAddRandom, ebMove, ebRemove, ebClear, ebSortBySkill, ebTogglePreview,
     renderQuestionsPool,
+    applyPoolSource,
     toggleSelectAllPool,
     deleteSingleQuestion,
     deleteSelectedQuestions,
