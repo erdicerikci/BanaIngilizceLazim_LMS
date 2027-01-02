@@ -12,7 +12,7 @@ const Practice = (() => {
   const MAX_GUESSES = 6;
   let data = null;
   let data2 = null;
-  const DATA2_VER = '8.3';
+  const DATA2_VER = '8.4';
   let dictSet = null;
   let loading = null;
   let wordleInput = '';
@@ -606,7 +606,13 @@ const Practice = (() => {
   function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
   function shuffled(arr, seed) { const r = rng(seed); const a = arr.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
   const shortTr = t => String(t || '').split(/[,;(]/)[0].trim();
-  const normWords = s => String(s || '').toLowerCase().replace(/[’`]/g, "'").replace(/[^a-z0-9' ]+/g, ' ').split(/\s+/).filter(Boolean);
+  const CONTRACTIONS = [[/\bcan't\b/g, 'can not'], [/\bcannot\b/g, 'can not'], [/\bwon't\b/g, 'will not'], [/\bshan't\b/g, 'shall not'],
+    [/n't\b/g, ' not'], [/\bi'm\b/g, 'i am'], [/'re\b/g, ' are'], [/'ve\b/g, ' have'], [/'ll\b/g, ' will'], [/'d\b/g, ' would']];
+  const normWords = s => {
+    let t = String(s || '').toLowerCase().replace(/[’`]/g, "'");
+    CONTRACTIONS.forEach(([re, rep]) => { t = t.replace(re, rep); });
+    return t.replace(/[^a-z0-9' ]+/g, ' ').split(/\s+/).filter(Boolean);
+  };
   function resetTransient() { buildPick = []; buildChecked = null; dictResult = null; huntPending = null; readPending = null; levelPending = null; reviewShown = false; glossMsg = ''; matchGame = null; }
   let buildPick = [], buildChecked = null, dictResult = null, huntPending = null, readPending = null, levelPending = null, reviewShown = false, glossMsg = '';
   function silentAdd(st, w, t) {
